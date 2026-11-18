@@ -25,6 +25,12 @@ redis:
 rabbitmq:
   enabled: true
 
+# Single OpenSearch node holding every role. The subchart default is 8 pods
+# (2 each of master/data/coordinating/ingest); scale back up for production.
+#
+# Resources must be explicit on Autopilot: it sets limits equal to requests, so the
+# Bitnami "small" preset's 50Mi ephemeral-storage request gets the pod evicted
+# within a minute.
 opensearch:
   enabled: true
   # Autopilot rejects privileged pods, so the sysctl init container can't set
@@ -35,3 +41,31 @@ opensearch:
     node:
       store:
         allow_mmap: false
+  master:
+    masterOnly: false
+    replicaCount: 1
+    extraRoles: ["data", "ingest"]
+    heapSize: 1024m
+    resources:
+      requests:
+        cpu: "1"
+        memory: 2Gi
+        ephemeral-storage: 2Gi
+      limits:
+        cpu: "1"
+        memory: 2Gi
+        ephemeral-storage: 2Gi
+    persistence:
+      size: 20Gi
+  data:
+    replicaCount: 0
+  coordinating:
+    replicaCount: 0
+  ingest:
+    enabled: false
+
+# Chart 0.15.0 enables the InvenioRDM v13 jobs scheduler (invenio_jobs), which the
+# default v12 demo image doesn't include. workerBeat still runs Celery beat.
+# Re-enable once the image is InvenioRDM >= 13.
+workerScheduler:
+  enabled: false
