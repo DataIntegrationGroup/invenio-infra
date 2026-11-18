@@ -20,6 +20,36 @@ resource "kubernetes_secret_v1" "db" {
   }
 }
 
+# In-cluster RabbitMQ: the invenio chart and the Bitnami subchart both read the
+# broker password from this secret (chart requires rabbitmq.auth.existingPasswordSecret).
+resource "random_password" "rabbitmq" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "rabbitmq_erlang_cookie" {
+  length  = 64
+  special = false
+}
+
+resource "kubernetes_secret_v1" "rabbitmq" {
+  metadata {
+    name      = "invenio-rabbitmq"
+    namespace = kubernetes_namespace_v1.invenio.metadata[0].name
+  }
+
+  data = {
+    rabbitmq-password      = random_password.rabbitmq.result
+    rabbitmq-erlang-cookie = random_password.rabbitmq_erlang_cookie.result
+  }
+}
+
+# Flower (Celery monitoring UI) basic-auth password; the chart default is "flower_password".
+resource "random_password" "flower" {
+  length  = 24
+  special = false
+}
+
 resource "helm_release" "invenio" {
   name       = "invenio"
   namespace  = kubernetes_namespace_v1.invenio.metadata[0].name
@@ -49,6 +79,16 @@ resource "helm_release" "invenio" {
       }
       redisExternal = {
         hostname = local.platform.redis_host
+      }
+      rabbitmq = {
+        auth = {
+          existingPasswordSecret    = kubernetes_secret_v1.rabbitmq.metadata[0].name
+          existingSecretPasswordKey = "rabbitmq-password"
+          existingErlangSecret      = kubernetes_secret_v1.rabbitmq.metadata[0].name
+        }
+      }
+      flower = {
+        default_password = random_password.flower.result
       }
     }),
   ]
