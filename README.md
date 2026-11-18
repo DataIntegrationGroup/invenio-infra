@@ -78,6 +78,8 @@ Create an admin user:
 ```bash
 gcloud container clusters get-credentials invenio-prod --region us-west3
 kubectl -n invenio exec deploy/invenio-web -- invenio users create you@example.edu --password 'change-me-123' --active --confirm
+kubectl -n invenio exec deploy/invenio-web -- invenio roles create administration   # errors harmlessly if it exists
+kubectl -n invenio exec deploy/invenio-web -- invenio access allow administration-access role administration
 kubectl -n invenio exec deploy/invenio-web -- invenio roles add you@example.edu administration
 ```
 
