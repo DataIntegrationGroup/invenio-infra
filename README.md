@@ -73,14 +73,26 @@ terraform output url
 
 The certificate takes 15-60 minutes to go active after the app apply. Until then, HTTPS fails with an SSL error.
 
-Create an admin user:
+If the first install didn't complete (so the post-install init job never ran),
+run the chart's init commands once from a worker pod:
+
+```bash
+kubectl -n invenio exec deploy/invenio-worker -- bash -c 'invenio db create && invenio index init && invenio index queue init purge && invenio files location --default default-location "$(invenio shell --no-term-title -c "print(app.instance_path)")/data" && invenio roles create admin && invenio access allow superuser-access role admin'
+```
+
+Load vocabularies and other fixtures (resource types, languages, ...) needed by the upload form:
+
+```bash
+kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records fixtures
+kubectl -n invenio exec deploy/invenio-worker -- invenio rdm fixtures
+```
+
+Create an admin user (the init job creates an `admin` role with superuser access):
 
 ```bash
 gcloud container clusters get-credentials invenio-prod --region us-west3
-kubectl -n invenio exec deploy/invenio-web -- invenio users create you@example.edu --password 'change-me-123' --active --confirm
-kubectl -n invenio exec deploy/invenio-web -- invenio roles create administration   # errors harmlessly if it exists
-kubectl -n invenio exec deploy/invenio-web -- invenio access allow administration-access role administration
-kubectl -n invenio exec deploy/invenio-web -- invenio roles add you@example.edu administration
+kubectl -n invenio exec deploy/invenio-web -c web -- invenio users create you@example.edu --password 'change-me-123' --active --confirm
+kubectl -n invenio exec deploy/invenio-web -c web -- invenio roles add you@example.edu admin
 ```
 
 Tear down (stop the bill):

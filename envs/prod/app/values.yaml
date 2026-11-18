@@ -64,6 +64,28 @@ opensearch:
   ingest:
     enabled: false
 
+# Chart defaults are 6 web pods x 6 uWSGI processes with a ~25s startup probe.
+# On Autopilot's default 0.5 CPU the app can't load that fast, so the probe kills
+# it in a loop. Size explicitly (Autopilot sets limits = requests) and allow
+# up to 5 minutes for startup.
+web:
+  replicas: 2
+  uwsgi:
+    processes: 2
+    threads: 4
+  resources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  startupProbe:
+    failureThreshold: 60
+    timeoutSeconds: 10
+  readinessProbe:
+    timeoutSeconds: 5
+
 # Chart 0.15.0 enables the InvenioRDM v13 jobs scheduler (invenio_jobs), which the
 # default v12 demo image doesn't include. workerBeat still runs Celery beat.
 # Re-enable once the image is InvenioRDM >= 13.

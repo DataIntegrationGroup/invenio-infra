@@ -29,7 +29,7 @@ variable "image" {
 }
 
 variable "invenio_init" {
-  description = "Run the chart's one-time init job (creates DB tables, indices, fixtures). Set true for the first install only."
+  description = "Run the chart's init job (DB tables, indices, files location, admin role). It is a Helm post-install hook, so it only runs on a fresh install of the release, never on upgrades."
   type        = bool
   default     = false
 }
