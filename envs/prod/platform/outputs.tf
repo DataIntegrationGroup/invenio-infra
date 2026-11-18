@@ -7,7 +7,7 @@ output "region" {
 }
 
 output "hostname" {
-  value = var.hostname
+  value = local.hostname
 }
 
 output "cluster_name" {

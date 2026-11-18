@@ -1,0 +1,13 @@
+# Throwaway test deployment. Copy to terraform.tfvars and set project_id.
+project_id = "your-gcp-project-id"
+region     = "us-west3"
+
+# No hostname: uses <ingress-ip>.sslip.io with a real Google-managed cert.
+
+# Control plane reachable from anywhere (still requires Google IAM auth).
+# Fine for a short test from Cloud Shell, whose IP changes. Lock down for real use.
+master_authorized_networks = [
+  { cidr_block = "0.0.0.0/0", display_name = "anywhere-test-only" },
+]
+
+deletion_protection = false

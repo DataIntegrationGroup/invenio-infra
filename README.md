@@ -41,6 +41,55 @@ create it. The app stack reads platform outputs through `terraform_remote_state`
 To add another environment later, copy `envs/prod` to `envs/<name>` and change the
 state prefixes and tfvars.
 
+## Quick test deploy (Cloud Shell)
+
+For a throwaway test you need only a GCP project with billing enabled. No DNS is needed:
+the site comes up at `https://<ingress-ip-with-dashes>.sslip.io` with a real certificate.
+[Cloud Shell](https://shell.cloud.google.com) has `gcloud`, `terraform` and `kubectl` preinstalled.
+
+```bash
+git clone https://github.com/DataIntegrationGroup/invenio-infra.git && cd invenio-infra
+export PROJECT_ID=your-gcp-project-id
+gcloud config set project $PROJECT_ID
+
+# 1. bootstrap (APIs + state bucket)
+cd bootstrap
+echo "project_id = \"$PROJECT_ID\"" > terraform.tfvars
+terraform init && terraform apply
+
+# 2. platform (~20-25 min, mostly Cloud SQL + GKE)
+cd ../envs/prod
+echo "bucket = \"$PROJECT_ID-tfstate\"" > backend.hcl
+cd platform
+sed "s/your-gcp-project-id/$PROJECT_ID/" test.tfvars.example > terraform.tfvars
+terraform init -backend-config=../backend.hcl && terraform apply
+
+# 3. app (first install runs the init job: tables, indices, fixtures)
+cd ../app
+printf 'state_bucket = "%s-tfstate"\ninvenio_init = true\n' $PROJECT_ID > terraform.tfvars
+terraform init -backend-config=../backend.hcl && terraform apply
+terraform output url
+```
+
+The certificate takes 15-60 minutes to go active after the app apply. Until then, HTTPS fails with an SSL error.
+
+Create an admin user:
+
+```bash
+gcloud container clusters get-credentials invenio-prod --region us-west3
+kubectl -n invenio exec deploy/invenio-web -- invenio users create you@example.edu --password 'change-me-123' --active --confirm
+kubectl -n invenio exec deploy/invenio-web -- invenio roles add you@example.edu administration
+```
+
+Tear down (stop the bill):
+
+```bash
+cd envs/prod/app && terraform destroy
+cd ../platform && terraform destroy
+```
+
+A test stack costs roughly $15-20/day while it runs, mostly the Filestore 1 TiB volume, Cloud SQL and the GKE pods.
+
 ## Prerequisites
 
 - Terraform (version in `.terraform-version`)

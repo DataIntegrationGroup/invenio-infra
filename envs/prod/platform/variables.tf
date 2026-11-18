@@ -14,8 +14,15 @@ variable "name" {
 }
 
 variable "hostname" {
-  description = "Public hostname for InvenioRDM, e.g. data.example.edu."
+  description = "Public hostname for InvenioRDM, e.g. data.example.edu. Leave null to use <ingress-ip>.sslip.io (no DNS setup needed; for testing)."
   type        = string
+  default     = null
+}
+
+variable "deletion_protection" {
+  description = "Protect the GKE cluster and Cloud SQL instance from terraform destroy. Set false for throwaway test deployments."
+  type        = bool
+  default     = true
 }
 
 variable "master_authorized_networks" {
