@@ -250,22 +250,43 @@ class Invenio:
         if status != 200:
             sys.exit(f"Token check failed ({status}): {payload}")
 
-    def already_imported(self, url):
+    def find_imported(self, url):
+        """The published record previously imported from this GeoInfo URL, or None."""
         q = urllib.parse.quote(f'metadata.identifiers.identifier:"{url}"')
         status, payload = self.call("GET", f"/records?q={q}&size=1")
-        return status == 200 and payload["hits"]["total"] > 0
+        if status == 200 and payload["hits"]["hits"]:
+            return payload["hits"]["hits"][0]
+        return None
+
+    def add_files_as_new_version(self, existing, record, files):
+        """Published records are immutable; publish a new version that carries the files."""
+        status, draft = self.call("POST", f"/records/{existing['id']}/versions")
+        if status not in (200, 201):
+            raise RuntimeError(f"new version failed ({status}): {draft}")
+        rid = draft["id"]
+        record = dict(record, files={"enabled": True})
+        s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
+        if s != 200:
+            raise RuntimeError(f"update new version failed ({s}): {p}")
+        return self._upload_and_publish(rid, record, files, discard_if_no_files=True)
 
     def upload(self, rid, f):
         key = urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path))
         qkey = urllib.parse.quote(key)
-        req = urllib.request.Request(f["url"], headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=600) as resp:
-            content = resp.read()
+        try:
+            req = urllib.request.Request(f["url"], headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=600) as resp:
+                content = resp.read()
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError(f"download from GeoInfo failed: {e}") from e
         s, p = self.call("POST", f"/records/{rid}/draft/files", body=[{"key": key}])
         if s not in (200, 201):
             raise RuntimeError(f"init {key} ({s}): {p}")
-        s, p = self.call("PUT", f"/records/{rid}/draft/files/{qkey}/content",
-                         data=content, content_type="application/octet-stream", timeout=900)
+        try:
+            s, p = self.call("PUT", f"/records/{rid}/draft/files/{qkey}/content",
+                             data=content, content_type="application/octet-stream", timeout=900)
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError(f"upload to Invenio failed ({len(content) / 1e6:.1f} MB): {e}") from e
         if s not in (200, 201):
             raise RuntimeError(f"upload {key} ({s}): {p}")
         s, p = self.call("POST", f"/records/{rid}/draft/files/{qkey}/commit")
@@ -277,8 +298,9 @@ class Invenio:
         status, draft = self.call("POST", "/records", body=record)
         if status not in (200, 201):
             raise RuntimeError(f"create draft failed ({status}): {draft}")
-        rid = draft["id"]
+        return self._upload_and_publish(draft["id"], record, files)
 
+    def _upload_and_publish(self, rid, record, files, discard_if_no_files=False):
         uploaded = 0
         for f in files:
             try:
@@ -288,6 +310,9 @@ class Invenio:
             except Exception as e:  # noqa: BLE001
                 print(f"    ! {f['url']}: {e}")
 
+        if discard_if_no_files and uploaded == 0:
+            self.call("DELETE", f"/records/{rid}/draft")
+            raise RuntimeError("no files uploaded; discarded the new version")
         if record["files"]["enabled"] and uploaded == 0:
             record["files"]["enabled"] = False  # metadata-only so it can still publish
             s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
@@ -332,7 +357,8 @@ def main():
     ok = skipped = failed = 0
     for vol in picked:
         url = OFR_DETAILS.format(volume=vol)
-        if inv and inv.already_imported(url):
+        existing = inv.find_imported(url) if inv else None
+        if existing and (args.no_files or existing.get("files", {}).get("enabled")):
             print(f"= OFR-{vol}: already imported")
             skipped += 1
             continue
@@ -350,9 +376,17 @@ def main():
             print(f"  files: {[f['url'].rsplit('/', 1)[-1] for f in files]}\n")
             ok += 1
             continue
+        if existing and not files:
+            print(f"= OFR-{vol}: already imported (no files to add)")
+            skipped += 1
+            continue
         try:
-            rid, n = inv.create(record, files)
-            print(f"+ OFR-{vol} -> {inv.base}/records/{rid}  ({n} file{'s' if n != 1 else ''})")
+            if existing:
+                rid, n = inv.add_files_as_new_version(existing, record, files)
+                print(f"^ OFR-{vol} -> {inv.base}/records/{rid}  (new version, {n} file{'s' if n != 1 else ''})")
+            else:
+                rid, n = inv.create(record, files)
+                print(f"+ OFR-{vol} -> {inv.base}/records/{rid}  ({n} file{'s' if n != 1 else ''})")
             ok += 1
         except RuntimeError as e:
             print(f"! OFR-{vol}: {e}")

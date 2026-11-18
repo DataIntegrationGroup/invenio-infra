@@ -68,6 +68,69 @@ resource "kubernetes_storage_class_v1" "filestore" {
   }
 }
 
+# Filestore (NFS) volumes ignore fsGroup, and kubelet creates the chart's subPath
+# directories (data/, profiler/) as root, so Invenio (uid 1000) can't write uploads.
+# This one-shot job hands them to uid/gid 1000. Safe to re-run.
+resource "kubernetes_job_v1" "shared_volume_permissions" {
+  metadata {
+    name      = "shared-volume-permissions"
+    namespace = kubernetes_namespace_v1.invenio.metadata[0].name
+  }
+
+  spec {
+    backoff_limit = 3
+
+    template {
+      metadata {}
+      spec {
+        restart_policy = "OnFailure"
+
+        container {
+          name    = "chown"
+          image   = "busybox:1.36"
+          command = ["sh", "-c", "mkdir -p /shared/data /shared/profiler && chown -R 1000:1000 /shared && chmod 775 /shared/data /shared/profiler && ls -ld /shared/*"]
+
+          security_context {
+            run_as_user                = 0
+            allow_privilege_escalation = false
+          }
+
+          resources {
+            requests = {
+              cpu    = "250m"
+              memory = "256Mi"
+            }
+            limits = {
+              cpu    = "250m"
+              memory = "256Mi"
+            }
+          }
+
+          volume_mount {
+            name       = "shared"
+            mount_path = "/shared"
+          }
+        }
+
+        volume {
+          name = "shared"
+          persistent_volume_claim {
+            claim_name = "shared-volume" # created by the helm chart (persistence.name)
+          }
+        }
+      }
+    }
+  }
+
+  wait_for_completion = true
+
+  timeouts {
+    create = "10m"
+  }
+
+  depends_on = [helm_release.invenio]
+}
+
 resource "helm_release" "invenio" {
   name       = "invenio"
   namespace  = kubernetes_namespace_v1.invenio.metadata[0].name
