@@ -1,0 +1,37 @@
+# Static overrides for the helm-invenio chart. Values that come from
+# Terraform outputs (hostname, DB, Redis, image) are set in main.tf.
+# Full reference: https://github.com/inveniosoftware/helm-invenio/blob/master/charts/invenio/values.yaml
+
+global:
+  timezone: "America/Denver"
+
+# TLS and routing are handled by the GKE Gateway in gateway.tf.
+ingress:
+  enabled: false
+
+# Uploaded files live on a ReadWriteMany volume backed by Filestore.
+persistence:
+  enabled: true
+  access_mode: ReadWriteMany
+  storage_class: standard-rwx
+
+# Managed services replace the bundled Bitnami subcharts.
+postgresql:
+  enabled: false
+redis:
+  enabled: false
+
+# RabbitMQ and OpenSearch stay in-cluster (GCP has no managed equivalents).
+rabbitmq:
+  enabled: true
+
+opensearch:
+  enabled: true
+  # Autopilot rejects privileged pods, so the sysctl init container can't set
+  # vm.max_map_count. Disable mmap in OpenSearch instead.
+  sysctlImage:
+    enabled: false
+  extraConfig:
+    node:
+      store:
+        allow_mmap: false

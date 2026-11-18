@@ -1,0 +1,10 @@
+state_bucket = "your-gcp-project-id-tfstate"
+
+# First install only; flip back to false afterwards.
+invenio_init = true
+
+# image = {
+#   registry   = "us-west3-docker.pkg.dev/your-gcp-project-id/invenio"
+#   repository = "invenio-app"
+#   tag        = "v1.0.0"
+# }

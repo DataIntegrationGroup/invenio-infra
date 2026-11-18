@@ -1,0 +1,7 @@
+project_id = "your-gcp-project-id"
+region     = "us-west3"
+hostname   = "invenio.example.edu"
+
+master_authorized_networks = [
+  { cidr_block = "203.0.113.0/24", display_name = "office" },
+]

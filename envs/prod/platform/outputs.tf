@@ -1,0 +1,66 @@
+output "project_id" {
+  value = var.project_id
+}
+
+output "region" {
+  value = var.region
+}
+
+output "hostname" {
+  value = var.hostname
+}
+
+output "cluster_name" {
+  value = module.gke.name
+}
+
+output "cluster_location" {
+  value = module.gke.location
+}
+
+output "cluster_endpoint" {
+  value     = module.gke.endpoint
+  sensitive = true
+}
+
+output "cluster_ca_certificate" {
+  value     = module.gke.ca_certificate
+  sensitive = true
+}
+
+output "db_host" {
+  value = module.cloudsql.private_ip
+}
+
+output "db_name" {
+  value = module.cloudsql.database_name
+}
+
+output "db_user" {
+  value = module.cloudsql.user_name
+}
+
+output "db_password_secret_id" {
+  value = module.cloudsql.password_secret_id
+}
+
+output "redis_host" {
+  value = module.memorystore.host
+}
+
+output "ingress_ip_name" {
+  value = google_compute_global_address.ingress.name
+}
+
+output "ingress_ip" {
+  description = "Create an A record for the hostname pointing here."
+  value       = google_compute_global_address.ingress.address
+}
+
+output "certificate_map_name" {
+  value = google_certificate_manager_certificate_map.invenio.name
+}
+
+output "image_repository" {
+  value = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}"
+}
