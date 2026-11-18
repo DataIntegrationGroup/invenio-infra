@@ -28,6 +28,11 @@ output "cluster_ca_certificate" {
   sensitive = true
 }
 
+output "network_name" {
+  description = "VPC the cluster runs in; Filestore instances must be created on it."
+  value       = module.network.network_name
+}
+
 output "db_host" {
   value = module.cloudsql.private_ip
 }

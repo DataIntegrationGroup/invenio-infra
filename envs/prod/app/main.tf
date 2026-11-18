@@ -50,6 +50,24 @@ resource "random_password" "flower" {
   special = false
 }
 
+# The built-in standard-rwx class creates Filestore instances on the VPC named
+# "default". Ours is a custom VPC, so define a class that targets it.
+resource "kubernetes_storage_class_v1" "filestore" {
+  metadata {
+    name = "filestore-rwx"
+  }
+
+  storage_provisioner    = "filestore.csi.storage.gke.io"
+  reclaim_policy         = "Retain"
+  volume_binding_mode    = "Immediate"
+  allow_volume_expansion = true
+
+  parameters = {
+    tier    = "standard"
+    network = local.platform.network_name
+  }
+}
+
 resource "helm_release" "invenio" {
   name       = "invenio"
   namespace  = kubernetes_namespace_v1.invenio.metadata[0].name
@@ -71,7 +89,8 @@ resource "helm_release" "invenio" {
         init     = var.invenio_init
       }
       persistence = {
-        size = var.files_volume_size
+        size          = var.files_volume_size
+        storage_class = kubernetes_storage_class_v1.filestore.metadata[0].name
       }
       postgresqlExternal = {
         hostname                  = local.platform.db_host

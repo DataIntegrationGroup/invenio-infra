@@ -14,7 +14,7 @@ Terraform provisions the GCP platform, then installs InvenioRDM with the upstrea
 | Redis (cache, sessions) | Memorystore for Redis, private service access |
 | OpenSearch | In-cluster (Bitnami subchart) |
 | RabbitMQ | In-cluster (Bitnami subchart) |
-| Uploaded files | Filestore via the GKE CSI driver (`standard-rwx`, ReadWriteMany) |
+| Uploaded files | Filestore via the GKE CSI driver (`filestore-rwx` class on the project VPC, ReadWriteMany) |
 | HTTPS | GKE Gateway → global external Application LB, Certificate Manager managed cert, static IP |
 | Secrets | Secret Manager (DB password) → Kubernetes Secret |
 | Images | Artifact Registry (`<region>-docker.pkg.dev/<project>/invenio`) |
