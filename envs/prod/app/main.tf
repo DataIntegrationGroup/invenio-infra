@@ -87,6 +87,11 @@ resource "helm_release" "invenio" {
       invenio = {
         hostname = local.platform.hostname
         init     = var.invenio_init
+        extraConfig = {
+          # The chart sets INVENIO_TRUSTED_HOSTS (InvenioRDM >= 13). The v12 image reads
+          # APP_ALLOWED_HOSTS instead and otherwise rejects every request with HTTP 400.
+          INVENIO_APP_ALLOWED_HOSTS = jsonencode([local.platform.hostname])
+        }
       }
       persistence = {
         size          = var.files_volume_size
