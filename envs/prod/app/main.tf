@@ -58,6 +58,10 @@ resource "helm_release" "invenio" {
   version    = var.chart_version
   timeout    = 1200
 
+  # If a release named "invenio" already exists (e.g. left by an interrupted or
+  # failed apply), upgrade it instead of failing with "cannot re-use a name".
+  upgrade_install = true
+
   values = [
     file("${path.module}/values.yaml"),
     yamlencode({
