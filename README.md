@@ -104,6 +104,22 @@ cd ../platform && terraform destroy
 
 A test stack costs roughly $15-20/day while it runs, mostly the Filestore 1 TiB volume, Cloud SQL and the GKE pods.
 
+## Sample data from GeoInfo
+
+`scripts/seed_geoinfo.py` imports a sample of New Mexico Bureau of Geology publications,
+spread across publication years, using the [New Mexico Water Data catalog](https://catalog.newmexicowaterdata.org)
+CKAN API (which mirrors GeoInfo reports and links to their PDFs on geoinfo.nmt.edu).
+Standard library only; re-runs skip records already imported.
+
+```bash
+python3 scripts/seed_geoinfo.py --list-orgs                       # find the NMBGMR org name
+python3 scripts/seed_geoinfo.py --org <org> --count 25 --dry-run  # preview mapped metadata
+export INVENIO_URL=https://<your-host> INVENIO_TOKEN=<personal access token>
+python3 scripts/seed_geoinfo.py --org <org> --count 25
+```
+
+Create the token in Invenio under your user menu, **Applications > Personal access tokens**.
+
 ## Prerequisites
 
 - Terraform (version in `.terraform-version`)
