@@ -1,54 +1,44 @@
 #!/usr/bin/env python3
-"""Seed InvenioRDM with a representative sample of NMBGMR (GeoInfo) publications.
+"""Seed InvenioRDM with a representative sample of NMBGMR Open-file Reports from GeoInfo.
 
-Source: the New Mexico Water Data CKAN catalog (catalog.newmexicowaterdata.org), which
-mirrors New Mexico Bureau of Geology and Mineral Resources reports with structured
-metadata and links to the PDFs on geoinfo.nmt.edu.
+Crawls https://geoinfo.nmt.edu/publications/openfile/ (index pages + report detail pages),
+samples reports evenly across the report-number range (which spans ~1946 to today),
+maps each to InvenioRDM metadata (title, authors, year, abstract, NMBGMR DOI, link back
+to GeoInfo), uploads the report files and publishes.
 
-Standard library only. Typical use:
+Standard library only. Polite: one request per second to geoinfo.nmt.edu.
 
-    # 1. See which CKAN organizations exist and pick the NMBGMR one
-    python3 scripts/seed_geoinfo.py --list-orgs
+    # Preview: print the Invenio metadata that would be created; writes nothing
+    python3 scripts/seed_geoinfo.py --count 25 --dry-run
 
-    # 2. Dry run: print the Invenio metadata that would be created
-    python3 scripts/seed_geoinfo.py --org <org-name> --count 25 --dry-run
-
-    # 3. For real (token from Invenio: user menu > Applications > Personal access tokens)
+    # For real (token from Invenio: user menu > Applications > Personal access tokens)
     export INVENIO_URL=https://136-81-238-209.sslip.io
     export INVENIO_TOKEN=...
-    python3 scripts/seed_geoinfo.py --org <org-name> --count 25
+    python3 scripts/seed_geoinfo.py --count 25
 
-Re-running is safe: records already imported (matched on the CKAN dataset URL stored
-as an identifier) are skipped.
+Re-running is safe: reports already imported (matched on the GeoInfo URL stored as an
+identifier) are skipped.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
 import sys
-import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
-CKAN = "https://catalog.newmexicowaterdata.org"
+GEOINFO = "https://geoinfo.nmt.edu"
+OFR_INDEX = GEOINFO + "/publications/openfile/home.cfml?ListBy=Number&From={start}"
+OFR_DETAILS = GEOINFO + "/publications/openfile/details.cfml?Volume={volume}"
 PUBLISHER = "New Mexico Bureau of Geology and Mineral Resources"
-USER_AGENT = "invenio-infra-seed/0.1"
-
-# CKAN license_id -> InvenioRDM licenses vocabulary id (loaded by `invenio rdm fixtures`).
-LICENSES = {
-    "cc-by": "cc-by-4.0",
-    "cc-by-4.0": "cc-by-4.0",
-    "cc-by-sa": "cc-by-sa-4.0",
-    "cc-zero": "cc0-1.0",
-    "cc0-1.0": "cc0-1.0",
-    "odc-by": "odc-by-1.0",
-    "odc-odbl": "odbl-1.0",
-    "odc-pddl": "pddl-1.0",
-}
+USER_AGENT = "invenio-infra-seed/0.2 (InvenioRDM test import)"
+CRAWL_DELAY = 1.0
 
 
 # --------------------------------------------------------------------------- HTTP
@@ -67,7 +57,8 @@ def http(method, url, *, token=None, body=None, data=None, content_type=None, ti
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read()
-            return resp.status, (json.loads(raw) if raw and b"json" in resp.headers.get("Content-Type", "").encode() else raw)
+            is_json = "json" in resp.headers.get("Content-Type", "")
+            return resp.status, (json.loads(raw) if raw and is_json else raw)
     except urllib.error.HTTPError as e:
         raw = e.read()
         try:
@@ -76,135 +67,156 @@ def http(method, url, *, token=None, body=None, data=None, content_type=None, ti
             return e.code, raw.decode(errors="replace")[:2000]
 
 
-def ckan(action, **params):
-    url = f"{CKAN}/api/3/action/{action}?{urllib.parse.urlencode(params)}"
-    status, payload = http("GET", url)
-    if status != 200 or not isinstance(payload, dict) or not payload.get("success"):
-        sys.exit(f"CKAN {action} failed ({status}): {payload}")
-    return payload["result"]
+_last_fetch = 0.0
 
 
-# --------------------------------------------------------------------------- CKAN side
+def fetch_page(url):
+    global _last_fetch
+    wait = CRAWL_DELAY - (time.monotonic() - _last_fetch)
+    if wait > 0:
+        time.sleep(wait)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        _last_fetch = time.monotonic()
+        return resp.read().decode("utf-8", errors="replace")
 
 
-def list_orgs():
-    for org in ckan("organization_list", all_fields="true", include_dataset_count="true"):
-        print(f"{org['name']:50} {org.get('package_count', '?'):>5}  {org.get('title', '')}")
+def text(fragment):
+    """HTML fragment -> plain text with collapsed whitespace."""
+    fragment = re.sub(r"(?s)<(script|style).*?</\1>", "", fragment)
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", fragment))).strip()
 
 
-def fetch_datasets(org, query):
-    fq = f"organization:{org}" if org else ""
-    results, start = [], 0
+# --------------------------------------------------------------------------- GeoInfo crawl
+
+
+def list_volumes(verbose=True):
+    """All open-file report volumes that have a details page, in report-number order."""
+    volumes, start = [], 0
     while True:
-        page = ckan("package_search", q=query or "*:*", fq=fq, rows=500, start=start)
-        results += page["results"]
-        start += 500
-        if start >= page["count"]:
-            return results
+        page = fetch_page(OFR_INDEX.format(start=start))
+        found = re.findall(r'details\.cfml\?Volume=([^"&\'>\s]+)', page)
+        new = [v for v in dict.fromkeys(found) if v not in volumes]
+        if verbose:
+            print(f"  index From={start}: {len(new)} reports", file=sys.stderr)
+        if not new:
+            return volumes
+        volumes += new
+        start += 50
 
 
-def extras(pkg):
-    return {e["key"].lower(): e["value"] for e in pkg.get("extras") or []}
+def sample(volumes, count):
+    if len(volumes) <= count:
+        return volumes
+    step = len(volumes) / count
+    return [volumes[int(i * step)] for i in range(count)]
 
 
-def pub_date(pkg):
-    """Best-effort EDTF date: explicit extras first, then a year in the title, then created date."""
-    ex = extras(pkg)
-    for key in ("publication_date", "publication date", "issued", "date", "year", "temporal"):
-        m = re.search(r"\b(1[89]\d\d|20\d\d)(-\d\d(-\d\d)?)?\b", ex.get(key, ""))
-        if m:
-            return m.group(0)
-    m = re.search(r"\b(1[89]\d\d|20\d\d)\b", pkg.get("title", ""))
-    if m:
-        return m.group(1)
-    return (pkg.get("metadata_created") or "")[:10] or None
+ORG_WORDS = re.compile(
+    r"\b(?:Inc|LLC|Ltd|Corp(?:oration)?|Co\.|Company|Laborator(?:y|ies)|Survey|Bureau|Department|"
+    r"University|Institute|Association|Society|Consultants?|Engineers?|Services)\b", re.I)
+INITIALS = re.compile(r"^(?:[A-Z][a-z]?\.?\s*-?\s*)+$")  # "R. W.", "T.D.", "J", "Ch."
 
 
-def sample(datasets, count):
-    """Spread the sample across publication years rather than taking the first N."""
-    dated = sorted(datasets, key=lambda p: pub_date(p) or "")
-    if len(dated) <= count:
-        return dated
-    step = len(dated) / count
-    return [dated[int(i * step)] for i in range(count)]
+def parse_authors(raw):
+    """Handle 'Foster, R. W., et al.', 'G. S. Bayliss and R. R. Schwarzer',
+    'Alex Rinehart, Daniel J Koning, and Stacy Timmons', 'Smith, J. and Jones, K.'"""
+    raw = re.sub(r",?\s*et\.?\s*al\.?", "", raw or "")
+    raw = re.sub(r"[\[(]\s*(?:eds?|editors?|comp(?:iler)?s?)\.?\s*[\])]|,?\s*\b(?:editors?|compilers?)\b", "", raw, flags=re.I)
+    raw = raw.strip(" ,")
+    if not raw:
+        return []
+    if ORG_WORDS.search(raw):
+        return [{"person_or_org": {"type": "organizational", "name": raw}}]
+    pieces = [p.strip() for p in re.split(r",|;|\band\b|&", raw) if p.strip()]
+    pieces = [p for p in pieces if p.lower().strip(".") not in ("jr", "sr", "ii", "iii")]
+    # A bare surname piece ("Koning", "Foster") means the string is "Family, Given" pairs.
+    pair_mode = any(" " not in p and not INITIALS.match(p) for p in pieces)
+    people = []
+    for p in pieces:
+        if people and "given_name" not in people[-1] and (INITIALS.match(p) or pair_mode):
+            people[-1]["given_name"] = p  # "Family, Given" format
+        elif pair_mode and " " not in p:
+            people.append({"type": "personal", "family_name": p})
+        elif " " in p:
+            tokens = p.split()
+            people.append({"type": "personal", "family_name": tokens[-1], "given_name": " ".join(tokens[:-1])})
+        else:
+            people.append({"type": "personal", "family_name": p})
+    return [{"person_or_org": person} for person in people]
+
+
+def parse_size(num, unit):
+    mult = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}.get(unit.upper(), 1)
+    try:
+        return int(float(num) * mult)
+    except ValueError:
+        return 0
+
+
+def parse_details(volume, page):
+    url = OFR_DETAILS.format(volume=volume)
+    h1 = re.search(r"(?s)<h1>(.*?)</h1>", page)
+    title_m = re.search(r'(?s)<em class="smallertext">(.*?)</em>', h1.group(1)) if h1 else None
+    content = page[page.find('<div id="PageContent">'):]
+    authors_m = re.search(r"(?s)<p>\s*<strong>(.*?)</strong>\s*</p>", content)
+    year_m = re.search(r"(?s)<p>\s*<em>\s*((?:1[89]|20)\d\d)\s*</em>", content)
+
+    # Abstract: the <div> between the cover figure / year and the DOI/price block.
+    abstract = None
+    after_year = content[year_m.end():] if year_m else content
+    end = min([i for i in (after_year.find('<div style="padding-top:1em;">'),
+                           after_year.find('<h3')) if i >= 0] or [len(after_year)])
+    head = re.sub(r"(?s)<figure.*?</figure>", "", after_year[:end])
+    abs_m = re.search(r"(?s)<div>(.*)</div>", head)
+    if abs_m and text(abs_m.group(1)):
+        abstract = abs_m.group(1).strip()  # Invenio accepts (sanitized) HTML
+
+    doi_m = re.search(r'https://doi\.org/(10\.\d+/[^"<\s]+)', page)
+
+    files = []
+    table = re.search(r'(?s)class="DirTable">(.*?)</table>', page)
+    if table:
+        for href, num, unit in re.findall(
+                r'(?s)<a href="([^"]+)">[^<]*</a>.*?<td[^>]*>\s*([\d.]+)\s*<span[^>]*>\s*([KMG]?B)\s*</span>',
+                table.group(1)):
+            files.append({"url": urllib.parse.urljoin(GEOINFO, href), "size": parse_size(num, unit)})
+
+    return {
+        "volume": volume,
+        "url": url,
+        "number": f"OFR-{volume}",
+        "title": text(title_m.group(1)) if title_m else f"Open-file Report {volume}",
+        "authors": text(authors_m.group(1)) if authors_m else "",
+        "year": year_m.group(1) if year_m else None,
+        "abstract": abstract,
+        "doi": doi_m.group(1) if doi_m else None,
+        "files": files,
+    }
 
 
 # --------------------------------------------------------------------------- mapping
 
 
-def parse_creators(author):
-    if not author or not author.strip():
-        return [{"person_or_org": {"type": "organizational", "name": PUBLISHER}}]
-    parts = re.split(r";|\band\b|&", author)
-    if len(parts) == 1 and author.count(",") >= 2:
-        # "Smith, J., Jones, K." -> pair up family/given
-        bits = [b.strip() for b in author.split(",") if b.strip()]
-        parts = [f"{bits[i]}, {bits[i + 1]}" if i + 1 < len(bits) else bits[i] for i in range(0, len(bits), 2)]
-    creators = []
-    for p in (x.strip(" ,") for x in parts):
-        if not p:
-            continue
-        if "," in p:
-            family, given = (s.strip() for s in p.split(",", 1))
-        else:
-            tokens = p.split()
-            family, given = tokens[-1], " ".join(tokens[:-1])
-        person = {"type": "personal", "family_name": family}
-        if given:
-            person["given_name"] = given
-        creators.append({"person_or_org": person})
-    return creators or [{"person_or_org": {"type": "organizational", "name": PUBLISHER}}]
-
-
-def resource_type(pkg):
-    if any(r.get("format", "").lower() in ("csv", "xlsx", "xls", "json", "geojson", "shp", "zip") for r in pkg.get("resources") or []) \
-            and not any(r.get("format", "").lower() == "pdf" for r in pkg.get("resources") or []):
-        return "dataset"
-    return "publication-report"
-
-
-def locations(pkg):
-    spatial = extras(pkg).get("spatial")
-    if not spatial:
-        return None
-    try:
-        geom = json.loads(spatial)
-    except ValueError:
-        return None
-    if geom.get("type") not in ("Point", "Polygon", "MultiPolygon", "LineString"):
-        return None
-    return {"features": [{"geometry": geom}]}
-
-
-def to_invenio(pkg, with_files):
-    dataset_url = f"{CKAN}/dataset/{pkg['name']}"
+def to_invenio(rep, with_files):
+    creators = parse_authors(rep["authors"]) or [
+        {"person_or_org": {"type": "organizational", "name": PUBLISHER}}]
     meta = {
-        "resource_type": {"id": resource_type(pkg)},
-        "title": pkg["title"].strip(),
-        "publication_date": pub_date(pkg),
-        "creators": parse_creators(pkg.get("author")),
+        "resource_type": {"id": "publication-report"},
+        "title": f"{rep['title']} (Open-file Report {rep['volume']})",
+        "publication_date": rep["year"] or "1900",
+        "creators": creators,
         "publisher": PUBLISHER,
-        "identifiers": [{"identifier": dataset_url, "scheme": "url"}],
+        "identifiers": [{"identifier": rep["url"], "scheme": "url"}],
+        "related_identifiers": [
+            {"identifier": rep["url"], "scheme": "url", "relation_type": {"id": "isvariantformof"}}],
+        "subjects": [{"subject": "New Mexico"}, {"subject": "Geology"},
+                     {"subject": "NMBGMR Open-file Report"}],
     }
-    if pkg.get("notes"):
-        meta["description"] = pkg["notes"].strip()
-    subjects = [{"subject": t["display_name"]} for t in pkg.get("tags") or [] if t.get("display_name")]
-    if subjects:
-        meta["subjects"] = subjects
-    if pkg.get("license_id") in LICENSES:
-        meta["rights"] = [{"id": LICENSES[pkg["license_id"]]}]
-    loc = locations(pkg)
-    if loc:
-        meta["locations"] = loc
-    related = []
-    for r in pkg.get("resources") or []:
-        if r.get("url"):
-            related.append({"identifier": r["url"], "scheme": "url",
-                            "relation_type": {"id": "isderivedfrom"}})
-    if pkg.get("url"):
-        related.insert(0, {"identifier": pkg["url"], "scheme": "url", "relation_type": {"id": "isderivedfrom"}})
-    if related:
-        meta["related_identifiers"] = related[:10]
+    if rep["doi"]:
+        meta["identifiers"].append({"identifier": rep["doi"], "scheme": "doi"})
+    if rep["abstract"]:
+        meta["description"] = rep["abstract"]
     return {
         "access": {"record": "public", "files": "public"},
         "files": {"enabled": with_files},
@@ -212,16 +224,14 @@ def to_invenio(pkg, with_files):
     }
 
 
-def pdf_resources(pkg, max_mb):
-    out = []
-    for r in pkg.get("resources") or []:
-        url = r.get("url") or ""
-        if r.get("format", "").lower() == "pdf" or url.lower().endswith(".pdf"):
-            size = r.get("size") or 0
-            if size and int(size) > max_mb * 1024 * 1024:
-                continue
-            out.append(url)
-    return out
+def pick_files(rep, max_mb, max_files):
+    files = rep["files"]
+    # Newer reports offer a *_complete.zip bundling the individual files; skip the duplicate.
+    if len(files) > 1:
+        files = [f for f in files if not f["url"].lower().endswith("_complete.zip")] or files
+    files = [f for f in files if not f["size"] or f["size"] <= max_mb * 1024 * 1024]
+    files.sort(key=lambda f: not f["url"].lower().endswith(".pdf"))  # PDFs first
+    return files[:max_files]
 
 
 # --------------------------------------------------------------------------- Invenio side
@@ -235,43 +245,54 @@ class Invenio:
     def call(self, method, path, **kw):
         return http(method, f"{self.base}/api{path}", token=self.token, **kw)
 
-    def already_imported(self, dataset_url):
-        q = urllib.parse.quote(f'metadata.identifiers.identifier:"{dataset_url}"')
+    def check(self):
+        status, payload = self.call("GET", "/user/records?size=1")
+        if status != 200:
+            sys.exit(f"Token check failed ({status}): {payload}")
+
+    def already_imported(self, url):
+        q = urllib.parse.quote(f'metadata.identifiers.identifier:"{url}"')
         status, payload = self.call("GET", f"/records?q={q}&size=1")
         return status == 200 and payload["hits"]["total"] > 0
 
-    def create(self, record, pdf_urls, max_mb):
+    def upload(self, rid, f):
+        key = urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path))
+        qkey = urllib.parse.quote(key)
+        req = urllib.request.Request(f["url"], headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=600) as resp:
+            content = resp.read()
+        s, p = self.call("POST", f"/records/{rid}/draft/files", body=[{"key": key}])
+        if s not in (200, 201):
+            raise RuntimeError(f"init {key} ({s}): {p}")
+        s, p = self.call("PUT", f"/records/{rid}/draft/files/{qkey}/content",
+                         data=content, content_type="application/octet-stream", timeout=900)
+        if s not in (200, 201):
+            raise RuntimeError(f"upload {key} ({s}): {p}")
+        s, p = self.call("POST", f"/records/{rid}/draft/files/{qkey}/commit")
+        if s not in (200, 201):
+            raise RuntimeError(f"commit {key} ({s}): {p}")
+        return key
+
+    def create(self, record, files):
         status, draft = self.call("POST", "/records", body=record)
-        if status == 400 and "locations" in record["metadata"]:
-            record["metadata"].pop("locations")  # geometry rejected; retry without it
-            status, draft = self.call("POST", "/records", body=record)
         if status not in (200, 201):
             raise RuntimeError(f"create draft failed ({status}): {draft}")
         rid = draft["id"]
 
         uploaded = 0
-        for url in pdf_urls:
-            key = os.path.basename(urllib.parse.urlparse(url).path) or "report.pdf"
+        for f in files:
             try:
-                content = download(url, max_mb)
+                key = self.upload(rid, f)
+                print(f"    file {key} ({f['size'] / 1e6:.1f} MB)")
+                uploaded += 1
             except Exception as e:  # noqa: BLE001
-                print(f"    ! could not download {url}: {e}")
-                continue
-            self.call("POST", f"/records/{rid}/draft/files", body=[{"key": key}])
-            s, p = self.call("PUT", f"/records/{rid}/draft/files/{urllib.parse.quote(key)}/content",
-                             data=content, content_type="application/octet-stream", timeout=600)
-            if s not in (200, 201):
-                print(f"    ! upload {key} failed ({s}): {p}")
-                continue
-            self.call("POST", f"/records/{rid}/draft/files/{urllib.parse.quote(key)}/commit")
-            uploaded += 1
+                print(f"    ! {f['url']}: {e}")
 
         if record["files"]["enabled"] and uploaded == 0:
-            # No file made it; switch to metadata-only so the record can publish.
-            record["files"]["enabled"] = False
+            record["files"]["enabled"] = False  # metadata-only so it can still publish
             s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
             if s != 200:
-                raise RuntimeError(f"update draft to metadata-only failed ({s}): {p}")
+                raise RuntimeError(f"switch to metadata-only failed ({s}): {p}")
 
         status, pub = self.call("POST", f"/records/{rid}/draft/actions/publish")
         if status not in (200, 202):
@@ -279,76 +300,66 @@ class Invenio:
         return rid, uploaded
 
 
-def download(url, max_mb):
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=300) as resp:
-        length = int(resp.headers.get("Content-Length") or 0)
-        if length > max_mb * 1024 * 1024:
-            raise RuntimeError(f"{length / 1e6:.0f} MB exceeds --max-file-mb")
-        with tempfile.SpooledTemporaryFile(max_size=50 * 1024 * 1024) as buf:
-            total = 0
-            while chunk := resp.read(1024 * 1024):
-                total += len(chunk)
-                if total > max_mb * 1024 * 1024:
-                    raise RuntimeError("exceeds --max-file-mb")
-                buf.write(chunk)
-            buf.seek(0)
-            return buf.read()
-
-
 # --------------------------------------------------------------------------- main
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--list-orgs", action="store_true", help="list CKAN organizations and exit")
-    ap.add_argument("--org", help="CKAN organization name (see --list-orgs)")
-    ap.add_argument("--query", default="", help="extra CKAN search query, e.g. 'open-file report'")
-    ap.add_argument("--count", type=int, default=25, help="number of records to import")
-    ap.add_argument("--no-files", action="store_true", help="metadata only; don't upload PDFs")
-    ap.add_argument("--max-file-mb", type=int, default=100, help="skip PDFs larger than this")
+    ap.add_argument("--count", type=int, default=25, help="number of reports to import")
+    ap.add_argument("--volumes", help="comma-separated report numbers instead of a sample, e.g. 48,300,615")
+    ap.add_argument("--no-files", action="store_true", help="metadata only; don't upload files")
+    ap.add_argument("--max-file-mb", type=int, default=100, help="skip files larger than this")
+    ap.add_argument("--max-files", type=int, default=5, help="max files per report")
     ap.add_argument("--dry-run", action="store_true", help="print mapped records; write nothing")
     args = ap.parse_args()
 
-    if args.list_orgs:
-        list_orgs()
-        return
-    if not args.org and not args.query:
-        sys.exit("Pass --org (see --list-orgs) and/or --query.")
+    inv = None
+    if not args.dry_run:
+        base, token = os.environ.get("INVENIO_URL"), os.environ.get("INVENIO_TOKEN")
+        if not base or not token:
+            sys.exit("Set INVENIO_URL and INVENIO_TOKEN (or use --dry-run).")
+        inv = Invenio(base, token)
+        inv.check()
 
-    datasets = fetch_datasets(args.org, args.query)
-    print(f"{len(datasets)} matching CKAN datasets; sampling {min(args.count, len(datasets))}")
-    picked = sample(datasets, args.count)
-
-    if args.dry_run:
-        for pkg in picked:
-            rec = to_invenio(pkg, not args.no_files)
-            print(json.dumps(rec, indent=2)[:3000])
-            print(f"  PDFs: {pdf_resources(pkg, args.max_file_mb)}\n")
-        return
-
-    base, token = os.environ.get("INVENIO_URL"), os.environ.get("INVENIO_TOKEN")
-    if not base or not token:
-        sys.exit("Set INVENIO_URL and INVENIO_TOKEN.")
-    inv = Invenio(base, token)
+    if args.volumes:
+        picked = [v.strip() for v in args.volumes.split(",") if v.strip()]
+    else:
+        print("Listing open-file reports on GeoInfo...", file=sys.stderr)
+        volumes = list_volumes()
+        picked = sample(volumes, args.count)
+        print(f"{len(volumes)} reports found; sampled {len(picked)}: {', '.join(picked)}", file=sys.stderr)
 
     ok = skipped = failed = 0
-    for pkg in picked:
-        dataset_url = f"{CKAN}/dataset/{pkg['name']}"
-        if inv.already_imported(dataset_url):
-            print(f"= skip (exists): {pkg['title'][:90]}")
+    for vol in picked:
+        url = OFR_DETAILS.format(volume=vol)
+        if inv and inv.already_imported(url):
+            print(f"= OFR-{vol}: already imported")
             skipped += 1
             continue
-        pdfs = [] if args.no_files else pdf_resources(pkg, args.max_file_mb)
-        record = to_invenio(pkg, bool(pdfs))
         try:
-            rid, n = inv.create(record, pdfs, args.max_file_mb)
-            print(f"+ {rid}  ({n} file{'s' if n != 1 else ''})  {pkg['title'][:80]}")
+            rep = parse_details(vol, fetch_page(url))
+        except Exception as e:  # noqa: BLE001
+            print(f"! OFR-{vol}: could not read GeoInfo page: {e}")
+            failed += 1
+            continue
+        files = [] if args.no_files else pick_files(rep, args.max_file_mb, args.max_files)
+        record = to_invenio(rep, bool(files))
+
+        if args.dry_run:
+            print(json.dumps(record, indent=2, ensure_ascii=False)[:2500])
+            print(f"  files: {[f['url'].rsplit('/', 1)[-1] for f in files]}\n")
+            ok += 1
+            continue
+        try:
+            rid, n = inv.create(record, files)
+            print(f"+ OFR-{vol} -> {inv.base}/records/{rid}  ({n} file{'s' if n != 1 else ''})")
             ok += 1
         except RuntimeError as e:
-            print(f"! FAILED: {pkg['title'][:80]}\n    {e}")
+            print(f"! OFR-{vol}: {e}")
             failed += 1
-    print(f"\ndone: {ok} created, {skipped} skipped, {failed} failed")
+
+    verb = "previewed" if args.dry_run else "created"
+    print(f"\ndone: {ok} {verb}, {skipped} skipped, {failed} failed")
 
 
 if __name__ == "__main__":

@@ -19,3 +19,7 @@ terraform.rc
 .idea/
 .vscode/
 backend.hcl
+
+# Python
+__pycache__/
+*.pyc

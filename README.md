@@ -106,16 +106,18 @@ A test stack costs roughly $15-20/day while it runs, mostly the Filestore 1 TiB 
 
 ## Sample data from GeoInfo
 
-`scripts/seed_geoinfo.py` imports a sample of New Mexico Bureau of Geology publications,
-spread across publication years, using the [New Mexico Water Data catalog](https://catalog.newmexicowaterdata.org)
-CKAN API (which mirrors GeoInfo reports and links to their PDFs on geoinfo.nmt.edu).
-Standard library only; re-runs skip records already imported.
+`scripts/seed_geoinfo.py` imports a sample of New Mexico Bureau of Geology Open-file Reports
+straight from [GeoInfo](https://geoinfo.nmt.edu/publications/openfile/), spread evenly across
+the report-number range (1946 to today). Each record gets title, authors, year, abstract,
+the NMBGMR DOI (`10.58799/OFR-NNN`), a link back to GeoInfo, and the report files
+(PDFs first; files over `--max-file-mb`, default 100, are skipped). Standard library only,
+crawls at one request per second, and re-runs skip reports already imported.
 
 ```bash
-python3 scripts/seed_geoinfo.py --list-orgs                       # find the NMBGMR org name
-python3 scripts/seed_geoinfo.py --org <org> --count 25 --dry-run  # preview mapped metadata
+python3 scripts/seed_geoinfo.py --count 25 --dry-run      # preview; writes nothing
 export INVENIO_URL=https://<your-host> INVENIO_TOKEN=<personal access token>
-python3 scripts/seed_geoinfo.py --org <org> --count 25
+python3 scripts/seed_geoinfo.py --count 25
+python3 scripts/seed_geoinfo.py --volumes 48,300,615     # specific reports
 ```
 
 Create the token in Invenio under your user menu, **Applications > Personal access tokens**.
