@@ -1,0 +1,4 @@
+# Intentionally empty: overrides the demo image's app_data/users.yaml, which creates
+# user@demo.org with the password 123456 whenever `invenio rdm-records fixtures` runs.
+# Create real accounts with scripts/reinit_instance.sh or `invenio users create`.
+[]

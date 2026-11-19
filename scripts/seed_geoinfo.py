@@ -3,14 +3,21 @@
 
 Crawls https://geoinfo.nmt.edu (index + detail pages) for these series:
 
-    ofr        Open-file Reports  /publications/openfile/
-    bulletin   Bulletins          /publications/monographs/bulletins/
-    circular   Circulars          /publications/monographs/circulars/
+    ofr        Open-file Reports         /publications/openfile/
+    bulletin   Bulletins                 /publications/monographs/bulletins/
+    circular   Circulars                 /publications/monographs/circulars/
+    ofgm       Open-file Geologic Maps   /publications/maps/geologic/ofgm/
 
 samples each series evenly across its number range (1940s to today), maps every
 publication to InvenioRDM metadata (title, authors, year, abstract, NMBGMR DOI, link back
-to GeoInfo), uploads its files, publishes it, and adds it to communities: an umbrella
-"NMBGMR Publications" community plus topic communities chosen by keywords.
+to GeoInfo), fills the NMBGMR custom fields (series, number, counties, quadrangles, scale,
+physical description, revision date, region of interest), uploads its files, publishes it,
+and adds it to communities: an umbrella "NMBGMR Publications" community plus topic
+communities chosen by keywords.
+
+Geologic maps get their footprint polygon (region of interest + metadata.locations),
+quadrangle and counties from the NMBGMR map portal (maps.nmt.edu ArcGIS services). Other
+series get counties and quadrangles detected in their title/abstract.
 
 Standard library only. Polite: one request per second to geoinfo.nmt.edu.
 
@@ -27,7 +34,8 @@ Standard library only. Polite: one request per second to geoinfo.nmt.edu.
 
 Re-running is safe: publications already imported (matched on the GeoInfo URL stored as an
 identifier) are not duplicated. Ones imported without files get a new version with files,
-and every imported record is (re)checked for community membership.
+--update refreshes metadata/custom fields of already-imported records in place, and every
+imported record is (re)checked for community membership.
 """
 
 from __future__ import annotations
@@ -39,6 +47,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,6 +64,7 @@ SERIES = {
         "link": r'details\.cfml\?Volume=([^"&\'>\s]+)',
         "details": GEOINFO + "/publications/openfile/details.cfml?Volume={number}",
         "resource_type": "publication-report",
+        "cf_series": "Open-file Report",
     },
     "bulletin": {
         "name": "Bulletin",
@@ -62,6 +72,7 @@ SERIES = {
         "link": r'href="/publications/monographs/bulletins/(\d+[A-Za-z]?)/"',
         "details": GEOINFO + "/publications/monographs/bulletins/{number}/",
         "resource_type": "publication-book",
+        "cf_series": "Bulletin",
     },
     "circular": {
         "name": "Circular",
@@ -69,8 +80,29 @@ SERIES = {
         "link": r'href="/publications/monographs/circulars/(\d+[A-Za-z]?)/"',
         "details": GEOINFO + "/publications/monographs/circulars/{number}/",
         "resource_type": "publication-report",
+        "cf_series": "Circular",
+    },
+    "ofgm": {
+        "name": "Open-file Geologic Map",
+        "index": GEOINFO + "/publications/maps/geologic/ofgm/home.cfml?ListBy=Number&From={start}",
+        "link": r'details\.cfml\?volume=(\d+[A-Za-z]?)',
+        "details": GEOINFO + "/publications/maps/geologic/ofgm/details.cfml?volume={number}",
+        "resource_type": "image",
+        "cf_series": "Open-file Geologic Map",
     },
 }
+
+ARCGIS = "https://maps.nmt.edu/server/rest/services"
+MAPS_LAYER = ARCGIS + "/Hosted/Large_Scale_1_24_000_Geologic_Maps/FeatureServer/1"
+COUNTIES_LAYER = ARCGIS + "/Boundaries/Geographic_Resources/MapServer/4"
+
+NM_COUNTIES = [
+    "Bernalillo", "Catron", "Chaves", "Cibola", "Colfax", "Curry", "De Baca", "Doña Ana",
+    "Eddy", "Grant", "Guadalupe", "Harding", "Hidalgo", "Lea", "Lincoln", "Los Alamos",
+    "Luna", "McKinley", "Mora", "Otero", "Quay", "Rio Arriba", "Roosevelt", "San Juan",
+    "San Miguel", "Sandoval", "Santa Fe", "Sierra", "Socorro", "Taos", "Torrance", "Union",
+    "Valencia",
+]  # must match NM_COUNTIES in envs/prod/app/instance/invenio.cfg
 
 # Communities. Every record joins the umbrella; topic membership is by keyword match on
 # title + abstract (word-prefix match, case-insensitive). A record can join several topics.
@@ -252,11 +284,22 @@ def parse_ofr(number, page):
     if abs_m and text(abs_m.group(1)):
         abstract = abs_m.group(1).strip()
 
+    revised = None
+    rev_m = re.search(r"last revised:\s*(\d{1,2})-([A-Za-z]+)-(\d{4})", content)
+    if rev_m:
+        try:
+            revised = time.strftime("%Y-%m-%d", time.strptime(" ".join(rev_m.groups()), "%d %B %Y"))
+        except ValueError:
+            pass
+    scale_m = re.search(r"scale\s*1\s*:\s*([\d,]+)", content, re.I)
+
     return {
         "title": text(title_m.group(1)) if title_m else None,
         "authors": text(authors_m.group(1)) if authors_m else "",
         "year": year_m.group(1) if year_m else None,
         "abstract": abstract,
+        "revised": revised,
+        "scale": int(scale_m.group(1).replace(",", "")) if scale_m else None,
     }
 
 
@@ -270,13 +313,14 @@ def parse_monograph(number, page):
         title = parts[1] if len(parts) > 1 else t
     content = page[page.find('<div id="PageContent">'):]
     by_m = re.search(r"(?s)<p>\s*<strong>\s*(?:(?:Compiled|Edited)\s+)?by\b(.*?)</strong>", content, re.I)
-    authors, year = "", None
+    authors, year, physical = "", None, None
     if by_m:
         byline = text(by_m.group(1))
         ym = re.search(r",?\s*\b((?:1[89]|20)\d\d)\b", byline)
         if ym:
             year = ym.group(1)
             authors = byline[:ym.start()].strip(" ,")
+            physical = byline[ym.end():].strip(" ,.") or None  # "79 pp., 7 figs., 10 plates"
         else:
             authors = byline.split(",")[0]
     abstract = None
@@ -288,15 +332,16 @@ def parse_monograph(number, page):
         paras = [p.strip() for p in paras if text(p)]
         if paras:
             abstract = "".join(f"<p>{p}</p>" for p in paras)
-    return {"title": title, "authors": authors, "year": year, "abstract": abstract}
+    return {"title": title, "authors": authors, "year": year, "abstract": abstract,
+            "physical": physical}
 
 
 def fetch_publication(series_key, number):
     s = SERIES[series_key]
     url = s["details"].format(number=number)
     page = fetch_page(url)
-    parsed = (parse_ofr if series_key == "ofr" else parse_monograph)(number, page)
-    return {
+    parsed = (parse_ofr if series_key in ("ofr", "ofgm") else parse_monograph)(number, page)
+    pub = {
         "series": series_key,
         "number": number,
         "url": url,
@@ -306,7 +351,135 @@ def fetch_publication(series_key, number):
         "abstract": parsed["abstract"],
         "doi": parse_doi(page),
         "files": parse_files(page),
+        "physical": parsed.get("physical"),
+        "revised": parsed.get("revised"),
+        "scale": parsed.get("scale"),
+        "footprint": None,
     }
+    text_blob = f"{pub['title']} {text(pub['abstract'] or '')}"
+    pub["counties"] = counties_in_text(text_blob)
+    pub["quadrangles"] = quadrangles_in_title(pub["title"])
+    if series_key == "ofgm":
+        try:
+            fp = map_footprint(number)
+        except Exception as e:  # noqa: BLE001
+            print(f"    ! map portal lookup failed for OF-GM {number}: {e}", file=sys.stderr)
+            fp = None
+        if fp:
+            pub["footprint"] = fp
+            pub["quadrangles"] = [fp["quad"]] if fp.get("quad") else pub["quadrangles"]
+            pub["scale"] = pub["scale"] or fp.get("scale")
+            try:
+                pub["counties"] = counties_for_rings(fp["rings"]) or pub["counties"]
+            except Exception as e:  # noqa: BLE001
+                print(f"    ! county lookup failed for OF-GM {number}: {e}", file=sys.stderr)
+    return pub
+
+
+# --------------------------------------------------------------------------- geography
+
+
+def fold(s):
+    """Strip accents: 'Doña Ana' -> 'Dona Ana'."""
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
+_COUNTY_BY_KEY = {fold(c).upper(): c for c in NM_COUNTIES}
+
+
+def counties_in_text(blob):
+    """Counties named as '<Name> County' or in lists like 'Bernalillo and Sandoval counties'."""
+    hay = fold(blob)
+    found = []
+    for c in NM_COUNTIES:
+        if re.search(rf"\b{re.escape(fold(c))}\b[^.;:()]{{0,40}}?\b[Cc]ount(?:y|ies)\b", hay):
+            found.append(c)
+    return found
+
+
+def quadrangles_in_title(title):
+    names = re.findall(
+        r"((?:[A-Z][\w'.-]*\s+)*[A-Z][\w'.-]*)\s+(?:7\.5|15|30)?-?\s*(?:[Mm]inute\s+)?[Qq]uadrangle", title)
+    return list(dict.fromkeys(n.strip() for n in names if n.strip()))
+
+
+def arcgis_query(layer, **params):
+    params.setdefault("f", "json")
+    url = f"{layer}/query?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        data = json.loads(resp.read())
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data.get("features", [])
+
+
+def map_footprint(number):
+    """OF-GM footprint polygon (WGS84 rings), quadrangle and scale from the map portal."""
+    feats = arcgis_query(
+        MAPS_LAYER,
+        where=f"publication_type='OF-GM' AND seriesno='{int(number)}'",
+        outFields="quad,scale,seriesno",
+        outSR=4326,
+        geometryPrecision=5,
+        returnGeometry="true",
+    )
+    if not feats or not feats[0].get("geometry", {}).get("rings"):
+        return None
+    attrs = feats[0]["attributes"]
+    rings = [r for f in feats for r in f["geometry"]["rings"]]
+    scale = attrs.get("scale")
+    return {"rings": rings, "quad": attrs.get("quad"),
+            "scale": int(scale) if scale and str(scale).isdigit() else None}
+
+
+def counties_for_rings(rings):
+    """Counties whose interiors intersect the footprint (not ones it merely touches)."""
+    geom = json.dumps({"rings": rings, "spatialReference": {"wkid": 4326}})
+    feats = arcgis_query(
+        COUNTIES_LAYER, geometry=geom, geometryType="esriGeometryPolygon", inSR=4326,
+        spatialRel="esriSpatialRelRelation", relationParam="T********",
+        outFields="NAME", returnGeometry="false",
+    )
+    names = [_COUNTY_BY_KEY.get(fold(f["attributes"]["NAME"]).upper()) for f in feats]
+    return sorted(n for n in names if n)
+
+
+def _signed_area(ring):
+    return sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:])) / 2
+
+
+def rings_to_polygons(rings):
+    """ArcGIS rings (outer clockwise, holes counter-clockwise) -> GeoJSON-style polygons with
+    outer rings counter-clockwise (right-hand rule)."""
+    polygons = []
+    for ring in rings:
+        ring = [list(p) for p in ring]
+        if _signed_area(ring) < 0:  # clockwise -> outer ring
+            polygons.append([ring[::-1]])
+        elif polygons:  # counter-clockwise -> hole of the preceding outer ring
+            polygons[-1].append(ring[::-1])
+        else:
+            polygons.append([ring])
+    return polygons
+
+
+def to_wkt(polygons):
+    def ring(r):
+        return "(" + ", ".join(f"{x} {y}" for x, y in r) + ")"
+
+    def poly(p):
+        return "(" + ", ".join(ring(r) for r in p) + ")"
+
+    if len(polygons) == 1:
+        return "POLYGON" + poly(polygons[0])
+    return "MULTIPOLYGON(" + ", ".join(poly(p) for p in polygons) + ")"
+
+
+def to_geojson(polygons):
+    if len(polygons) == 1:
+        return {"type": "Polygon", "coordinates": polygons[0]}
+    return {"type": "MultiPolygon", "coordinates": polygons}
 
 
 # --------------------------------------------------------------------------- mapping
@@ -338,10 +511,30 @@ def to_invenio(pub, with_files):
         meta["identifiers"].append({"identifier": pub["doi"], "scheme": "doi"})
     if pub["abstract"]:
         meta["description"] = pub["abstract"]
+
+    cf = {
+        "nmbgmr:series": s["cf_series"],
+        "nmbgmr:number": pub["number"],
+        "nmbgmr:physical_description": pub.get("physical"),
+        "nmbgmr:revision_date": pub.get("revised"),
+        "nmbgmr:counties": pub.get("counties") or None,
+        "nmbgmr:quadrangles": pub.get("quadrangles") or None,
+        "nmbgmr:scale": pub.get("scale"),
+    }
+    fp = pub.get("footprint")
+    if fp:
+        polygons = rings_to_polygons(fp["rings"])
+        cf["nmbgmr:region_of_interest"] = to_wkt(polygons)
+        place = f"{fp['quad']} quadrangle, New Mexico" if fp.get("quad") else "New Mexico"
+        # metadata.locations only accepts Polygon (not MultiPolygon): one feature per part.
+        meta["locations"] = {"features": [
+            {"geometry": {"type": "Polygon", "coordinates": p}, "place": place} for p in polygons]}
+
     return {
         "access": {"record": "public", "files": "public"},
         "files": {"enabled": with_files},
         "metadata": meta,
+        "custom_fields": {k: v for k, v in cf.items() if v not in (None, "", [])},
     }
 
 
@@ -496,6 +689,22 @@ class Invenio:
             raise RuntimeError(f"update new version failed ({s}): {p}")
         return self._upload_and_publish(rid, record, files, discard_if_no_files=True)
 
+    def update_metadata(self, existing, record):
+        """Edit a published record in place (no new version) with fresh metadata."""
+        rid = existing["id"]
+        s, p = self.call("POST", f"/records/{rid}/draft")
+        if s not in (200, 201):
+            raise RuntimeError(f"edit {rid} failed ({s}): {p}")
+        record = dict(record, files={"enabled": existing.get("files", {}).get("enabled", False)})
+        s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
+        if s != 200:
+            self.call("DELETE", f"/records/{rid}/draft")
+            raise RuntimeError(f"update {rid} failed ({s}): {p}")
+        s, p = self.call("POST", f"/records/{rid}/draft/actions/publish")
+        if s not in (200, 202):
+            raise RuntimeError(f"publish {rid} failed ({s}): {p}")
+        return rid
+
     def _upload_and_publish(self, rid, record, files, discard_if_no_files=False):
         uploaded = 0
         for f in files:
@@ -544,11 +753,19 @@ def import_one(inv, series_key, number, args):
         print(f"- {label:22} {m['publication_date']:5} {m['title'][:60]:60} | {who[:40]}")
         print(f"    communities: {', '.join(slugs)} | doi: {pub['doi']} | abstract: "
               f"{'yes' if pub['abstract'] else 'no'} | files: {[f['url'].rsplit('/', 1)[-1] for f in files]}")
+        cf = dict(record["custom_fields"])
+        if "nmbgmr:region_of_interest" in cf:
+            cf["nmbgmr:region_of_interest"] = cf["nmbgmr:region_of_interest"][:60] + "..."
+        print(f"    custom_fields: {cf}")
         return "created"
 
     result, rid = "skipped", existing["id"] if existing else None
     try:
-        if existing and (args.no_files or existing.get("files", {}).get("enabled") or not files):
+        if existing and args.update:
+            rid = inv.update_metadata(existing, record)
+            print(f"~ {label} -> {inv.base}/records/{rid}  (metadata updated)")
+            result = "updated"
+        elif existing and (args.no_files or existing.get("files", {}).get("enabled") or not files):
             print(f"= {label}: already imported")
         elif existing:
             rid, n = inv.add_files_as_new_version(existing, record, files)
@@ -569,7 +786,7 @@ def import_one(inv, series_key, number, args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--series", default="ofr,bulletin,circular",
+    ap.add_argument("--series", default="ofr,bulletin,circular,ofgm",
                     help=f"comma-separated series to import ({', '.join(SERIES)})")
     ap.add_argument("--count", type=int, default=20, help="publications to sample per series")
     ap.add_argument("--numbers", help="specific numbers instead of a sample (needs a single --series)")
@@ -578,6 +795,8 @@ def main():
     ap.add_argument("--max-files", type=int, default=5, help="max files per publication")
     ap.add_argument("--communities-only", action="store_true",
                     help="create communities and file already-imported records into them; no crawling")
+    ap.add_argument("--update", action="store_true",
+                    help="refresh metadata and custom fields of already-imported records in place")
     ap.add_argument("--dry-run", action="store_true", help="print what would happen; write nothing")
     args = ap.parse_args()
 
@@ -623,7 +842,7 @@ def main():
             totals[r] = totals.get(r, 0) + 1
 
     verb = "previewed" if args.dry_run else "created"
-    print(f"\ndone: {totals.get('created', 0)} {verb}, {totals.get('updated', 0)} given files, "
+    print(f"\ndone: {totals.get('created', 0)} {verb}, {totals.get('updated', 0)} updated, "
           f"{totals.get('skipped', 0)} already imported, {totals.get('failed', 0)} failed")
 
 

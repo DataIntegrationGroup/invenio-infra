@@ -151,20 +151,38 @@ resource "helm_release" "invenio" {
         hostname    = local.platform.hostname
         init        = var.invenio_init
         extraConfig = local.branding_config
-        # Branding templates (see branding.tf), mounted into every Invenio container.
-        extraVolumes = [{
-          name      = "branding"
-          configMap = { name = kubernetes_config_map_v1.branding.metadata[0].name }
-        }]
-        extraVolumeMounts = [{
-          name      = "branding"
-          mountPath = "/opt/invenio/var/instance/templates/nmbgmr"
-          readOnly  = true
-        }]
+        # Branding templates (branding.tf) and instance config (instance.tf), mounted into
+        # every Invenio container.
+        extraVolumes = [
+          {
+            name      = "branding"
+            configMap = { name = kubernetes_config_map_v1.branding.metadata[0].name }
+          },
+          {
+            name      = "instance-config"
+            configMap = { name = kubernetes_config_map_v1.instance.metadata[0].name }
+          },
+        ]
+        extraVolumeMounts = concat(
+          [{
+            name      = "branding"
+            mountPath = "/opt/invenio/var/instance/templates/nmbgmr"
+            readOnly  = true
+          }],
+          [for m in local.instance_mounts : {
+            name      = "instance-config"
+            mountPath = m.path
+            subPath   = m.key
+            readOnly  = true
+          }],
+        )
       }
-      web = {
-        podAnnotations = { "checksum/branding" = local.branding_checksum }
-      }
+      # Roll pods when branding or instance config changes (templates are cached, and
+      # subPath mounts never update in place).
+      web             = { podAnnotations = { "checksum/config" = local.config_checksum } }
+      worker          = { podAnnotations = { "checksum/config" = local.config_checksum } }
+      workerBeat      = { podAnnotations = { "checksum/config" = local.config_checksum } }
+      workerScheduler = { podAnnotations = { "checksum/config" = local.config_checksum } }
       persistence = {
         size          = var.files_volume_size
         storage_class = kubernetes_storage_class_v1.filestore.metadata[0].name

@@ -29,9 +29,6 @@ locals {
     INVENIO_THEME_FRONTPAGE_TEMPLATE = "nmbgmr/frontpage.html"
     INVENIO_THEME_FOOTER_TEMPLATE    = "nmbgmr/footer.html"
   }
-
-  # Jinja caches templates, so roll the web pods whenever branding changes.
-  branding_checksum = sha256(jsonencode(local.branding_files))
 }
 
 resource "kubernetes_config_map_v1" "branding" {

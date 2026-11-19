@@ -119,11 +119,40 @@ scripts/reinit_instance.sh you@example.edu   # prompts; DESTROYS all records/use
 python3 scripts/seed_geoinfo.py --count 20   # repopulate
 ```
 
+## Custom metadata fields
+
+Defined in `envs/prod/app/instance/invenio.cfg` (mounted over the image's `invenio.cfg`,
+see `instance.tf`), shown in the upload form and on record pages; Series and County are
+search facets.
+
+| Field | Type | Notes |
+|---|---|---|
+| `nmbgmr:series` | keyword, fixed list | Open-file Report, Bulletin, Circular, Memoir, Open-file Geologic Map, ... |
+| `nmbgmr:number` | keyword | number within the series |
+| `nmbgmr:physical_description` | text | "79 pp., 7 figs., 10 plates" |
+| `nmbgmr:revision_date` | EDTF date | |
+| `nmbgmr:counties` | keyword list, the 33 NM counties | |
+| `nmbgmr:quadrangles` | keyword list | USGS quadrangle names |
+| `nmbgmr:scale` | integer | 24000 for 1:24,000 |
+| `nmbgmr:region_of_interest` | **geo_shape** | WKT `POLYGON`/`MULTIPOLYGON`, WGS84 lon lat; drawn on a NM locator map on the record page |
+
+The region of interest is indexed as an OpenSearch `geo_shape`, so it supports spatial
+queries (intersects/within) directly against the index. `scripts/seed_geoinfo.py` fills it
+for Open-file Geologic Maps from the NMBGMR map portal (maps.nmt.edu), and mirrors it into
+the standard `metadata.locations` (exported to DataCite/OAI as geoLocations).
+
+After changing custom fields, add their mappings to the existing index:
+
+```bash
+kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fields init
+```
+
 ## Sample data from GeoInfo
 
 `scripts/seed_geoinfo.py` imports New Mexico Bureau of Geology publications straight from
-[GeoInfo](https://geoinfo.nmt.edu/publications/): Open-file Reports (626), Bulletins (112)
-and Circulars (162), sampled evenly across each series (1930s to today). Each record gets
+[GeoInfo](https://geoinfo.nmt.edu/publications/): Open-file Reports (626), Bulletins (112),
+Circulars (162) and Open-file Geologic Maps, sampled evenly across each series (1930s to
+today), including the custom fields above (`--update` refreshes already-imported records). Each record gets
 title, authors, year, abstract, NMBGMR DOI (`10.58799/...`), a link back to GeoInfo and its
 files (PDFs first; over `--max-file-mb`, default 100, skipped).
 
