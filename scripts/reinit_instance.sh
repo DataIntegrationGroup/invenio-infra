@@ -25,7 +25,10 @@ read -r ADMIN_PASSWORD
 step() { echo ">>> $*"; "$@" || echo "    (failed: $*)"; }
 DATA_DIR="${INVENIO_INSTANCE_PATH:-/opt/invenio/var/instance}/data"
 
+# "db destroy" drops the whole database (not just tables); "db init" recreates it
+# (same name, owned by the app user) before "db create" builds the tables.
 step invenio db destroy --yes-i-know
+step invenio db init
 step invenio index destroy --force --yes-i-know
 step invenio index queue init purge
 step invenio db create
