@@ -1,0 +1,5 @@
+/*
+ * NMBGMR button variables. Element-level theme variables load after the site globals,
+ * so values hardcoded in the RDM theme's elements/button.variables need overriding here.
+ */
+@searchButtonColor: #1d6f75;   /* header/search-page search button: teal (5.9:1 with white) */
