@@ -1,0 +1,35 @@
+{#- Front-page header: branded header plus hero with search. -#}
+{%- extends "nmbgmr/header.html" %}
+
+{%- block navbar_search %}{% endblock %}
+
+{%- block navbar %}
+{{ super() }}
+<div id="frontpage-search-bar" class="ui container fluid frontpage-header nmbgmr-hero">
+  <div class="ui container grid rel-mt-2">
+    <div class="row">
+      <div class="sixteen wide column center aligned">
+        <p class="eyebrow">{{ _("New Mexico Bureau of Geology & Mineral Resources") }}</p>
+        <h1 class="ui center aligned header inverted">{{ _(config.THEME_FRONTPAGE_TITLE) }}</h1>
+        <p class="subtitle">
+          {{ _("Reports, bulletins, maps and data on the geology, water and mineral resources of New Mexico.") }}
+        </p>
+      </div>
+    </div>
+    <div class="row">
+      <div class="sixteen wide mobile three wide computer column"></div>
+      <div class="sixteen wide mobile ten wide computer column center aligned">
+        <form action="{{ url_for('invenio_search_ui.search') }}" class="ui form" role="search">
+          <div class="ui fluid big action input">
+            <input type="text" name="q" class="form-control" aria-label="{{ _('Search') }}"
+                   placeholder="{{ _('Search publications, authors, places…') }}">
+            <button type="submit" class="ui icon search button" aria-label="{{ _('Search') }}">
+              <i class="search icon"></i>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{%- endblock navbar %}

@@ -1,0 +1,15 @@
+{#- Site header: stock InvenioRDM header with NMBGMR brand block and styles.
+    Selected via INVENIO_THEME_HEADER_TEMPLATE = "nmbgmr/header.html". -#}
+{%- extends "invenio_app_rdm/header.html" %}
+
+{%- block brand %}
+  {%- include "nmbgmr/styles.html" %}
+  <a class="logo-link nmbgmr-brand" href="/">
+    <img class="nmbgmr-mark" src="data:image/png;base64,{% include 'nmbgmr/nmbgmr-mark.png.b64' %}"
+         alt="{{ _(config.THEME_SITENAME) }} {{ _('home') }}" />
+    <span class="nmbgmr-wordmark">
+      <span class="l1">NMBGMR</span>
+      <span class="l2">{{ _("Data Repository") }}</span>
+    </span>
+  </a>
+{%- endblock brand %}

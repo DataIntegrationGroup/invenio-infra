@@ -1,0 +1,31 @@
+{#- Footer (top part). Selected via INVENIO_THEME_FOOTER_TEMPLATE = "nmbgmr/footer.html".
+    The bottom bar ("Powered by InvenioRDM", language selector) is the stock site_footer.html. -#}
+<div class="footer-top">
+  <div class="ui container">
+    <div class="ui stackable grid rel-pt-2 rel-pb-2">
+      <div class="five wide column">
+        <img class="nmbgmr-footer-logo" src="data:image/png;base64,{% include 'nmbgmr/nmbgmr-logo.png.b64' %}"
+             alt="{{ _('New Mexico Bureau of Geology and Mineral Resources') }}" />
+      </div>
+      <div class="four wide column">
+        <h2 class="ui small header">{{ _("Contact") }}</h2>
+        <p><strong>{{ _("New Mexico Bureau of Geology & Mineral Resources") }}</strong></p>
+        <p>{{ _("New Mexico Institute of Mining & Technology") }}</p>
+        <p>801 Leroy Place<br>Socorro, NM 87801-4796</p>
+        <p>575-835-5490</p>
+      </div>
+      <div class="three wide column">
+        <h2 class="ui small header">{{ _("The Bureau") }}</h2>
+        <p><a href="https://geoinfo.nmt.edu/">GeoInfo</a></p>
+        <p><a href="https://geoinfo.nmt.edu/publications/">{{ _("Publications") }}</a></p>
+        <p><a href="https://www.nmt.edu/">New Mexico Tech</a></p>
+      </div>
+      <div class="four wide column">
+        <h2 class="ui small header">{{ _("This repository") }}</h2>
+        <p><a href="/search">{{ _("Search all records") }}</a></p>
+        <p><a href="/communities">{{ _("Communities") }}</a></p>
+        <p><a href="https://inveniordm.docs.cern.ch/">{{ _("About InvenioRDM") }}</a></p>
+      </div>
+    </div>
+  </div>
+</div>

@@ -150,11 +150,24 @@ resource "helm_release" "invenio" {
       invenio = {
         hostname = local.platform.hostname
         init     = var.invenio_init
-        extraConfig = {
+        extraConfig = merge(local.branding_config, {
           # The chart sets INVENIO_TRUSTED_HOSTS (InvenioRDM >= 13). The v12 image reads
           # APP_ALLOWED_HOSTS instead and otherwise rejects every request with HTTP 400.
           INVENIO_APP_ALLOWED_HOSTS = jsonencode([local.platform.hostname])
-        }
+        })
+        # Branding templates (see branding.tf), mounted into every Invenio container.
+        extraVolumes = [{
+          name      = "branding"
+          configMap = { name = kubernetes_config_map_v1.branding.metadata[0].name }
+        }]
+        extraVolumeMounts = [{
+          name      = "branding"
+          mountPath = "/opt/invenio/var/instance/templates/nmbgmr"
+          readOnly  = true
+        }]
+      }
+      web = {
+        podAnnotations = { "checksum/branding" = local.branding_checksum }
       }
       persistence = {
         size          = var.files_volume_size

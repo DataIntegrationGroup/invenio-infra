@@ -1,0 +1,63 @@
+{#- Front page. Selected via INVENIO_THEME_FRONTPAGE_TEMPLATE = "nmbgmr/frontpage.html".
+    Extends the stock InvenioRDM front page and replaces the intro and sidebar.
+    Series/topic links match scripts/seed_geoinfo.py (subjects and community slugs). -#}
+{%- extends "invenio_app_rdm/frontpage.html" %}
+
+{%- block page_header %}
+  {%- include "nmbgmr/header_frontpage.html" %}
+{%- endblock page_header %}
+
+{%- block intro_section %}
+{%- set series = [
+  ("Open-file Reports", "NMBGMR Open-file Report",
+   "Technical reports, data compilations and preliminary results, from 1946 to today."),
+  ("Bulletins", "NMBGMR Bulletin",
+   "In-depth monographs on the geology and resources of New Mexico."),
+  ("Circulars", "NMBGMR Circular",
+   "Shorter studies on mineral deposits, stratigraphy, paleontology and more."),
+] %}
+{%- set topics = [
+  ("nm-hydrogeology", "Hydrogeology & Water Resources"),
+  ("nm-petroleum-energy", "Petroleum & Energy"),
+  ("nm-mining-minerals", "Mining & Mineral Resources"),
+  ("nm-geologic-mapping", "Geologic Mapping & Stratigraphy"),
+  ("nm-geothermal", "Geothermal"),
+] %}
+<section class="nmbgmr-section">
+  <div class="ui container">
+    <h2 class="section-title">{{ _("Browse by series") }}</h2>
+    <div class="ui three stackable cards nmbgmr-series">
+      {%- for title, subject, blurb in series %}
+      <a class="ui card" href="{{ url_for('invenio_search_ui.search') }}?q=metadata.subjects.subject:%22{{ subject | urlencode }}%22">
+        <div class="content">
+          <div class="header">{{ _(title) }}</div>
+          <div class="description">{{ _(blurb) }}</div>
+        </div>
+      </a>
+      {%- endfor %}
+    </div>
+
+    <h2 class="section-title rel-mt-2">{{ _("Explore by topic") }}</h2>
+    <div class="nmbgmr-topics">
+      {%- for slug, title in topics %}
+      <a class="topic" href="/communities/{{ slug }}">{{ _(title) }}</a>
+      {%- endfor %}
+      <a class="topic" href="/communities/nmbgmr">{{ _("All NMBGMR publications") }}</a>
+    </div>
+  </div>
+</section>
+{%- endblock intro_section %}
+
+{%- block side_column_content %}
+<div class="nmbgmr-about">
+  <h3>{{ _("About the Bureau") }}</h3>
+  <p>
+    {{ _("The New Mexico Bureau of Geology and Mineral Resources is a research and service division of New Mexico Tech and serves as the state geological survey.") }}
+  </p>
+  <p>
+    {{ _("This repository provides long-term access to Bureau publications and data, with persistent identifiers and open metadata.") }}
+  </p>
+  <p><a href="https://geoinfo.nmt.edu/">{{ _("Visit GeoInfo") }} &rarr;</a></p>
+  <p><a href="https://geoinfo.nmt.edu/publications/">{{ _("Publications catalog") }} &rarr;</a></p>
+</div>
+{%- endblock side_column_content %}

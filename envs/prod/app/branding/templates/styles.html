@@ -1,0 +1,75 @@
+{#- NMBGMR branding. Palette from geoinfo.nmt.edu; text colors meet WCAG AA (4.5:1). -#}
+<style>
+  :root {
+    --nm-terracotta: #d2745e;      /* GeoInfo brand accent (decorative only: 3.3:1 on white) */
+    --nm-terracotta-dark: #a34a36; /* buttons, headings: 5.9:1 with white */
+    --nm-header-from: #7a3426;
+    --nm-header-to: #b5563f;
+    --nm-sand: #f8ece6;            /* light tint of the brand color */
+    --nm-sand-border: #ecd3c7;
+    --nm-teal: #1d6f75;            /* from the logo's mountains */
+    --nm-link: #2b6299;
+    --nm-ink: #3b2a25;
+  }
+
+  body { font-family: "Open Sans", "Segoe UI", Helvetica, Arial, sans-serif; }
+  .invenio-page-body a:not(.ui.button), #rdm-footer-element a { color: var(--nm-link); }
+
+  /* Header + hero */
+  .outer-navbar {
+    background-color: var(--nm-header-from) !important;
+    background-image: linear-gradient(115deg, var(--nm-header-from) 0%, var(--nm-header-to) 100%) !important;
+  }
+  .nmbgmr-brand { display: flex; align-items: center; gap: .75rem; text-decoration: none; }
+  .nmbgmr-brand .nmbgmr-mark {
+    background: #fff; border-radius: 6px; padding: 4px 6px; height: 44px; width: auto;
+    box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  }
+  .nmbgmr-brand .nmbgmr-wordmark { display: flex; flex-direction: column; line-height: 1.1; color: #fff; }
+  .nmbgmr-brand .nmbgmr-wordmark .l1 { font-weight: 700; font-size: 1.25rem; letter-spacing: .04em; }
+  .nmbgmr-brand .nmbgmr-wordmark .l2 { font-size: .85rem; opacity: .92; }
+
+  #frontpage-search-bar.nmbgmr-hero { padding-top: 1.5rem; padding-bottom: 3rem; }
+  .nmbgmr-hero .eyebrow { color: #fbe3d9; text-transform: uppercase; letter-spacing: .12em; font-size: .85rem; margin-bottom: .4rem; }
+  .nmbgmr-hero h1.ui.header { font-size: 2.4rem; margin: 0 0 .5rem; }
+  .nmbgmr-hero .subtitle { color: #fff; opacity: .95; font-size: 1.1rem; max-width: 46rem; margin: 0 auto 1.25rem; }
+  .nmbgmr-hero form { margin-bottom: 1rem; }
+  .nmbgmr-hero .ui.search.button { background: var(--nm-teal) !important; color: #fff !important; }
+
+  @media (max-width: 767px) {
+    #frontpage-search-bar.nmbgmr-hero { padding-top: 1rem; padding-bottom: 2rem; }
+    .nmbgmr-hero h1.ui.header { font-size: 1.75rem; }
+    .nmbgmr-hero .subtitle { font-size: 1rem; }
+    .nmbgmr-hero .eyebrow { font-size: .75rem; }
+  }
+
+  /* Buttons and accents */
+  .ui.primary.button, .ui.primary.buttons .button { background-color: var(--nm-terracotta-dark) !important; color: #fff !important; }
+  .ui.primary.button:hover, .ui.primary.buttons .button:hover { background-color: var(--nm-header-from) !important; }
+  .ui.label.primary, .ui.primary.labels .label { background-color: var(--nm-terracotta-dark) !important; }
+
+  /* Front page sections */
+  .nmbgmr-section { padding: 2.5rem 0 1rem; }
+  .nmbgmr-section h2.section-title { color: var(--nm-ink); font-size: 1.5rem; margin-bottom: 1.25rem; text-align: left; }
+  .nmbgmr-section h2.section-title::after {
+    content: ""; display: block; width: 3rem; height: 3px; margin-top: .5rem; background: var(--nm-terracotta);
+  }
+  .nmbgmr-series .ui.card { border-top: 4px solid var(--nm-terracotta) !important; }
+  .nmbgmr-series .ui.card .header { color: var(--nm-terracotta-dark) !important; }
+  .nmbgmr-topics { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .nmbgmr-topics a.topic {
+    display: inline-block; padding: .55rem .95rem; border-radius: 999px; font-weight: 600;
+    background: var(--nm-sand); border: 1px solid var(--nm-sand-border); color: var(--nm-ink) !important;
+  }
+  .nmbgmr-topics a.topic:hover { background: var(--nm-terracotta-dark); color: #fff !important; border-color: var(--nm-terracotta-dark); }
+  .nmbgmr-about { background: var(--nm-sand); border: 1px solid var(--nm-sand-border); border-radius: 6px; padding: 1.25rem; }
+  .nmbgmr-about h3 { color: var(--nm-terracotta-dark); margin-top: 0; }
+
+  /* Footer */
+  #rdm-footer-element .footer-top { background: var(--nm-sand) !important; color: var(--nm-ink); border-top: 4px solid var(--nm-terracotta); }
+  #rdm-footer-element .footer-top .header, #rdm-footer-element .footer-top h2 { color: var(--nm-terracotta-dark) !important; }
+  #rdm-footer-element .footer-top p { margin: 0 0 .35rem; }
+  #rdm-footer-element .footer-bottom { background: var(--nm-header-from) !important; color: #fff; }
+  #rdm-footer-element .footer-bottom a { color: #fff !important; text-decoration: underline; }
+  .nmbgmr-footer-logo { max-width: 220px; height: auto; }
+</style>

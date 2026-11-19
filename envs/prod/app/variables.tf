@@ -39,3 +39,15 @@ variable "files_volume_size" {
   type        = string
   default     = "1Ti"
 }
+
+variable "site_name" {
+  description = "Site name (browser titles, emails, logo alt text)."
+  type        = string
+  default     = "NMBGMR Data Repository"
+}
+
+variable "frontpage_title" {
+  description = "Headline on the front page hero."
+  type        = string
+  default     = "Data & Publications Repository"
+}
