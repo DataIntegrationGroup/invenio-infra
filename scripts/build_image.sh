@@ -15,6 +15,10 @@ out() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]]["va
 PROJECT=$(out project_id)
 REPO=$(out image_repository)
 SA=$(out image_builder_service_account)
+SOURCE_BUCKET=$(out build_source_bucket 2>/dev/null) || {
+  echo "Platform stack is missing the build_source_bucket output: run terraform apply in envs/prod/platform." >&2
+  exit 1
+}
 
 if [ -z "${TAG:-}" ]; then
   TAG="$(date -u +%Y%m%d-%H%M)-$(git rev-parse --short HEAD)"
@@ -26,6 +30,7 @@ echo "Building ${IMAGE}:${TAG} in project ${PROJECT} (takes ~15-25 minutes)..."
 gcloud builds submit image \
   --project "$PROJECT" \
   --config image/cloudbuild.yaml \
+  --gcs-source-staging-dir "gs://${SOURCE_BUCKET}/source" \
   --service-account "projects/${PROJECT}/serviceAccounts/${SA}" \
   --substitutions "_IMAGE=${IMAGE},_TAG=${TAG}"
 

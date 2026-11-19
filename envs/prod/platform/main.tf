@@ -89,11 +89,30 @@ resource "google_project_iam_member" "builder_logs" {
   member  = "serviceAccount:${google_service_account.image_builder.email}"
 }
 
-# `gcloud builds submit` uploads the build context to gs://<project>_cloudbuild.
-resource "google_project_iam_member" "builder_source" {
-  project = var.project_id
-  role    = "roles/storage.objectViewer"
-  member  = "serviceAccount:${google_service_account.image_builder.email}"
+# Build context uploads (scripts/build_image.sh uses --gcs-source-staging-dir here), instead
+# of gcloud's shared default gs://<project>_cloudbuild bucket. The builder can read only this.
+resource "google_storage_bucket" "build_source" {
+  project                     = var.project_id
+  name                        = "${var.project_id}-invenio-build-source"
+  location                    = var.region
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = true
+
+  lifecycle_rule {
+    condition {
+      age = 7
+    }
+    action {
+      type = "Delete"
+    }
+  }
+}
+
+resource "google_storage_bucket_iam_member" "builder_source" {
+  bucket = google_storage_bucket.build_source.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.image_builder.email}"
 }
 
 # GKE Autopilot nodes run as the Compute Engine default service account; let them pull.

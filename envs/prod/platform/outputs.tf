@@ -74,3 +74,8 @@ output "image_builder_service_account" {
   description = "Service account Cloud Build runs as (scripts/build_image.sh)."
   value       = google_service_account.image_builder.email
 }
+
+output "build_source_bucket" {
+  description = "Bucket for Cloud Build source uploads (scripts/build_image.sh)."
+  value       = google_storage_bucket.build_source.name
+}
