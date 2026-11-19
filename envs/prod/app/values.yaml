@@ -85,9 +85,3 @@ web:
     timeoutSeconds: 10
   readinessProbe:
     timeoutSeconds: 5
-
-# Chart 0.15.0 enables the InvenioRDM v13 jobs scheduler (invenio_jobs), which the
-# default v12 demo image doesn't include. workerBeat still runs Celery beat.
-# Re-enable once the image is InvenioRDM >= 13.
-workerScheduler:
-  enabled: false

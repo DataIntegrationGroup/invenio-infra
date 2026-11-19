@@ -148,13 +148,9 @@ resource "helm_release" "invenio" {
     yamlencode({
       image = var.image
       invenio = {
-        hostname = local.platform.hostname
-        init     = var.invenio_init
-        extraConfig = merge(local.branding_config, {
-          # The chart sets INVENIO_TRUSTED_HOSTS (InvenioRDM >= 13). The v12 image reads
-          # APP_ALLOWED_HOSTS instead and otherwise rejects every request with HTTP 400.
-          INVENIO_APP_ALLOWED_HOSTS = jsonencode([local.platform.hostname])
-        })
+        hostname    = local.platform.hostname
+        init        = var.invenio_init
+        extraConfig = local.branding_config
         # Branding templates (see branding.tf), mounted into every Invenio container.
         extraVolumes = [{
           name      = "branding"

@@ -104,6 +104,21 @@ cd ../platform && terraform destroy
 
 A test stack costs roughly $15-20/day while it runs, mostly the Filestore 1 TiB volume, Cloud SQL and the GKE pods.
 
+## InvenioRDM version
+
+The image is pinned in `envs/prod/app/variables.tf` (`image.tag`, currently the upstream
+demo image **14.1.0**). Don't rely on the chart default: helm-invenio 0.15.0's `appVersion`
+still points at the v12.0.10 demo image, while the chart itself targets v13+ settings.
+
+Major upgrades need each version's migration
+([upgrade guides](https://inveniordm.docs.cern.ch/releases/)). On a test instance it's simpler
+to change the tag, `terraform apply`, then wipe and re-initialize:
+
+```bash
+scripts/reinit_instance.sh you@example.edu   # prompts; DESTROYS all records/users/communities
+python3 scripts/seed_geoinfo.py --count 20   # repopulate
+```
+
 ## Sample data from GeoInfo
 
 `scripts/seed_geoinfo.py` imports New Mexico Bureau of Geology publications straight from

@@ -15,7 +15,7 @@ variable "chart_version" {
 }
 
 variable "image" {
-  description = "InvenioRDM instance image. Defaults to the upstream demo image; replace with your invenio-cli build in Artifact Registry."
+  description = "InvenioRDM instance image. Defaults to the upstream demo image (InvenioRDM v14); replace with your invenio-cli build in Artifact Registry."
   type = object({
     registry   = string
     repository = string
@@ -24,7 +24,8 @@ variable "image" {
   default = {
     registry   = "ghcr.io/inveniosoftware"
     repository = "demo-inveniordm/demo-inveniordm"
-    tag        = ""
+    # Pin explicitly: the chart's default (appVersion) is the old v12.0.10 demo image.
+    tag = "14.1.0"
   }
 }
 
