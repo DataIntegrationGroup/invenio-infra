@@ -52,3 +52,9 @@ variable "frontpage_title" {
   type        = string
   default     = "Data & Publications Repository"
 }
+
+variable "api_docs_path" {
+  description = "Path on inveniordm.docs.cern.ch that the bare /api URL redirects to."
+  type        = string
+  default     = "/reference/rest_api_index/"
+}

@@ -45,9 +45,29 @@ resource "kubernetes_manifest" "route_https" {
     spec = {
       parentRefs = [{ name = "invenio", sectionName = "https" }]
       hostnames  = [local.platform.hostname]
-      rules = [{
-        backendRefs = [{ name = "invenio-web", port = 80 }]
-      }]
+      rules = [
+        {
+          # InvenioRDM has nothing at the bare /api path (it 404s); send people to the
+          # API reference instead. Exact matches win over the catch-all rule below, so
+          # /api/records etc. are unaffected.
+          matches = [
+            { path = { type = "Exact", value = "/api" } },
+            { path = { type = "Exact", value = "/api/" } },
+          ]
+          filters = [{
+            type = "RequestRedirect"
+            requestRedirect = {
+              scheme     = "https"
+              hostname   = "inveniordm.docs.cern.ch"
+              path       = { type = "ReplaceFullPath", replaceFullPath = var.api_docs_path }
+              statusCode = 302
+            }
+          }]
+        },
+        {
+          backendRefs = [{ name = "invenio-web", port = 80 }]
+        },
+      ]
     }
   }
 
