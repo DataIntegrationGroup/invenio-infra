@@ -106,18 +106,24 @@ A test stack costs roughly $15-20/day while it runs, mostly the Filestore 1 TiB 
 
 ## Sample data from GeoInfo
 
-`scripts/seed_geoinfo.py` imports a sample of New Mexico Bureau of Geology Open-file Reports
-straight from [GeoInfo](https://geoinfo.nmt.edu/publications/openfile/), spread evenly across
-the report-number range (1946 to today). Each record gets title, authors, year, abstract,
-the NMBGMR DOI (`10.58799/OFR-NNN`), a link back to GeoInfo, and the report files
-(PDFs first; files over `--max-file-mb`, default 100, are skipped). Standard library only,
-crawls at one request per second, and re-runs skip reports already imported.
+`scripts/seed_geoinfo.py` imports New Mexico Bureau of Geology publications straight from
+[GeoInfo](https://geoinfo.nmt.edu/publications/): Open-file Reports (626), Bulletins (112)
+and Circulars (162), sampled evenly across each series (1930s to today). Each record gets
+title, authors, year, abstract, NMBGMR DOI (`10.58799/...`), a link back to GeoInfo and its
+files (PDFs first; over `--max-file-mb`, default 100, skipped).
+
+Records are filed into communities: **NMBGMR Publications** (all) plus topic communities
+picked by keywords in title/abstract: Hydrogeology & Water Resources, Petroleum & Energy,
+Mining & Mineral Resources, Geologic Mapping & Stratigraphy, Geothermal.
+
+Standard library only, 1 request/second to GeoInfo, and re-runs don't duplicate records.
 
 ```bash
-python3 scripts/seed_geoinfo.py --count 25 --dry-run      # preview; writes nothing
+python3 scripts/seed_geoinfo.py --count 20 --dry-run          # preview all series; writes nothing
 export INVENIO_URL=https://<your-host> INVENIO_TOKEN=<personal access token>
-python3 scripts/seed_geoinfo.py --count 25
-python3 scripts/seed_geoinfo.py --volumes 48,300,615     # specific reports
+python3 scripts/seed_geoinfo.py --count 20                    # 20 per series
+python3 scripts/seed_geoinfo.py --communities-only            # (re)file existing imports
+python3 scripts/seed_geoinfo.py --series ofr --numbers 48,615 # specific publications
 ```
 
 Create the token in Invenio under your user menu, **Applications > Personal access tokens**.

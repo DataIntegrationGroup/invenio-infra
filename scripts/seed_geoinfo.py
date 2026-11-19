@@ -1,23 +1,33 @@
 #!/usr/bin/env python3
-"""Seed InvenioRDM with a representative sample of NMBGMR Open-file Reports from GeoInfo.
+"""Seed InvenioRDM with NMBGMR publications from GeoInfo, organized into communities.
 
-Crawls https://geoinfo.nmt.edu/publications/openfile/ (index pages + report detail pages),
-samples reports evenly across the report-number range (which spans ~1946 to today),
-maps each to InvenioRDM metadata (title, authors, year, abstract, NMBGMR DOI, link back
-to GeoInfo), uploads the report files and publishes.
+Crawls https://geoinfo.nmt.edu (index + detail pages) for these series:
+
+    ofr        Open-file Reports  /publications/openfile/
+    bulletin   Bulletins          /publications/monographs/bulletins/
+    circular   Circulars          /publications/monographs/circulars/
+
+samples each series evenly across its number range (1940s to today), maps every
+publication to InvenioRDM metadata (title, authors, year, abstract, NMBGMR DOI, link back
+to GeoInfo), uploads its files, publishes it, and adds it to communities: an umbrella
+"NMBGMR Publications" community plus topic communities chosen by keywords.
 
 Standard library only. Polite: one request per second to geoinfo.nmt.edu.
 
-    # Preview: print the Invenio metadata that would be created; writes nothing
-    python3 scripts/seed_geoinfo.py --count 25 --dry-run
+    # Preview (writes nothing)
+    python3 scripts/seed_geoinfo.py --series ofr,bulletin,circular --count 20 --dry-run
 
     # For real (token from Invenio: user menu > Applications > Personal access tokens)
     export INVENIO_URL=https://136-81-238-209.sslip.io
     export INVENIO_TOKEN=...
-    python3 scripts/seed_geoinfo.py --count 25
+    python3 scripts/seed_geoinfo.py --series ofr,bulletin,circular --count 20
 
-Re-running is safe: reports already imported (matched on the GeoInfo URL stored as an
-identifier) are skipped.
+    # Only create communities and file already-imported records into them
+    python3 scripts/seed_geoinfo.py --communities-only
+
+Re-running is safe: publications already imported (matched on the GeoInfo URL stored as an
+identifier) are not duplicated. Ones imported without files get a new version with files,
+and every imported record is (re)checked for community membership.
 """
 
 from __future__ import annotations
@@ -34,11 +44,65 @@ import urllib.parse
 import urllib.request
 
 GEOINFO = "https://geoinfo.nmt.edu"
-OFR_INDEX = GEOINFO + "/publications/openfile/home.cfml?ListBy=Number&From={start}"
-OFR_DETAILS = GEOINFO + "/publications/openfile/details.cfml?Volume={volume}"
 PUBLISHER = "New Mexico Bureau of Geology and Mineral Resources"
-USER_AGENT = "invenio-infra-seed/0.2 (InvenioRDM test import)"
+USER_AGENT = "invenio-infra-seed/0.3 (InvenioRDM test import)"
 CRAWL_DELAY = 1.0
+
+SERIES = {
+    "ofr": {
+        "name": "Open-file Report",
+        "index": GEOINFO + "/publications/openfile/home.cfml?ListBy=Number&From={start}",
+        "link": r'details\.cfml\?Volume=([^"&\'>\s]+)',
+        "details": GEOINFO + "/publications/openfile/details.cfml?Volume={number}",
+        "resource_type": "publication-report",
+    },
+    "bulletin": {
+        "name": "Bulletin",
+        "index": GEOINFO + "/publications/monographs/bulletins/home.cfm?show=ByNumber&From={start}",
+        "link": r'href="/publications/monographs/bulletins/(\d+[A-Za-z]?)/"',
+        "details": GEOINFO + "/publications/monographs/bulletins/{number}/",
+        "resource_type": "publication-book",
+    },
+    "circular": {
+        "name": "Circular",
+        "index": GEOINFO + "/publications/monographs/circulars/home.cfm?show=ByNumber&From={start}",
+        "link": r'href="/publications/monographs/circulars/(\d+[A-Za-z]?)/"',
+        "details": GEOINFO + "/publications/monographs/circulars/{number}/",
+        "resource_type": "publication-report",
+    },
+}
+
+# Communities. Every record joins the umbrella; topic membership is by keyword match on
+# title + abstract (word-prefix match, case-insensitive). A record can join several topics.
+UMBRELLA = {
+    "slug": "nmbgmr",
+    "title": "NMBGMR Publications",
+    "type": "organization",
+    "description": "Publications of the New Mexico Bureau of Geology and Mineral Resources, "
+                   "imported from GeoInfo (geoinfo.nmt.edu).",
+}
+TOPICS = [
+    {"slug": "nm-hydrogeology", "title": "Hydrogeology & Water Resources", "type": "topic",
+     "description": "Groundwater, aquifers, springs, water quality and water resources of New Mexico.",
+     "keywords": ["groundwater", "ground water", "ground-water", "aquifer", "hydrogeolog", "hydrolog",
+                  "spring", "water level", "water-level", "water quality", "watershed", "recharge",
+                  "well inventory"]},
+    {"slug": "nm-petroleum-energy", "title": "Petroleum & Energy", "type": "topic",
+     "description": "Oil, gas, coal, uranium and other energy resources of New Mexico.",
+     "keywords": ["oil", "petroleum", "hydrocarbon", "source-rock", "source rock", "natural gas",
+                  "gas potential", "coal", "co2", "carbon dioxide", "helium", "uranium"]},
+    {"slug": "nm-mining-minerals", "title": "Mining & Mineral Resources", "type": "topic",
+     "description": "Mines, mining districts, ore deposits and industrial minerals of New Mexico.",
+     "keywords": ["mine", "mines", "mining", "mineral", "ore ", "ore deposit", "gold", "silver",
+                  "copper", "lead-zinc", "uranium", "potash", "turquoise", "fluorspar"]},
+    {"slug": "nm-geologic-mapping", "title": "Geologic Mapping & Stratigraphy", "type": "topic",
+     "description": "Geologic maps, quadrangle studies, stratigraphy and structure of New Mexico.",
+     "keywords": ["geology of", "geologic map", "quadrangle", "stratigraph", "formation",
+                  "structure", "tectonic", "fault", "precambrian", "volcanic", "basin"]},
+    {"slug": "nm-geothermal", "title": "Geothermal", "type": "topic",
+     "description": "Geothermal resources, hot springs and heat flow in New Mexico.",
+     "keywords": ["geothermal", "hot spring", "hot-spring", "heat flow"]},
+]
 
 
 # --------------------------------------------------------------------------- HTTP
@@ -76,9 +140,11 @@ def fetch_page(url):
     if wait > 0:
         time.sleep(wait)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return resp.read().decode("utf-8", errors="replace")
+    finally:
         _last_fetch = time.monotonic()
-        return resp.read().decode("utf-8", errors="replace")
 
 
 def text(fragment):
@@ -87,29 +153,27 @@ def text(fragment):
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", fragment))).strip()
 
 
-# --------------------------------------------------------------------------- GeoInfo crawl
+# --------------------------------------------------------------------------- crawling
 
 
-def list_volumes(verbose=True):
-    """All open-file report volumes that have a details page, in report-number order."""
-    volumes, start = [], 0
+def list_numbers(series_key):
+    s = SERIES[series_key]
+    numbers, start = [], 0
     while True:
-        page = fetch_page(OFR_INDEX.format(start=start))
-        found = re.findall(r'details\.cfml\?Volume=([^"&\'>\s]+)', page)
-        new = [v for v in dict.fromkeys(found) if v not in volumes]
-        if verbose:
-            print(f"  index From={start}: {len(new)} reports", file=sys.stderr)
+        page = fetch_page(s["index"].format(start=start))
+        new = [n for n in dict.fromkeys(re.findall(s["link"], page)) if n not in numbers]
+        print(f"  {series_key} index From={start}: {len(new)}", file=sys.stderr)
         if not new:
-            return volumes
-        volumes += new
+            return numbers
+        numbers += new
         start += 50
 
 
-def sample(volumes, count):
-    if len(volumes) <= count:
-        return volumes
-    step = len(volumes) / count
-    return [volumes[int(i * step)] for i in range(count)]
+def sample(items, count):
+    if len(items) <= count:
+        return items
+    step = len(items) / count
+    return [items[int(i * step)] for i in range(count)]
 
 
 ORG_WORDS = re.compile(
@@ -120,9 +184,11 @@ INITIALS = re.compile(r"^(?:[A-Z][a-z]?\.?\s*-?\s*)+$")  # "R. W.", "T.D.", "J",
 
 def parse_authors(raw):
     """Handle 'Foster, R. W., et al.', 'G. S. Bayliss and R. R. Schwarzer',
-    'Alex Rinehart, Daniel J Koning, and Stacy Timmons', 'Smith, J. and Jones, K.'"""
+    'Alex Rinehart, Daniel J Koning, and Stacy Timmons', 'Koning, Daniel J. and Timmons, Stacy',
+    organizations and editor markers."""
     raw = re.sub(r",?\s*et\.?\s*al\.?", "", raw or "")
-    raw = re.sub(r"[\[(]\s*(?:eds?|editors?|comp(?:iler)?s?)\.?\s*[\])]|,?\s*\b(?:editors?|compilers?)\b", "", raw, flags=re.I)
+    raw = re.sub(r"[\[(]\s*(?:eds?|editors?|comp(?:iler)?s?)\.?\s*[\])]|,?\s*\b(?:editors?|compilers?)\b",
+                 "", raw, flags=re.I)
     raw = raw.strip(" ,")
     if not raw:
         return []
@@ -135,7 +201,7 @@ def parse_authors(raw):
     people = []
     for p in pieces:
         if people and "given_name" not in people[-1] and (INITIALS.match(p) or pair_mode):
-            people[-1]["given_name"] = p  # "Family, Given" format
+            people[-1]["given_name"] = p
         elif pair_mode and " " not in p:
             people.append({"type": "personal", "family_name": p})
         elif " " in p:
@@ -154,26 +220,7 @@ def parse_size(num, unit):
         return 0
 
 
-def parse_details(volume, page):
-    url = OFR_DETAILS.format(volume=volume)
-    h1 = re.search(r"(?s)<h1>(.*?)</h1>", page)
-    title_m = re.search(r'(?s)<em class="smallertext">(.*?)</em>', h1.group(1)) if h1 else None
-    content = page[page.find('<div id="PageContent">'):]
-    authors_m = re.search(r"(?s)<p>\s*<strong>(.*?)</strong>\s*</p>", content)
-    year_m = re.search(r"(?s)<p>\s*<em>\s*((?:1[89]|20)\d\d)\s*</em>", content)
-
-    # Abstract: the <div> between the cover figure / year and the DOI/price block.
-    abstract = None
-    after_year = content[year_m.end():] if year_m else content
-    end = min([i for i in (after_year.find('<div style="padding-top:1em;">'),
-                           after_year.find('<h3')) if i >= 0] or [len(after_year)])
-    head = re.sub(r"(?s)<figure.*?</figure>", "", after_year[:end])
-    abs_m = re.search(r"(?s)<div>(.*)</div>", head)
-    if abs_m and text(abs_m.group(1)):
-        abstract = abs_m.group(1).strip()  # Invenio accepts (sanitized) HTML
-
-    doi_m = re.search(r'https://doi\.org/(10\.\d+/[^"<\s]+)', page)
-
+def parse_files(page):
     files = []
     table = re.search(r'(?s)class="DirTable">(.*?)</table>', page)
     if table:
@@ -181,42 +228,116 @@ def parse_details(volume, page):
                 r'(?s)<a href="([^"]+)">[^<]*</a>.*?<td[^>]*>\s*([\d.]+)\s*<span[^>]*>\s*([KMG]?B)\s*</span>',
                 table.group(1)):
             files.append({"url": urllib.parse.urljoin(GEOINFO, href), "size": parse_size(num, unit)})
+    return files
+
+
+def parse_doi(page):
+    m = re.search(r'https://doi\.org/(10\.\d+/[^"<\s]+)', page)
+    return m.group(1) if m else None
+
+
+def parse_ofr(number, page):
+    h1 = re.search(r"(?s)<h1>(.*?)</h1>", page)
+    title_m = re.search(r'(?s)<em class="smallertext">(.*?)</em>', h1.group(1)) if h1 else None
+    content = page[page.find('<div id="PageContent">'):]
+    authors_m = re.search(r"(?s)<p>\s*<strong>(.*?)</strong>\s*</p>", content)
+    year_m = re.search(r"(?s)<p>\s*<em>\s*((?:1[89]|20)\d\d)\s*</em>", content)
+
+    abstract = None
+    after_year = content[year_m.end():] if year_m else content
+    end = min([i for i in (after_year.find('<div style="padding-top:1em;">'), after_year.find("<h3"))
+               if i >= 0] or [len(after_year)])
+    head = re.sub(r"(?s)<figure.*?</figure>", "", after_year[:end])
+    abs_m = re.search(r"(?s)<div>(.*)</div>", head)
+    if abs_m and text(abs_m.group(1)):
+        abstract = abs_m.group(1).strip()
 
     return {
-        "volume": volume,
-        "url": url,
-        "number": f"OFR-{volume}",
-        "title": text(title_m.group(1)) if title_m else f"Open-file Report {volume}",
+        "title": text(title_m.group(1)) if title_m else None,
         "authors": text(authors_m.group(1)) if authors_m else "",
         "year": year_m.group(1) if year_m else None,
         "abstract": abstract,
-        "doi": doi_m.group(1) if doi_m else None,
-        "files": files,
+    }
+
+
+def parse_monograph(number, page):
+    """Bulletins and Circulars: '<h1>Bulletin 29&#8212;Title</h1>', byline 'By A, B, 1949, 79 pp.'"""
+    h1 = re.search(r"(?s)<h1[^>]*>(.*?)</h1>", page)
+    title = None
+    if h1:
+        t = text(h1.group(1))
+        parts = re.split(r"\s*[—\u0097]\s*", t, maxsplit=1)  # em dash (&#8212; or cp1252 &#151;)
+        title = parts[1] if len(parts) > 1 else t
+    content = page[page.find('<div id="PageContent">'):]
+    by_m = re.search(r"(?s)<p>\s*<strong>\s*(?:(?:Compiled|Edited)\s+)?by\b(.*?)</strong>", content, re.I)
+    authors, year = "", None
+    if by_m:
+        byline = text(by_m.group(1))
+        ym = re.search(r",?\s*\b((?:1[89]|20)\d\d)\b", byline)
+        if ym:
+            year = ym.group(1)
+            authors = byline[:ym.start()].strip(" ,")
+        else:
+            authors = byline.split(",")[0]
+    abstract = None
+    if by_m:
+        rest = content[by_m.end():]
+        end = min([i for i in (rest.find('<div class="smallertext"'), rest.find("<h2"), rest.find("<div"))
+                   if i >= 0] or [len(rest)])
+        paras = re.findall(r"(?s)<p>(.*?)</p>", re.sub(r"(?s)<figure.*?</figure>", "", rest[:end]))
+        paras = [p.strip() for p in paras if text(p)]
+        if paras:
+            abstract = "".join(f"<p>{p}</p>" for p in paras)
+    return {"title": title, "authors": authors, "year": year, "abstract": abstract}
+
+
+def fetch_publication(series_key, number):
+    s = SERIES[series_key]
+    url = s["details"].format(number=number)
+    page = fetch_page(url)
+    parsed = (parse_ofr if series_key == "ofr" else parse_monograph)(number, page)
+    return {
+        "series": series_key,
+        "number": number,
+        "url": url,
+        "title": parsed["title"] or f"{s['name']} {number}",
+        "authors": parsed["authors"],
+        "year": parsed["year"],
+        "abstract": parsed["abstract"],
+        "doi": parse_doi(page),
+        "files": parse_files(page),
     }
 
 
 # --------------------------------------------------------------------------- mapping
 
 
-def to_invenio(rep, with_files):
-    creators = parse_authors(rep["authors"]) or [
+def topics_for(pub):
+    hay = f" {pub['title']} {text(pub['abstract'] or '')} ".lower()
+    return [t["slug"] for t in TOPICS
+            if any(re.search(r"(?<![a-z])" + re.escape(k), hay) for k in t["keywords"])]
+
+
+def to_invenio(pub, with_files):
+    s = SERIES[pub["series"]]
+    creators = parse_authors(pub["authors"]) or [
         {"person_or_org": {"type": "organizational", "name": PUBLISHER}}]
     meta = {
-        "resource_type": {"id": "publication-report"},
-        "title": f"{rep['title']} (Open-file Report {rep['volume']})",
-        "publication_date": rep["year"] or "1900",
+        "resource_type": {"id": s["resource_type"]},
+        "title": f"{pub['title']} ({s['name']} {pub['number']})",
+        "publication_date": pub["year"] or "1900",
         "creators": creators,
         "publisher": PUBLISHER,
-        "identifiers": [{"identifier": rep["url"], "scheme": "url"}],
+        "identifiers": [{"identifier": pub["url"], "scheme": "url"}],
         "related_identifiers": [
-            {"identifier": rep["url"], "scheme": "url", "relation_type": {"id": "isvariantformof"}}],
+            {"identifier": pub["url"], "scheme": "url", "relation_type": {"id": "isvariantformof"}}],
         "subjects": [{"subject": "New Mexico"}, {"subject": "Geology"},
-                     {"subject": "NMBGMR Open-file Report"}],
+                     {"subject": f"NMBGMR {s['name']}"}],
     }
-    if rep["doi"]:
-        meta["identifiers"].append({"identifier": rep["doi"], "scheme": "doi"})
-    if rep["abstract"]:
-        meta["description"] = rep["abstract"]
+    if pub["doi"]:
+        meta["identifiers"].append({"identifier": pub["doi"], "scheme": "doi"})
+    if pub["abstract"]:
+        meta["description"] = pub["abstract"]
     return {
         "access": {"record": "public", "files": "public"},
         "files": {"enabled": with_files},
@@ -224,23 +345,28 @@ def to_invenio(rep, with_files):
     }
 
 
-def pick_files(rep, max_mb, max_files):
-    files = rep["files"]
-    # Newer reports offer a *_complete.zip bundling the individual files; skip the duplicate.
-    if len(files) > 1:
-        files = [f for f in files if not f["url"].lower().endswith("_complete.zip")] or files
+def pick_files(pub, max_mb, max_files):
+    def stem(f):
+        return os.path.splitext(f["url"].rsplit("/", 1)[-1])[0].lower()
+
+    files = pub["files"]
+    pdf_stems = {stem(f) for f in files if f["url"].lower().endswith(".pdf")}
+    if len(files) > 1:  # skip zip bundles that duplicate the individual files
+        files = [f for f in files if not (f["url"].lower().endswith(".zip")
+                                          and (stem(f).endswith("_complete") or stem(f) in pdf_stems))] or files
     files = [f for f in files if not f["size"] or f["size"] <= max_mb * 1024 * 1024]
-    files.sort(key=lambda f: not f["url"].lower().endswith(".pdf"))  # PDFs first
+    files.sort(key=lambda f: not f["url"].lower().endswith(".pdf"))
     return files[:max_files]
 
 
-# --------------------------------------------------------------------------- Invenio side
+# --------------------------------------------------------------------------- Invenio
 
 
 class Invenio:
     def __init__(self, base, token):
         self.base = base.rstrip("/")
         self.token = token
+        self.community_ids = {}
 
     def call(self, method, path, **kw):
         return http(method, f"{self.base}/api{path}", token=self.token, **kw)
@@ -250,25 +376,84 @@ class Invenio:
         if status != 200:
             sys.exit(f"Token check failed ({status}): {payload}")
 
+    # ---- communities
+
+    def ensure_community(self, c):
+        status, payload = self.call("GET", f"/communities?q=slug:{c['slug']}&size=1")
+        hits = payload.get("hits", {}).get("hits", []) if status == 200 else []
+        if hits:
+            self.community_ids[c["slug"]] = hits[0]["id"]
+            return "exists"
+        body = {
+            "slug": c["slug"],
+            "access": {"visibility": "public", "member_policy": "open", "record_policy": "open"},
+            "metadata": {"title": c["title"], "description": c["description"], "type": {"id": c["type"]}},
+        }
+        status, payload = self.call("POST", "/communities", body=body)
+        if status == 400 and "type" in json.dumps(payload):
+            body["metadata"].pop("type")  # community-types vocabulary not loaded
+            status, payload = self.call("POST", "/communities", body=body)
+        if status not in (200, 201):
+            raise RuntimeError(f"create community {c['slug']} failed ({status}): {payload}")
+        self.community_ids[c["slug"]] = payload["id"]
+        return "created"
+
+    def add_to_communities(self, record_id, slugs):
+        """Request inclusion in each community and accept the request. Returns slugs added."""
+        current = set()
+        s, p = self.call("GET", f"/records/{record_id}/communities?size=50")
+        if s == 200:
+            current = {h["id"] for h in p.get("hits", {}).get("hits", [])}
+        wanted = [(slug, self.community_ids[slug]) for slug in slugs
+                  if slug in self.community_ids and self.community_ids[slug] not in current]
+        if not wanted:
+            return []
+        s, p = self.call("POST", f"/records/{record_id}/communities",
+                         body={"communities": [{"id": cid} for _, cid in wanted]})
+        if s not in (200, 201):
+            raise RuntimeError(f"community inclusion failed ({s}): {p}")
+        added = []
+        by_id = {cid: slug for slug, cid in wanted}
+        for item in p.get("processed", []):
+            slug = by_id.get(item.get("community_id") or item.get("community"), "?")
+            req = item.get("request") or {}
+            req_id = item.get("request_id") or req.get("id")
+            if req.get("status") == "accepted" or req.get("is_closed"):
+                added.append(slug)
+                continue
+            if req_id:
+                s2, p2 = self.call("POST", f"/requests/{req_id}/actions/accept",
+                                   body={"payload": {"content": "Seed import", "format": "html"}})
+                if s2 in (200, 201):
+                    added.append(slug)
+                else:
+                    print(f"    ! accept into {slug} failed ({s2}): {p2}")
+        for err in p.get("errors", []):
+            print(f"    ! community {err.get('community')}: {err.get('message')}")
+        return added
+
+    # ---- records
+
     def find_imported(self, url):
-        """The published record previously imported from this GeoInfo URL, or None."""
         q = urllib.parse.quote(f'metadata.identifiers.identifier:"{url}"')
         status, payload = self.call("GET", f"/records?q={q}&size=1")
         if status == 200 and payload["hits"]["hits"]:
             return payload["hits"]["hits"][0]
         return None
 
-    def add_files_as_new_version(self, existing, record, files):
-        """Published records are immutable; publish a new version that carries the files."""
-        status, draft = self.call("POST", f"/records/{existing['id']}/versions")
-        if status not in (200, 201):
-            raise RuntimeError(f"new version failed ({status}): {draft}")
-        rid = draft["id"]
-        record = dict(record, files={"enabled": True})
-        s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
-        if s != 200:
-            raise RuntimeError(f"update new version failed ({s}): {p}")
-        return self._upload_and_publish(rid, record, files, discard_if_no_files=True)
+    def all_imported(self):
+        """Every published record that came from GeoInfo (for --communities-only)."""
+        q = urllib.parse.quote('metadata.identifiers.identifier:"geoinfo.nmt.edu"')
+        page, out = 1, []
+        while True:
+            s, p = self.call("GET", f"/records?q={q}&size=100&page={page}")
+            if s != 200:
+                raise RuntimeError(f"search failed ({s}): {p}")
+            hits = p["hits"]["hits"]
+            out += hits
+            if len(hits) < 100:
+                return out
+            page += 1
 
     def upload(self, rid, f):
         key = urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path))
@@ -300,6 +485,17 @@ class Invenio:
             raise RuntimeError(f"create draft failed ({status}): {draft}")
         return self._upload_and_publish(draft["id"], record, files)
 
+    def add_files_as_new_version(self, existing, record, files):
+        status, draft = self.call("POST", f"/records/{existing['id']}/versions")
+        if status not in (200, 201):
+            raise RuntimeError(f"new version failed ({status}): {draft}")
+        rid = draft["id"]
+        record = dict(record, files={"enabled": True})
+        s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
+        if s != 200:
+            raise RuntimeError(f"update new version failed ({s}): {p}")
+        return self._upload_and_publish(rid, record, files, discard_if_no_files=True)
+
     def _upload_and_publish(self, rid, record, files, discard_if_no_files=False):
         uploaded = 0
         for f in files:
@@ -308,17 +504,15 @@ class Invenio:
                 print(f"    file {key} ({f['size'] / 1e6:.1f} MB)")
                 uploaded += 1
             except Exception as e:  # noqa: BLE001
-                print(f"    ! {f['url']}: {e}")
-
+                print(f"    ! {f['url'].rsplit('/', 1)[-1]}: {e}")
         if discard_if_no_files and uploaded == 0:
             self.call("DELETE", f"/records/{rid}/draft")
             raise RuntimeError("no files uploaded; discarded the new version")
         if record["files"]["enabled"] and uploaded == 0:
-            record["files"]["enabled"] = False  # metadata-only so it can still publish
+            record["files"]["enabled"] = False
             s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
             if s != 200:
                 raise RuntimeError(f"switch to metadata-only failed ({s}): {p}")
-
         status, pub = self.call("POST", f"/records/{rid}/draft/actions/publish")
         if status not in (200, 202):
             raise RuntimeError(f"publish {rid} failed ({status}): {pub}")
@@ -328,15 +522,71 @@ class Invenio:
 # --------------------------------------------------------------------------- main
 
 
+def import_one(inv, series_key, number, args):
+    """Returns 'created' | 'updated' | 'skipped' | 'failed'."""
+    s = SERIES[series_key]
+    label = f"{s['name']} {number}"
+    url = s["details"].format(number=number)
+    existing = inv.find_imported(url) if inv else None
+    try:
+        pub = fetch_publication(series_key, number)
+    except Exception as e:  # noqa: BLE001
+        print(f"! {label}: could not read GeoInfo page: {e}")
+        return "failed"
+    files = [] if args.no_files else pick_files(pub, args.max_file_mb, args.max_files)
+    record = to_invenio(pub, bool(files))
+    slugs = [UMBRELLA["slug"]] + topics_for(pub)
+
+    if args.dry_run:
+        m = record["metadata"]
+        who = "; ".join(c["person_or_org"].get("family_name") or c["person_or_org"].get("name", "")
+                        for c in m["creators"])
+        print(f"- {label:22} {m['publication_date']:5} {m['title'][:60]:60} | {who[:40]}")
+        print(f"    communities: {', '.join(slugs)} | doi: {pub['doi']} | abstract: "
+              f"{'yes' if pub['abstract'] else 'no'} | files: {[f['url'].rsplit('/', 1)[-1] for f in files]}")
+        return "created"
+
+    result, rid = "skipped", existing["id"] if existing else None
+    try:
+        if existing and (args.no_files or existing.get("files", {}).get("enabled") or not files):
+            print(f"= {label}: already imported")
+        elif existing:
+            rid, n = inv.add_files_as_new_version(existing, record, files)
+            print(f"^ {label} -> {inv.base}/records/{rid}  (new version, {n} files)")
+            result = "updated"
+        else:
+            rid, n = inv.create(record, files)
+            print(f"+ {label} -> {inv.base}/records/{rid}  ({n} files)")
+            result = "created"
+        added = inv.add_to_communities(rid, slugs)
+        if added:
+            print(f"    communities: +{', +'.join(added)}")
+    except RuntimeError as e:
+        print(f"! {label}: {e}")
+        return "failed"
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--count", type=int, default=25, help="number of reports to import")
-    ap.add_argument("--volumes", help="comma-separated report numbers instead of a sample, e.g. 48,300,615")
+    ap.add_argument("--series", default="ofr,bulletin,circular",
+                    help=f"comma-separated series to import ({', '.join(SERIES)})")
+    ap.add_argument("--count", type=int, default=20, help="publications to sample per series")
+    ap.add_argument("--numbers", help="specific numbers instead of a sample (needs a single --series)")
     ap.add_argument("--no-files", action="store_true", help="metadata only; don't upload files")
     ap.add_argument("--max-file-mb", type=int, default=100, help="skip files larger than this")
-    ap.add_argument("--max-files", type=int, default=5, help="max files per report")
-    ap.add_argument("--dry-run", action="store_true", help="print mapped records; write nothing")
+    ap.add_argument("--max-files", type=int, default=5, help="max files per publication")
+    ap.add_argument("--communities-only", action="store_true",
+                    help="create communities and file already-imported records into them; no crawling")
+    ap.add_argument("--dry-run", action="store_true", help="print what would happen; write nothing")
     args = ap.parse_args()
+
+    series = [s.strip() for s in args.series.split(",") if s.strip()]
+    unknown = [s for s in series if s not in SERIES]
+    if unknown:
+        sys.exit(f"Unknown series {unknown}; choose from {list(SERIES)}")
+    if args.numbers and len(series) != 1:
+        sys.exit("--numbers needs exactly one --series")
 
     inv = None
     if not args.dry_run:
@@ -345,55 +595,36 @@ def main():
             sys.exit("Set INVENIO_URL and INVENIO_TOKEN (or use --dry-run).")
         inv = Invenio(base, token)
         inv.check()
+        for c in [UMBRELLA] + TOPICS:
+            print(f"community {c['slug']}: {inv.ensure_community(c)}")
 
-    if args.volumes:
-        picked = [v.strip() for v in args.volumes.split(",") if v.strip()]
-    else:
-        print("Listing open-file reports on GeoInfo...", file=sys.stderr)
-        volumes = list_volumes()
-        picked = sample(volumes, args.count)
-        print(f"{len(volumes)} reports found; sampled {len(picked)}: {', '.join(picked)}", file=sys.stderr)
+    if args.communities_only:
+        if not inv:
+            sys.exit("--communities-only needs INVENIO_URL/INVENIO_TOKEN")
+        for hit in inv.all_imported():
+            pub = {"title": hit["metadata"].get("title", ""), "abstract": hit["metadata"].get("description")}
+            added = inv.add_to_communities(hit["id"], [UMBRELLA["slug"]] + topics_for(pub))
+            print(f"{'+' if added else '='} {hit['metadata'].get('title', '')[:80]}"
+                  + (f"  -> {', '.join(added)}" if added else ""))
+        return
 
-    ok = skipped = failed = 0
-    for vol in picked:
-        url = OFR_DETAILS.format(volume=vol)
-        existing = inv.find_imported(url) if inv else None
-        if existing and (args.no_files or existing.get("files", {}).get("enabled")):
-            print(f"= OFR-{vol}: already imported")
-            skipped += 1
-            continue
-        try:
-            rep = parse_details(vol, fetch_page(url))
-        except Exception as e:  # noqa: BLE001
-            print(f"! OFR-{vol}: could not read GeoInfo page: {e}")
-            failed += 1
-            continue
-        files = [] if args.no_files else pick_files(rep, args.max_file_mb, args.max_files)
-        record = to_invenio(rep, bool(files))
-
-        if args.dry_run:
-            print(json.dumps(record, indent=2, ensure_ascii=False)[:2500])
-            print(f"  files: {[f['url'].rsplit('/', 1)[-1] for f in files]}\n")
-            ok += 1
-            continue
-        if existing and not files:
-            print(f"= OFR-{vol}: already imported (no files to add)")
-            skipped += 1
-            continue
-        try:
-            if existing:
-                rid, n = inv.add_files_as_new_version(existing, record, files)
-                print(f"^ OFR-{vol} -> {inv.base}/records/{rid}  (new version, {n} file{'s' if n != 1 else ''})")
-            else:
-                rid, n = inv.create(record, files)
-                print(f"+ OFR-{vol} -> {inv.base}/records/{rid}  ({n} file{'s' if n != 1 else ''})")
-            ok += 1
-        except RuntimeError as e:
-            print(f"! OFR-{vol}: {e}")
-            failed += 1
+    totals = {}
+    for key in series:
+        if args.numbers:
+            picked = [n.strip() for n in args.numbers.split(",") if n.strip()]
+        else:
+            print(f"Listing {SERIES[key]['name']}s on GeoInfo...", file=sys.stderr)
+            numbers = list_numbers(key)
+            picked = sample(numbers, args.count)
+            print(f"{len(numbers)} {SERIES[key]['name']}s; sampled {len(picked)}: {', '.join(picked)}",
+                  file=sys.stderr)
+        for number in picked:
+            r = import_one(inv, key, number, args)
+            totals[r] = totals.get(r, 0) + 1
 
     verb = "previewed" if args.dry_run else "created"
-    print(f"\ndone: {ok} {verb}, {skipped} skipped, {failed} failed")
+    print(f"\ndone: {totals.get('created', 0)} {verb}, {totals.get('updated', 0)} given files, "
+          f"{totals.get('skipped', 0)} already imported, {totals.get('failed', 0)} failed")
 
 
 if __name__ == "__main__":
