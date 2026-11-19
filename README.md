@@ -32,6 +32,8 @@ modules/
 envs/prod/
   platform/           GCP resources (state prefix: prod/platform)
   app/                Kubernetes resources and the Helm release (state prefix: prod/app)
+image/                NMBGMR InvenioRDM instance image (config, theme, templates, map search)
+scripts/              build_image.sh, seed_geoinfo.py, reinit_instance.sh
 ```
 
 The platform and app layers are separate stacks on purpose: the Kubernetes and Helm
@@ -64,9 +66,13 @@ cd platform
 sed "s/your-gcp-project-id/$PROJECT_ID/" test.tfvars.example > terraform.tfvars
 terraform init -backend-config=../backend.hcl && terraform apply
 
-# 3. app (first install runs the init job: tables, indices, fixtures)
+# 3. image (~15-25 min on Cloud Build), from the repo root; note the printed tag
+cd ../../.. && scripts/build_image.sh && cd envs/prod/platform
+IMAGE_TAG=...   # the tag printed above
+
+# 4. app (first install runs the init job: tables, indices, fixtures)
 cd ../app
-printf 'state_bucket = "%s-tfstate"\ninvenio_init = true\n' $PROJECT_ID > terraform.tfvars
+printf 'state_bucket = "%s-tfstate"\nimage_tag = "%s"\ninvenio_init = true\n' $PROJECT_ID $IMAGE_TAG > terraform.tfvars
 terraform init -backend-config=../backend.hcl && terraform apply
 terraform output url
 ```
@@ -104,26 +110,63 @@ cd ../platform && terraform destroy
 
 A test stack costs roughly $15-20/day while it runs, mostly the Filestore 1 TiB volume, Cloud SQL and the GKE pods.
 
-## InvenioRDM version
+## Instance image
 
-The image is pinned in `envs/prod/app/variables.tf` (`image.tag`, currently the upstream
-demo image **14.1.0**). Don't rely on the chart default: helm-invenio 0.15.0's `appVersion`
-still points at the v12.0.10 demo image, while the chart itself targets v13+ settings.
+The app runs the NMBGMR image built from `image/` (see `image/README.md`): InvenioRDM 14
+(`pyproject.toml`/`uv.lock` from demo-inveniordm 14.1.0) plus our `invenio.cfg`, LESS theme,
+templates, static pages, logos and the `nmbgmr_site` package (map search). Build it with Cloud
+Build and deploy by tag:
 
-Major upgrades need each version's migration
+```bash
+scripts/build_image.sh                       # ~15-25 min; prints image_tag = "..."
+# put image_tag in envs/prod/app/terraform.tfvars, then:
+(cd envs/prod/app && terraform apply)
+```
+
+After deploying a new image, load content that lives in the database:
+
+```bash
+kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fields init   # new custom fields
+kubectl -n invenio exec deploy/invenio-worker -- invenio rdm pages create --force           # static pages
+python3 scripts/seed_geoinfo.py --communities-only                                          # community pages/logos
+```
+
+`--force` resets pages to the files in `image/app_data/pages/`, discarding edits made in the
+administration panel.
+
+Major InvenioRDM upgrades need each version's migration
 ([upgrade guides](https://inveniordm.docs.cern.ch/releases/)). On a test instance it's simpler
-to change the tag, `terraform apply`, then wipe and re-initialize:
+to wipe and re-initialize after deploying:
 
 ```bash
 scripts/reinit_instance.sh you@example.edu   # prompts; DESTROYS all records/users/communities
 python3 scripts/seed_geoinfo.py --count 20   # repopulate
 ```
 
+## Map search
+
+`/map-search` (in the main menu) finds records by location: draw an area or search the current
+map view, optionally with keywords; records whose region of interest touches (or lies within) it
+are listed and outlined. It's backed by `GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat`
+(`relation=intersects|within`, `q`, `sort`, `page`, `size` up to 500), which runs the normal
+records search with an OpenSearch `geo_shape` filter, so access permissions apply as usual.
+Documented for users at `/help/api`.
+
+## Static pages and communities
+
+Static pages (`image/app_data/pages.yaml`): About, Deposit policy, Terms of use (both drafts for
+NMBGMR review), How to cite, and API & data access. They're linked from the footer, and the bare
+`/api` URL redirects to `/help/api`.
+
+Communities (`scripts/seed_geoinfo.py`): NMBGMR Publications plus five topic communities, each
+with a logo (`scripts/community_logos/`), description, about page, curation policy and website,
+featured on the front page. Any signed-in user can submit to a community; curators review
+submissions and can publish directly themselves.
+
 ## Custom metadata fields
 
-Defined in `envs/prod/app/instance/invenio.cfg` (mounted over the image's `invenio.cfg`,
-see `instance.tf`), shown in the upload form and on record pages; Series and County are
-search facets.
+Defined in `image/invenio.cfg`, shown in the upload form and on record pages; Series and
+County are search facets.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -203,22 +246,22 @@ Create the token in Invenio under your user menu, **Applications > Personal acce
    Create a DNS A record for your hostname pointing at the `ingress_ip` output.
    The managed certificate won't provision until it resolves.
 
-3. **App**
+3. **Image**: build the instance image and note the tag (see [Instance image](#instance-image)):
+
+   ```bash
+   scripts/build_image.sh
+   ```
+
+4. **App**
 
    ```bash
    cd ../app
-   cp terraform.tfvars.example terraform.tfvars  # invenio_init = true for the first install
+   cp terraform.tfvars.example terraform.tfvars  # image_tag from step 3; invenio_init = true for the first install
    terraform init -backend-config=../backend.hcl
    terraform apply
    ```
 
    After the first successful install, set `invenio_init = false` and apply again.
-
-## Using your own Invenio instance image
-
-The default image is the upstream demo (`ghcr.io/inveniosoftware/demo-inveniordm`). For a real
-instance, build your `invenio-cli` project and push it to the Artifact Registry repo from the
-`image_repository` output, then set `image` in `envs/prod/app/terraform.tfvars`.
 
 ## Known caveats
 

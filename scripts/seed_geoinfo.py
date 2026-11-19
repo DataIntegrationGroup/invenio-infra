@@ -51,6 +51,8 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
 
 GEOINFO = "https://geoinfo.nmt.edu"
 PUBLISHER = "New Mexico Bureau of Geology and Mineral Resources"
@@ -104,6 +106,26 @@ NM_COUNTIES = [
     "Valencia",
 ]  # must match NM_COUNTIES in envs/prod/app/instance/invenio.cfg
 
+# Community presentation: shared by all communities (see ensure_community).
+LOGO_DIR = Path(__file__).resolve().parent / "community_logos"  # <slug>.png
+COMMUNITY_WEBSITE = "https://geoinfo.nmt.edu/"
+COMMUNITY_ACCESS = {
+    "visibility": "public",
+    "members_visibility": "public",
+    "member_policy": "closed",              # curators invite members
+    "record_submission_policy": "open",     # any signed-in user can submit for review
+    "review_policy": "open",                # curators/managers/owners publish without review
+}
+CURATION_POLICY = """<p>Submissions are reviewed by the community's curators, who check that the record:</p>
+<ul>
+  <li>is about the geology, water, energy or mineral resources of New Mexico, in line with this community's scope;</li>
+  <li>has a clear title, creators, publication date and description, and an open file format where possible;</li>
+  <li>gives its New Mexico counties and, where it applies, a region of interest so it shows up in
+      <a href="/map-search">Map search</a>.</li>
+</ul>
+<p>Curators may ask for changes before accepting a submission. See also the
+<a href="/policies/deposit">deposit policy</a>.</p>"""
+
 # Communities. Every record joins the umbrella; topic membership is by keyword match on
 # title + abstract (word-prefix match, case-insensitive). A record can join several topics.
 UMBRELLA = {
@@ -112,28 +134,43 @@ UMBRELLA = {
     "type": "organization",
     "description": "Publications of the New Mexico Bureau of Geology and Mineral Resources, "
                    "imported from GeoInfo (geoinfo.nmt.edu).",
+    "page": """<p>Every publication in the repository from the <strong>New Mexico Bureau of Geology and
+Mineral Resources</strong>, the state geological survey and a research and service division of New Mexico Tech.</p>
+<p>It brings together the Bureau's series, Open-file Reports, Bulletins, Circulars and Open-file Geologic
+Maps, with their DOIs, files and mapped regions. Use the filters to narrow by series, county or year, or
+explore by location with <a href="/map-search">Map search</a>.</p>
+<p>Topic collections: <a href="/communities/nm-hydrogeology">Hydrogeology &amp; Water Resources</a>,
+<a href="/communities/nm-petroleum-energy">Petroleum &amp; Energy</a>,
+<a href="/communities/nm-mining-minerals">Mining &amp; Mineral Resources</a>,
+<a href="/communities/nm-geologic-mapping">Geologic Mapping &amp; Stratigraphy</a> and
+<a href="/communities/nm-geothermal">Geothermal</a>.</p>""",
 }
 TOPICS = [
     {"slug": "nm-hydrogeology", "title": "Hydrogeology & Water Resources", "type": "topic",
      "description": "Groundwater, aquifers, springs, water quality and water resources of New Mexico.",
      "keywords": ["groundwater", "ground water", "ground-water", "aquifer", "hydrogeolog", "hydrolog",
                   "spring", "water level", "water-level", "water quality", "watershed", "recharge",
-                  "well inventory"]},
+                  "well inventory"],
+     "page": "<p>Groundwater, aquifers, springs, water levels and water quality across New Mexico, including Aquifer Mapping Program studies of basins and watersheds.</p>\n<p>Records are added to this collection based on their subject; they also appear in <a href='/communities/nmbgmr'>NMBGMR Publications</a>. Explore by location with <a href='/map-search'>Map search</a>.</p>"},
     {"slug": "nm-petroleum-energy", "title": "Petroleum & Energy", "type": "topic",
      "description": "Oil, gas, coal, uranium and other energy resources of New Mexico.",
      "keywords": ["oil", "petroleum", "hydrocarbon", "source-rock", "source rock", "natural gas",
-                  "gas potential", "coal", "co2", "carbon dioxide", "helium", "uranium"]},
+                  "gas potential", "coal", "co2", "carbon dioxide", "helium", "uranium"],
+     "page": "<p>Oil and gas, source-rock evaluations, coal, uranium, carbon dioxide and helium: the energy resources of New Mexico and the wells and basins that hold them.</p>\n<p>Records are added to this collection based on their subject; they also appear in <a href='/communities/nmbgmr'>NMBGMR Publications</a>. Explore by location with <a href='/map-search'>Map search</a>.</p>"},
     {"slug": "nm-mining-minerals", "title": "Mining & Mineral Resources", "type": "topic",
      "description": "Mines, mining districts, ore deposits and industrial minerals of New Mexico.",
      "keywords": ["mine", "mines", "mining", "mineral", "ore ", "ore deposit", "gold", "silver",
-                  "copper", "lead-zinc", "uranium", "potash", "turquoise", "fluorspar"]},
+                  "copper", "lead-zinc", "uranium", "potash", "turquoise", "fluorspar"],
+     "page": "<p>Mining districts, ore deposits, industrial minerals and mine inventories, from potash and copper to turquoise.</p>\n<p>Records are added to this collection based on their subject; they also appear in <a href='/communities/nmbgmr'>NMBGMR Publications</a>. Explore by location with <a href='/map-search'>Map search</a>.</p>"},
     {"slug": "nm-geologic-mapping", "title": "Geologic Mapping & Stratigraphy", "type": "topic",
      "description": "Geologic maps, quadrangle studies, stratigraphy and structure of New Mexico.",
      "keywords": ["geology of", "geologic map", "quadrangle", "stratigraph", "formation",
-                  "structure", "tectonic", "fault", "precambrian", "volcanic", "basin"]},
+                  "structure", "tectonic", "fault", "precambrian", "volcanic", "basin"],
+     "page": "<p>Geologic maps, quadrangle studies, stratigraphy and structure, from STATEMAP 7.5-minute quadrangles to regional syntheses.</p>\n<p>Records are added to this collection based on their subject; they also appear in <a href='/communities/nmbgmr'>NMBGMR Publications</a>. Explore by location with <a href='/map-search'>Map search</a>.</p>"},
     {"slug": "nm-geothermal", "title": "Geothermal", "type": "topic",
      "description": "Geothermal resources, hot springs and heat flow in New Mexico.",
-     "keywords": ["geothermal", "hot spring", "hot-spring", "heat flow"]},
+     "keywords": ["geothermal", "hot spring", "hot-spring", "heat flow"],
+     "page": "<p>Geothermal resources, hot springs and heat flow in New Mexico.</p>\n<p>Records are added to this collection based on their subject; they also appear in <a href='/communities/nmbgmr'>NMBGMR Publications</a>. Explore by location with <a href='/map-search'>Map search</a>.</p>"},
 ]
 
 
@@ -572,24 +609,50 @@ class Invenio:
     # ---- communities
 
     def ensure_community(self, c):
+        """Create or update a community: metadata, access policy, logo, featured."""
+        body = {
+            "slug": c["slug"],
+            "access": COMMUNITY_ACCESS,
+            "metadata": {
+                "title": c["title"],
+                "description": c["description"],
+                "type": {"id": c["type"]},
+                "website": COMMUNITY_WEBSITE,
+                "curation_policy": CURATION_POLICY,
+                "page": c.get("page", ""),
+                "organizations": [{"name": PUBLISHER}],
+            },
+        }
         status, payload = self.call("GET", f"/communities?q=slug:{c['slug']}&size=1")
         hits = payload.get("hits", {}).get("hits", []) if status == 200 else []
         if hits:
-            self.community_ids[c["slug"]] = hits[0]["id"]
-            return "exists"
-        body = {
-            "slug": c["slug"],
-            "access": {"visibility": "public", "member_policy": "open", "record_policy": "open"},
-            "metadata": {"title": c["title"], "description": c["description"], "type": {"id": c["type"]}},
-        }
-        status, payload = self.call("POST", "/communities", body=body)
+            cid, action = hits[0]["id"], "updated"
+            status, payload = self.call("PUT", f"/communities/{cid}", body=body)
+        else:
+            action = "created"
+            status, payload = self.call("POST", "/communities", body=body)
         if status == 400 and "type" in json.dumps(payload):
             body["metadata"].pop("type")  # community-types vocabulary not loaded
-            status, payload = self.call("POST", "/communities", body=body)
+            status, payload = (self.call("PUT", f"/communities/{hits[0]['id']}", body=body) if hits
+                               else self.call("POST", "/communities", body=body))
         if status not in (200, 201):
-            raise RuntimeError(f"create community {c['slug']} failed ({status}): {payload}")
-        self.community_ids[c["slug"]] = payload["id"]
-        return "created"
+            raise RuntimeError(f"{action[:-1]} community {c['slug']} failed ({status}): {payload}")
+        cid = payload["id"]
+        self.community_ids[c["slug"]] = cid
+
+        notes = []
+        logo = LOGO_DIR / f"{c['slug']}.png"
+        if logo.exists():
+            s2, p2 = self.call("PUT", f"/communities/{cid}/logo", data=logo.read_bytes(),
+                               content_type="application/octet-stream")
+            notes.append("logo" if s2 in (200, 201, 204) else f"logo failed ({s2}): {p2}")
+        s3, p3 = self.call("GET", f"/communities/{cid}/featured")
+        already = s3 == 200 and p3.get("hits", {}).get("total", 0) > 0
+        if not already:
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+            s4, p4 = self.call("POST", f"/communities/{cid}/featured", body={"start_date": now})
+            notes.append("featured" if s4 in (200, 201) else f"feature failed ({s4}): {p4}")
+        return action + (f" ({', '.join(notes)})" if notes else "")
 
     def add_to_communities(self, record_id, slugs):
         """Request inclusion in each community and accept the request. Returns slugs added."""
