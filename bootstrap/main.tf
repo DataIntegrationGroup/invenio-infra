@@ -8,6 +8,7 @@ locals {
     "file.googleapis.com",
     "secretmanager.googleapis.com",
     "artifactregistry.googleapis.com",
+    "cloudbuild.googleapis.com",
     "iam.googleapis.com",
     "cloudresourcemanager.googleapis.com",
     "certificatemanager.googleapis.com",

@@ -1,0 +1,6 @@
+# Ignore local virtualenvs and build output
+.venv/
+site/build/
+site/*.egg-info/
+**/__pycache__/
+cloudbuild.yaml

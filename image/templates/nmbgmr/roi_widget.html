@@ -3,15 +3,14 @@
     Included from nmbgmr/header.html on upload pages only. Finds the
     nmbgmr:region_of_interest text area (a Formik-controlled React input), inserts a
     Leaflet map below it, and keeps both in sync: drawing writes WKT into the text area,
-    and hand-editing the WKT redraws the map. No image rebuild needed; Leaflet is inlined
-    (vendor/leaflet-*, wrapped in raw blocks by Terraform) because the CSP only allows
-    same-origin scripts.
+    and hand-editing the WKT redraws the map. Leaflet is served from the image's static
+    files (same origin, as the CSP requires).
 
     Tools: rectangle, polygon, pick a USGS 7.5' quadrangle or a county (footprints from
     the NMBGMR map portal, maps.nmt.edu), clear. Basemap: USGS National Map topo.
 -#}
-<style>{% include "nmbgmr/leaflet.css.html" %}</style>
-<script>{% include "nmbgmr/leaflet.js.html" %}</script>
+<link rel="stylesheet" href="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.css') }}">
+<script src="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.js') }}"></script>
 <style>
   .nmbgmr-roi-widget { margin: .5rem 0 1rem; }
   .nmbgmr-roi-widget .toolbar { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .5rem; }

@@ -1,0 +1,4 @@
+/*
+ * NMBGMR site overrides. Most branding lives in site.variables; component-specific
+ * tweaks for templates/nmbgmr/ live in templates/nmbgmr/styles.html.
+ */

@@ -48,8 +48,9 @@ resource "kubernetes_manifest" "route_https" {
       rules = [
         {
           # InvenioRDM has nothing at the bare /api path (it 404s); send people to the
-          # API reference instead. Exact matches win over the catch-all rule below, so
-          # /api/records etc. are unaffected.
+          # site's "API & data access" page (a static page from image/app_data/pages).
+          # Exact matches win over the catch-all rule below, so /api/records etc. are
+          # unaffected.
           matches = [
             { path = { type = "Exact", value = "/api" } },
             { path = { type = "Exact", value = "/api/" } },
@@ -57,8 +58,6 @@ resource "kubernetes_manifest" "route_https" {
           filters = [{
             type = "RequestRedirect"
             requestRedirect = {
-              scheme     = "https"
-              hostname   = "inveniordm.docs.cern.ch"
               path       = { type = "ReplaceFullPath", replaceFullPath = var.api_docs_path }
               statusCode = 302
             }

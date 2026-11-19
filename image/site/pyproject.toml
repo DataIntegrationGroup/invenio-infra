@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nmbgmr-site"
+version = "0.1.0"
+description = "NMBGMR customizations for InvenioRDM: map-based search."
+requires-python = ">=3.12"
+license = "MIT"
+# Runs inside the InvenioRDM image, which provides invenio-app-rdm and its dependencies.
+dependencies = []
+
+[project.entry-points."invenio_base.blueprints"]
+nmbgmr_site = "nmbgmr_site.views:create_ui_blueprint"
+
+[project.entry-points."invenio_base.api_blueprints"]
+nmbgmr_site = "nmbgmr_site.views:create_api_blueprint"
+
+[project.entry-points."invenio_base.finalize_app"]
+nmbgmr_site = "nmbgmr_site.views:finalize_app"
+
+[tool.setuptools.packages.find]
+include = ["nmbgmr_site*"]
+
+[tool.setuptools.package-data]
+nmbgmr_site = ["templates/**/*.html"]

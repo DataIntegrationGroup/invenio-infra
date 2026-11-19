@@ -35,6 +35,13 @@ data "terraform_remote_state" "platform" {
 
 locals {
   platform = data.terraform_remote_state.platform.outputs
+
+  # <region>-docker.pkg.dev/<project>/<repo> from the platform stack.
+  image = var.image != null ? var.image : {
+    registry   = local.platform.image_repository
+    repository = "nmbgmr-inveniordm"
+    tag        = var.image_tag
+  }
 }
 
 data "google_client_config" "current" {}

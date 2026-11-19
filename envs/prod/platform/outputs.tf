@@ -69,3 +69,8 @@ output "certificate_map_name" {
 output "image_repository" {
   value = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}"
 }
+
+output "image_builder_service_account" {
+  description = "Service account Cloud Build runs as (scripts/build_image.sh)."
+  value       = google_service_account.image_builder.email
+}

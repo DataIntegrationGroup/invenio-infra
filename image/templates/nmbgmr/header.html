@@ -9,7 +9,7 @@
     {%- include "nmbgmr/roi_widget.html" %}
   {%- endif %}
   <a class="logo-link nmbgmr-brand" href="/">
-    <img class="nmbgmr-mark" src="data:image/png;base64,{% include 'nmbgmr/nmbgmr-mark.png.b64' %}"
+    <img class="nmbgmr-mark" src="{{ url_for('static', filename='images/nmbgmr-mark.png') }}"
          alt="{{ _(config.THEME_SITENAME) }} {{ _('home') }}" />
     <span class="nmbgmr-wordmark">
       <span class="l1">NMBGMR</span>

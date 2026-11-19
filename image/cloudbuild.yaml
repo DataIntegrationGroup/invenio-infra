@@ -1,0 +1,19 @@
+# Cloud Build: build the instance image and push it to Artifact Registry.
+# Run via scripts/build_image.sh, which sets the substitutions.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]
+    args:
+      - build
+      - --build-arg=IMAGE_BUILD_TIMESTAMP=${_TAG}
+      - --tag=${_IMAGE}:${_TAG}
+      - .
+images:
+  - ${_IMAGE}:${_TAG}
+substitutions:
+  _IMAGE: ""
+  _TAG: ""
+options:
+  machineType: E2_HIGHCPU_8      # webpack build is CPU- and memory-hungry
+  logging: CLOUD_LOGGING_ONLY    # required with a user-specified build service account
+timeout: 3600s

@@ -1,0 +1,26 @@
+<p>All public content in the repository is available for programs as well as people. Reading public records needs no
+account; creating or editing records needs a personal access token (user menu &rarr; Applications).</p>
+
+<h2>REST API</h2>
+<ul>
+  <li><code>GET /api/records?q=...</code>: search records. Custom fields are searchable too, e.g.
+      <code>q=custom_fields.nmbgmr\:series:"Bulletin"</code> or <code>q=custom_fields.nmbgmr\:counties:"Socorro"</code>.</li>
+  <li><code>GET /api/records/{id}</code>: one record; <code>GET /api/records/{id}/files</code>: its files.</li>
+  <li><code>GET /api/communities</code>: communities.</li>
+</ul>
+<p>Full reference: <a href="https://inveniordm.docs.cern.ch/reference/rest_api_index/">InvenioRDM REST API</a>.</p>
+
+<h2>Map search API</h2>
+<p><code>GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat</code> returns records whose region of interest
+touches the box (WGS84 degrees). Options: <code>relation=within</code> for regions entirely inside the box,
+<code>q=</code> for keywords, <code>sort=</code> (bestmatch, newest, oldest, mostviewed, mostdownloaded),
+<code>page=</code> and <code>size=</code> (up to 500). Without <code>bbox</code> it lists every record with a region.</p>
+<p>Example: <a href="/api/nmbgmr/map-search?bbox=-107.2,33.8,-106.6,34.4">/api/nmbgmr/map-search?bbox=-107.2,33.8,-106.6,34.4</a></p>
+
+<h2>Export formats</h2>
+<p>Request a record with an <code>Accept</code> header to get it in another format, for example
+<code>application/vnd.geo+json</code> (GeoJSON, with the record's location), <code>application/vnd.datacite.datacite+json</code>,
+<code>application/vnd.citationstyles.csl+json</code> or <code>application/x-dc+xml</code>.</p>
+
+<h2>Harvesting</h2>
+<p>OAI-PMH endpoint: <a href="/oai2d?verb=Identify">/oai2d</a> (formats include <code>oai_dc</code> and <code>oai_datacite</code>).</p>

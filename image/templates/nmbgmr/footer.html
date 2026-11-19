@@ -4,7 +4,7 @@
   <div class="ui container">
     <div class="ui stackable grid rel-pt-2 rel-pb-2">
       <div class="five wide column">
-        <img class="nmbgmr-footer-logo" src="data:image/png;base64,{% include 'nmbgmr/nmbgmr-logo.png.b64' %}"
+        <img class="nmbgmr-footer-logo" src="{{ url_for('static', filename='images/nmbgmr-logo.png') }}"
              alt="{{ _('New Mexico Bureau of Geology and Mineral Resources') }}" />
       </div>
       <div class="four wide column">
@@ -22,9 +22,11 @@
       </div>
       <div class="four wide column">
         <h2 class="ui small header">{{ _("This repository") }}</h2>
-        <p><a href="/search">{{ _("Search all records") }}</a></p>
+        <p><a href="/about">{{ _("About") }}</a></p>
+        <p><a href="/search">{{ _("Search all records") }}</a> · <a href="/map-search">{{ _("Map search") }}</a></p>
         <p><a href="/communities">{{ _("Communities") }}</a></p>
-        <p><a href="https://inveniordm.docs.cern.ch/">{{ _("About InvenioRDM") }}</a></p>
+        <p><a href="/help/cite">{{ _("How to cite") }}</a> · <a href="/help/api">{{ _("API & data access") }}</a></p>
+        <p><a href="/policies/deposit">{{ _("Deposit policy") }}</a> · <a href="/policies/terms">{{ _("Terms of use") }}</a></p>
       </div>
     </div>
   </div>

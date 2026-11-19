@@ -4,13 +4,12 @@
     key (field_cfg and field_value in scope), so it renders on every record that has a
     region of interest. Shows a read-only Leaflet map on the USGS National Map topo
     basemap, zoomed to the region, with the New Mexico outline for context. Leaflet is
-    inlined (vendor/, wrapped in raw blocks by Terraform) because the CSP only allows
-    same-origin scripts.
+    served from the image's static files (same origin, as the CSP requires).
 -#}
 <dt class="ui mini header">{{ field_cfg.props.label }}</dt>
 <dd class="nmbgmr-roi">
-  <style>{% include "nmbgmr/leaflet.css.html" %}</style>
-  <script>{% include "nmbgmr/leaflet.js.html" %}</script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.css') }}">
+  <script src="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.js') }}"></script>
   <div id="nmbgmr-roi-map" role="img" aria-label="{{ _('Map of the region of interest') }}"
        style="height:320px;border:1px solid #ecd3c7;border-radius:6px;margin:.25rem 0"></div>
   <div id="nmbgmr-roi-bbox" style="font-size:.9em;color:#3b2a25;margin:.35rem 0"></div>

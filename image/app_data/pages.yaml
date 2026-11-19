@@ -1,0 +1,23 @@
+# Static pages, loaded with `invenio rdm pages create --force` (or `invenio rdm fixtures`).
+# Content is HTML in app_data/pages/<template>; it's editable afterwards in the
+# administration panel (Pages), but re-running with --force resets it to these files.
+- url: /about
+  title: About this repository
+  description: What the NMBGMR Data Repository is and what it holds.
+  template: about.html
+- url: /policies/deposit
+  title: Deposit policy
+  description: Who can deposit, what we accept, and how submissions are reviewed.
+  template: deposit-policy.html
+- url: /policies/terms
+  title: Terms of use
+  description: Terms for using the repository and its content.
+  template: terms.html
+- url: /help/cite
+  title: How to cite
+  description: Citing publications and data from the repository.
+  template: cite.html
+- url: /help/api
+  title: API & data access
+  description: REST API, map search API, GeoJSON and OAI-PMH.
+  template: api.html

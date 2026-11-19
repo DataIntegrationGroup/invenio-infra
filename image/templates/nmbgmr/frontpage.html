@@ -37,6 +37,15 @@
       {%- endfor %}
     </div>
 
+    <a class="ui fluid card nmbgmr-mapsearch-card" href="/map-search">
+      <div class="content">
+        <div class="header"><i class="map outline icon"></i>{{ _("Map search") }}</div>
+        <div class="description">
+          {{ _("Draw an area on the map of New Mexico to find geologic maps and reports covering it.") }}
+        </div>
+      </div>
+    </a>
+
     <h2 class="section-title rel-mt-2">{{ _("Explore by topic") }}</h2>
     <div class="nmbgmr-topics">
       {%- for slug, title in topics %}

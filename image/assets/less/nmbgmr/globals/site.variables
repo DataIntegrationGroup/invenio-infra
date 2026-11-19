@@ -1,0 +1,40 @@
+/*
+ * NMBGMR site variables: overrides the InvenioRDM ("rdm") theme's brand variables.
+ * Palette from geoinfo.nmt.edu; colors used for text meet WCAG AA (4.5:1).
+ */
+
+/* Brand */
+@primaryColor: #a34a36;          /* terracotta, dark enough for white text (5.9:1) */
+@primaryDarkenColor: #7a3426;
+@secondaryColor: #1d6f75;        /* teal from the logo's mountains */
+@featuredListBackgroundColor: #b5563f;
+@brandColor: @primaryColor;
+@brand-primary: @primaryColor;
+
+/* Header / hero */
+@navbarBackgroundImage: linear-gradient(115deg, #7a3426 0%, #b5563f 100%);
+@navbarBackgroundColor: #7a3426;
+
+/* Footer: light sandstone body, dark terracotta bar */
+@footerLightColor: #f8ece6;
+@footerDarkColor: #7a3426;
+@subFooterColor: @footerDarkColor;
+@footerTextLightColor: #3b2a25;
+@footerTextDarkColor: #ffffff;
+
+/* Highlights */
+@highlightHeaderColor: #f8ece6;
+@highlightLandingPageBackgroundColor: #f8ece6;
+@versionActiveColor: #f3d7ca;
+@focusedFormBorderColor: #1d6f75;
+@focusedFormMutedBorderColor: #1d6f75;
+
+/* Links (6.3:1 on white) */
+@linkColor: #2b6299;
+
+/* Sign-up button matches the brand instead of the stock green */
+@signupColor: #1d6f75;
+
+/* Type */
+@fontName: 'Open Sans';
+@importGoogleFonts: false;

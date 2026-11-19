@@ -64,6 +64,47 @@ resource "google_artifact_registry_repository" "images" {
   }
 }
 
+data "google_project" "this" {
+  project_id = var.project_id
+}
+
+# Builds the instance image (image/, via scripts/build_image.sh -> Cloud Build).
+resource "google_service_account" "image_builder" {
+  project      = var.project_id
+  account_id   = "${var.name}-image-builder"
+  display_name = "Builds the InvenioRDM instance image (Cloud Build)"
+}
+
+resource "google_artifact_registry_repository_iam_member" "builder_push" {
+  project    = var.project_id
+  location   = google_artifact_registry_repository.images.location
+  repository = google_artifact_registry_repository.images.name
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.image_builder.email}"
+}
+
+resource "google_project_iam_member" "builder_logs" {
+  project = var.project_id
+  role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.image_builder.email}"
+}
+
+# `gcloud builds submit` uploads the build context to gs://<project>_cloudbuild.
+resource "google_project_iam_member" "builder_source" {
+  project = var.project_id
+  role    = "roles/storage.objectViewer"
+  member  = "serviceAccount:${google_service_account.image_builder.email}"
+}
+
+# GKE Autopilot nodes run as the Compute Engine default service account; let them pull.
+resource "google_artifact_registry_repository_iam_member" "nodes_pull" {
+  project    = var.project_id
+  location   = google_artifact_registry_repository.images.location
+  repository = google_artifact_registry_repository.images.name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${data.google_project.this.number}-compute@developer.gserviceaccount.com"
+}
+
 # Static IP + Google-managed certificate for the Gateway.
 # Point the hostname's A record at `ingress_ip` before the cert can provision.
 resource "google_compute_global_address" "ingress" {

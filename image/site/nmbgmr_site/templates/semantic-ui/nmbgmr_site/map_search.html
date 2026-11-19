@@ -1,0 +1,186 @@
+{#- Map search page (nmbgmr_site.views.create_ui_blueprint). Calls /api/nmbgmr/map-search. -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Map search") %}
+
+{%- block page_body %}
+<link rel="stylesheet" href="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.css') }}">
+<script src="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.js') }}"></script>
+<style>
+  .nmbgmr-mapsearch { padding: 1.5rem 0 3rem; }
+  .nmbgmr-mapsearch .controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .75rem; }
+  .nmbgmr-mapsearch .controls .ui.input { flex: 1 1 18rem; }
+  .nmbgmr-mapsearch .controls .ui.button.active { background: #1d6f75; color: #fff; }
+  .nmbgmr-mapsearch .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; }
+  @media (max-width: 991px) { .nmbgmr-mapsearch .layout { grid-template-columns: 1fr; } }
+  .nmbgmr-mapsearch #ms-map { height: 560px; border: 1px solid #ecd3c7; border-radius: 6px; }
+  .nmbgmr-mapsearch #ms-map.drawing { cursor: crosshair; }
+  .nmbgmr-mapsearch .results { max-height: 560px; overflow-y: auto; }
+  .nmbgmr-mapsearch .result { padding: .6rem .5rem; border-bottom: 1px solid #ecd3c7; border-left: 4px solid transparent; }
+  .nmbgmr-mapsearch .result.hover { background: #f8ece6; border-left-color: #a34a36; }
+  .nmbgmr-mapsearch .result .meta { font-size: .9em; color: #5c4a44; }
+  .nmbgmr-mapsearch .summary { margin: .25rem 0 .5rem; font-weight: 600; color: #3b2a25; }
+</style>
+
+<div class="ui container nmbgmr-mapsearch">
+  <h1 class="ui header">{{ _("Map search") }}</h1>
+  <p>{{ _("Find publications and data by location. Draw an area, or search the current map view; records whose region of interest touches it are listed and outlined on the map.") }}</p>
+
+  <form class="controls" id="ms-form" role="search">
+    <div class="ui action input">
+      <input type="text" id="ms-q" placeholder="{{ _('Optional keywords, e.g. groundwater') }}" aria-label="{{ _('Keywords') }}">
+      <button type="submit" class="ui icon button" aria-label="{{ _('Search') }}"><i class="search icon"></i></button>
+    </div>
+    <button type="button" class="ui button" id="ms-draw"><i class="square outline icon"></i>{{ _("Draw area") }}</button>
+    <button type="button" class="ui button" id="ms-view"><i class="expand icon"></i>{{ _("Search this view") }}</button>
+    <select class="ui dropdown" id="ms-relation" aria-label="{{ _('Match') }}">
+      <option value="intersects">{{ _("Touching the area") }}</option>
+      <option value="within">{{ _("Entirely inside the area") }}</option>
+    </select>
+    <button type="button" class="ui basic button" id="ms-clear"><i class="undo icon"></i>{{ _("Show all") }}</button>
+  </form>
+
+  <div class="layout">
+    <div id="ms-map" role="region" aria-label="{{ _('Map') }}"></div>
+    <div>
+      <div class="summary" id="ms-summary" aria-live="polite"></div>
+      <div class="results" id="ms-results"></div>
+      <button type="button" class="ui fluid basic button" id="ms-more" style="display:none;margin-top:.5rem">{{ _("Load more") }}</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var API = "/api/nmbgmr/map-search";  // same origin as the UI
+  var NM_BOUNDS = [[31.33, -109.05], [37.0, -103.0]];
+  var NM = [[-109.05,37.0],[-103.002,37.0],[-103.002,36.5],[-103.064,32.0],[-106.619,32.0],
+            [-106.529,31.784],[-108.208,31.784],[-108.208,31.333],[-109.05,31.333],[-109.05,37.0]];
+  var STYLE = { color: "#1d6f75", weight: 2, fillOpacity: 0.15 };
+  var HOVER = { color: "#a34a36", weight: 3, fillOpacity: 0.35 };
+
+  var map = L.map("ms-map", { scrollWheelZoom: true }).fitBounds(NM_BOUNDS);
+  document.getElementById("ms-map")._nmbgmrMap = map;  // handle for debugging / tests
+  L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 16, attribution: "USGS The National Map"
+  }).addTo(map);
+  L.polygon(NM.map(function (p) { return [p[1], p[0]]; }), { color: "#a34a36", weight: 1.5, fill: false, interactive: false }).addTo(map);
+  var footprints = L.featureGroup().addTo(map), areaLayer = null;
+
+  var state = { bbox: null, relation: "intersects", q: "", page: 1, size: 100, total: 0 };
+  var resultsEl = document.getElementById("ms-results"), summaryEl = document.getElementById("ms-summary");
+  var moreBtn = document.getElementById("ms-more"), byId = {};
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function parseWKT(w) {
+    var m = /^\s*(MULTIPOLYGON|POLYGON)\s*(\(.*\))\s*$/i.exec(w || "");
+    if (!m) { return null; }
+    var num = "(-?\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?)";
+    var body = m[2].replace(/\(/g, "[").replace(/\)/g, "]").replace(new RegExp(num + "\\s+" + num, "g"), "[$1,$2]");
+    try { var arr = JSON.parse(body); } catch (e) { return null; }
+    return m[1].toUpperCase() === "POLYGON" ? [arr] : arr;
+  }
+  function latlngs(polygons) {
+    return polygons.map(function (p) { return p.map(function (r) { return r.map(function (c) { return [c[1], c[0]]; }); }); });
+  }
+  function bboxOf(bounds) {
+    return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]
+      .map(function (n) { return Math.round(n * 1e5) / 1e5; });
+  }
+  function setArea(bounds) {
+    if (areaLayer) { map.removeLayer(areaLayer); areaLayer = null; }
+    if (bounds) { areaLayer = L.rectangle(bounds, { color: "#a34a36", weight: 2, dashArray: "6", fill: false, interactive: false }).addTo(map); }
+  }
+  function highlight(id, on) {
+    var item = byId[id]; if (!item) { return; }
+    item.el.classList.toggle("hover", on);
+    if (item.layer) { item.layer.setStyle(on ? HOVER : STYLE); if (on) { item.layer.bringToFront(); } }
+  }
+
+  function render(hits, append) {
+    if (!append) { resultsEl.innerHTML = ""; footprints.clearLayers(); byId = {}; }
+    hits.forEach(function (h) {
+      var el = document.createElement("div");
+      el.className = "result";
+      var meta = [h.series && (h.series + (h.number ? " " + h.number : "")), h.publication_date,
+                  (h.counties || []).join(", ")].filter(Boolean).join(" · ");
+      el.innerHTML = '<a href="' + esc(h.links.self_html) + '"><strong>' + esc(h.title) + '</strong></a>' +
+                     '<div class="meta">' + esc(meta) + '</div>';
+      resultsEl.appendChild(el);
+      var polys = parseWKT(h.region_of_interest), layer = null;
+      if (polys) {
+        layer = L.polygon(latlngs(polys), STYLE).addTo(footprints);
+        layer.bindTooltip(esc(h.title), { sticky: true });
+        layer.on("click", function () { window.location.href = h.links.self_html; });
+        layer.on("mouseover", function () { highlight(h.id, true); el.scrollIntoView({ block: "nearest" }); });
+        layer.on("mouseout", function () { highlight(h.id, false); });
+      }
+      el.addEventListener("mouseenter", function () { highlight(h.id, true); });
+      el.addEventListener("mouseleave", function () { highlight(h.id, false); });
+      byId[h.id] = { el: el, layer: layer };
+    });
+  }
+
+  function run(append) {
+    if (!append) { state.page = 1; }
+    var params = new URLSearchParams({ relation: state.relation, page: state.page, size: state.size });
+    if (state.bbox) { params.set("bbox", state.bbox.join(",")); }
+    if (state.q) { params.set("q", state.q); }
+    summaryEl.textContent = "{{ _('Searching…') }}";
+    fetch(API + "?" + params.toString(), { headers: { Accept: "application/json" }, credentials: "same-origin" })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.message || r.status); } return d; }); })
+      .then(function (d) {
+        state.total = d.total;
+        render(d.hits, append);
+        var shown = resultsEl.children.length;
+        var where = state.bbox ? (state.relation === "within" ? "{{ _('entirely inside the area') }}" : "{{ _('touching the area') }}")
+                               : "{{ _('with a mapped region') }}";
+        var noun = d.total === 1 ? "{{ _('record') }}" : "{{ _('records') }}";
+        summaryEl.textContent = d.total + " " + noun + " " + where + (shown < d.total ? " ({{ _('showing') }} " + shown + ")" : "");
+        moreBtn.style.display = shown < d.total ? "" : "none";
+        if (!append && !state.bbox && footprints.getLayers().length) { map.fitBounds(footprints.getBounds(), { maxZoom: 9 }); }
+      })
+      .catch(function (e) { summaryEl.textContent = "{{ _('Search failed:') }} " + e.message; });
+  }
+
+  // Draw a rectangle (map panning is disabled while drawing).
+  var drawBtn = document.getElementById("ms-draw"), drawing = false, start = null, sketch = null;
+  function setDrawing(on) {
+    drawing = on; drawBtn.classList.toggle("active", on);
+    document.getElementById("ms-map").classList.toggle("drawing", on);
+    if (on) { map.dragging.disable(); } else { map.dragging.enable(); }
+  }
+  drawBtn.addEventListener("click", function () { setDrawing(!drawing); });
+  map.on("mousedown", function (e) {
+    if (!drawing) { return; }
+    start = e.latlng;
+    sketch = L.rectangle([start, start], { color: "#a34a36", weight: 2, dashArray: "6", fill: false }).addTo(map);
+  });
+  map.on("mousemove", function (e) { if (drawing && start) { sketch.setBounds([start, e.latlng]); } });
+  function finish(latlng) {
+    if (!drawing || !start) { return; }
+    var b = L.latLngBounds(start, latlng); start = null;
+    map.removeLayer(sketch); sketch = null; setDrawing(false);
+    if (b.getNorth() === b.getSouth() || b.getEast() === b.getWest()) { return; }
+    setArea(b); state.bbox = bboxOf(b); run(false);
+  }
+  map.on("mouseup", function (e) { finish(e.latlng); });
+
+  document.getElementById("ms-view").addEventListener("click", function () {
+    var b = map.getBounds(); setArea(b); state.bbox = bboxOf(b); run(false);
+  });
+  document.getElementById("ms-relation").addEventListener("change", function (e) {
+    state.relation = e.target.value; if (state.bbox) { run(false); }
+  });
+  document.getElementById("ms-clear").addEventListener("click", function () {
+    setArea(null); state.bbox = null; state.q = ""; document.getElementById("ms-q").value = ""; run(false);
+  });
+  document.getElementById("ms-form").addEventListener("submit", function (e) {
+    e.preventDefault(); state.q = document.getElementById("ms-q").value.trim(); run(false);
+  });
+  moreBtn.addEventListener("click", function () { state.page += 1; run(true); });
+
+  run(false);
+})();
+</script>
+{%- endblock page_body %}

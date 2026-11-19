@@ -14,19 +14,24 @@ variable "chart_version" {
   default     = "0.15.0"
 }
 
+variable "image_tag" {
+  description = "Tag of the NMBGMR instance image in Artifact Registry, as printed by scripts/build_image.sh."
+  type        = string
+  default     = ""
+}
+
 variable "image" {
-  description = "InvenioRDM instance image. Defaults to the upstream demo image (InvenioRDM v14); replace with your invenio-cli build in Artifact Registry."
+  description = <<-EOT
+    Override the instance image entirely (e.g. the upstream demo image:
+    { registry = "ghcr.io/inveniosoftware", repository = "demo-inveniordm/demo-inveniordm", tag = "14.1.0" }).
+    Leave null to use the NMBGMR image from Artifact Registry with image_tag.
+  EOT
   type = object({
     registry   = string
     repository = string
     tag        = string
   })
-  default = {
-    registry   = "ghcr.io/inveniosoftware"
-    repository = "demo-inveniordm/demo-inveniordm"
-    # Pin explicitly: the chart's default (appVersion) is the old v12.0.10 demo image.
-    tag = "14.1.0"
-  }
+  default = null
 }
 
 variable "invenio_init" {
@@ -54,7 +59,7 @@ variable "frontpage_title" {
 }
 
 variable "api_docs_path" {
-  description = "Path on inveniordm.docs.cern.ch that the bare /api URL redirects to."
+  description = "Path on this site that the bare /api URL redirects to."
   type        = string
-  default     = "/reference/rest_api_index/"
+  default     = "/help/api"
 }
