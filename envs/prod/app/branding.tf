@@ -15,9 +15,17 @@
 locals {
   branding_dir = "${path.module}/branding"
 
+  # Third-party JS/CSS inlined by templates; wrapped in raw blocks so Jinja never parses them.
+  branding_vendor = {
+    "leaflet.js.html"  = "${local.branding_dir}/vendor/leaflet-1.9.4/leaflet.js"
+    "leaflet.css.html" = "${local.branding_dir}/vendor/leaflet-1.9.4/leaflet.css"
+  }
+
   branding_files = merge(
     { for f in fileset("${local.branding_dir}/templates", "*.html") :
     f => file("${local.branding_dir}/templates/${f}") },
+    { for k, path in local.branding_vendor :
+    k => "{% raw %}${file(path)}{% endraw %}" },
     { for f in fileset("${local.branding_dir}/images", "*.png") :
     "${f}.b64" => filebase64("${local.branding_dir}/images/${f}") },
   )

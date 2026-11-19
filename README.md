@@ -134,7 +134,7 @@ search facets.
 | `nmbgmr:counties` | keyword list, the 33 NM counties | |
 | `nmbgmr:quadrangles` | keyword list | USGS quadrangle names |
 | `nmbgmr:scale` | integer | 24000 for 1:24,000 |
-| `nmbgmr:region_of_interest` | **geo_shape** | WKT `POLYGON`/`MULTIPOLYGON`, WGS84 lon lat; drawn on a NM locator map on the record page |
+| `nmbgmr:region_of_interest` | **geo_shape** | WKT `POLYGON`/`MULTIPOLYGON`, WGS84 lon lat. Upload form: map widget to draw a rectangle/polygon or pick USGS 7.5' quadrangles / counties. Record page: interactive map |
 
 The region of interest is indexed as an OpenSearch `geo_shape`, so it supports spatial
 queries (intersects/within) directly against the index. `scripts/seed_geoinfo.py` fills it

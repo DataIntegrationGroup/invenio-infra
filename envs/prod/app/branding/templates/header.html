@@ -4,6 +4,10 @@
 
 {%- block brand %}
   {%- include "nmbgmr/styles.html" %}
+  {#- Region-of-interest map widget on upload/edit pages only. #}
+  {%- if request.endpoint and request.endpoint.rsplit(".", 1)[-1] in ("deposit_create", "deposit_edit", "community_upload") %}
+    {%- include "nmbgmr/roi_widget.html" %}
+  {%- endif %}
   <a class="logo-link nmbgmr-brand" href="/">
     <img class="nmbgmr-mark" src="data:image/png;base64,{% include 'nmbgmr/nmbgmr-mark.png.b64' %}"
          alt="{{ _(config.THEME_SITENAME) }} {{ _('home') }}" />

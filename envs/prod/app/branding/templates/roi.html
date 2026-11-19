@@ -1,13 +1,19 @@
-{#- Landing-page display of nmbgmr:region_of_interest (WKT polygon).
-    Included by invenio_app_rdm's render_custom_field_dt_dd via the field's "template" key,
-    with field_cfg and field_value in scope. Draws the polygon over a simplified New Mexico
-    outline as inline SVG (no external map library: the CSP only allows same-origin scripts). -#}
+{#- Record landing page display of nmbgmr:region_of_interest (WKT polygon).
+
+    Included by invenio_app_rdm's render_custom_field_dt_dd via the field's "template"
+    key (field_cfg and field_value in scope), so it renders on every record that has a
+    region of interest. Shows a read-only Leaflet map on the USGS National Map topo
+    basemap, zoomed to the region, with the New Mexico outline for context. Leaflet is
+    inlined (vendor/, wrapped in raw blocks by Terraform) because the CSP only allows
+    same-origin scripts.
+-#}
 <dt class="ui mini header">{{ field_cfg.props.label }}</dt>
 <dd class="nmbgmr-roi">
-  <svg id="nmbgmr-roi-map" width="260" height="280" role="img"
-       aria-label="{{ _('Region of interest shown within New Mexico') }}"
-       style="max-width:100%;height:auto;background:#f8ece6;border:1px solid #ecd3c7;border-radius:6px"></svg>
-  <div id="nmbgmr-roi-bbox" class="text-muted" style="font-size:.9em;margin:.35rem 0"></div>
+  <style>{% include "nmbgmr/leaflet.css.html" %}</style>
+  <script>{% include "nmbgmr/leaflet.js.html" %}</script>
+  <div id="nmbgmr-roi-map" role="img" aria-label="{{ _('Map of the region of interest') }}"
+       style="height:320px;border:1px solid #ecd3c7;border-radius:6px;margin:.25rem 0"></div>
+  <div id="nmbgmr-roi-bbox" style="font-size:.9em;color:#3b2a25;margin:.35rem 0"></div>
   <details>
     <summary style="cursor:pointer">{{ _("Show WKT") }}</summary>
     <code style="display:block;white-space:pre-wrap;word-break:break-all;font-size:.85em">{{ field_value }}</code>
@@ -15,49 +21,49 @@
   <script>
     (function () {
       var wkt = {{ field_value | tojson }};
-      // Simplified New Mexico boundary (lon, lat).
-      var nm = [[-109.05,37.0],[-103.002,37.0],[-103.002,36.5],[-103.064,32.0],[-106.619,32.0],
+      var NM = [[-109.05,37.0],[-103.002,37.0],[-103.002,36.5],[-103.064,32.0],[-106.619,32.0],
                 [-106.529,31.784],[-108.208,31.784],[-108.208,31.333],[-109.05,31.333],[-109.05,37.0]];
-      var rings = [];
-      (wkt.match(/\(\s*-?\d[^()]*\)/g) || []).forEach(function (r) {
-        rings.push(r.replace(/[()]/g, "").split(",").map(function (p) {
-          return p.trim().split(/\s+/).map(Number);
-        }));
-      });
-      var svg = document.getElementById("nmbgmr-roi-map");
-      if (!svg || !rings.length) { return; }
-      var all = nm.concat.apply(nm, rings);
-      var minX = Math.min.apply(null, all.map(function (p) { return p[0]; })),
-          maxX = Math.max.apply(null, all.map(function (p) { return p[0]; })),
-          minY = Math.min.apply(null, all.map(function (p) { return p[1]; })),
-          maxY = Math.max.apply(null, all.map(function (p) { return p[1]; }));
-      var k = Math.cos((minY + maxY) / 2 * Math.PI / 180);  // equirectangular aspect
-      var pad = 12, W = 260, H = 280;
-      var s = Math.min((W - 2 * pad) / ((maxX - minX) * k), (H - 2 * pad) / (maxY - minY));
-      function pt(p) { return ((p[0] - minX) * k * s + pad).toFixed(1) + "," + ((maxY - p[1]) * s + pad).toFixed(1); }
-      function poly(ring, fill, stroke, width) {
-        var el = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
-        el.setAttribute("points", ring.map(pt).join(" "));
-        el.setAttribute("fill", fill); el.setAttribute("stroke", stroke); el.setAttribute("stroke-width", width);
-        svg.appendChild(el);
-        return el;
+      function parseWKT(w) {
+        var m = /^\s*(MULTIPOLYGON|POLYGON)\s*(\(.*\))\s*$/i.exec(w || "");
+        if (!m) { return null; }
+        var num = "(-?\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?)";
+        var body = m[2].replace(/\(/g, "[").replace(/\)/g, "]")
+                       .replace(new RegExp(num + "\\s+" + num, "g"), "[$1,$2]");
+        try { var arr = JSON.parse(body); } catch (e) { return null; }
+        return m[1].toUpperCase() === "POLYGON" ? [arr] : arr;
       }
-      poly(nm, "#fff", "#a34a36", 1.5);
-      rings.forEach(function (r) { poly(r, "rgba(29,111,117,.35)", "#1d6f75", 2); });
-      // Tiny regions (a 7.5' quad is ~1/200 of the state) also get a marker so they're visible.
-      var rx = rings[0].map(function (p) { return p[0]; }), ry = rings[0].map(function (p) { return p[1]; });
-      var rminX = Math.min.apply(null, rx), rmaxX = Math.max.apply(null, rx);
-      var rminY = Math.min.apply(null, ry), rmaxY = Math.max.apply(null, ry);
-      var c = pt([(rminX + rmaxX) / 2, (rminY + rmaxY) / 2]).split(",");
-      var dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      dot.setAttribute("cx", c[0]); dot.setAttribute("cy", c[1]); dot.setAttribute("r", 7);
-      dot.setAttribute("fill", "none"); dot.setAttribute("stroke", "#1d6f75"); dot.setAttribute("stroke-width", 2);
-      svg.appendChild(dot);
-      var bx = document.getElementById("nmbgmr-roi-bbox");
-      if (bx) {
-        bx.textContent = "Bounding box: " + rminX.toFixed(4) + ", " + rminY.toFixed(4) +
-                         " to " + rmaxX.toFixed(4) + ", " + rmaxY.toFixed(4) + " (lon, lat)";
-      }
+      function latlngs(polygon) { return polygon.map(function (r) { return r.map(function (p) { return [p[1], p[0]]; }); }); }
+
+      var el = document.getElementById("nmbgmr-roi-map");
+      var polygons = parseWKT(wkt);
+      if (!el || !polygons || !window.L) { if (el) { el.style.display = "none"; } return; }
+
+      var map = L.map(el, { scrollWheelZoom: false });
+      L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 16, attribution: "USGS The National Map"
+      }).addTo(map);
+      L.polygon(latlngs([NM]), { color: "#a34a36", weight: 1.5, fill: false, interactive: false }).addTo(map);
+      var shapes = L.featureGroup(polygons.map(function (p) {
+        return L.polygon(latlngs(p), { color: "#1d6f75", weight: 2, fillOpacity: 0.25 });
+      })).addTo(map);
+      var b = shapes.getBounds();
+      map.fitBounds(b, { maxZoom: 12, padding: [24, 24] });
+      // Small regions get a zoom-out link to see them in the context of the state.
+      var ctl = L.control({ position: "topright" });
+      ctl.onAdd = function () {
+        var d = L.DomUtil.create("div", "leaflet-bar");
+        d.innerHTML = '<a href="#" title="Show all of New Mexico" role="button" style="width:auto;padding:0 6px;font-size:12px">NM</a>';
+        L.DomEvent.on(d, "click", function (e) {
+          L.DomEvent.preventDefault(e); map.fitBounds([[31.33, -109.05], [37.0, -103.0]]);
+        });
+        return d;
+      };
+      ctl.addTo(map);
+      new ResizeObserver(function () { map.invalidateSize(); }).observe(el);  // accordion open/close
+
+      document.getElementById("nmbgmr-roi-bbox").textContent =
+        "Bounding box: " + b.getWest().toFixed(4) + ", " + b.getSouth().toFixed(4) + " to " +
+        b.getEast().toFixed(4) + ", " + b.getNorth().toFixed(4) + " (lon, lat)";
     })();
   </script>
 </dd>
