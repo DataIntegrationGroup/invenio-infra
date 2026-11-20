@@ -1,0 +1,9 @@
+{#- "Series: Open-file Geologic Map 1": series + number on one line, linking to the series in
+    number order. The macro that includes this passes all of the record's custom_fields. -#}
+{%- set number = custom_fields.get("nmbgmr:number") %}
+<dt>{{ _("Series") }}</dt>
+<dd>
+  <a href="/search?q=custom_fields.nmbgmr%5C:series:%22{{ field_value | urlencode }}%22&sort=number"
+     title="{{ _('All publications in this series, by number') }}">{{ field_value }}</a>
+  {%- if number %} {{ number }}{% endif %}
+</dd>

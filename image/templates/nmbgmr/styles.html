@@ -69,6 +69,22 @@
   .nmbgmr-about { background: var(--nm-sand); border: 1px solid var(--nm-sand-border); border-radius: 6px; padding: 1.25rem; }
   .nmbgmr-about h3 { color: var(--nm-terracotta-dark); margin-top: 0; }
 
+  /* Record page "Additional details": custom fields as a compact label/value grid
+     (InvenioRDM stacks label, icon and value on separate lines). */
+  div[id="custom-fields-panel"] dl.details-list {
+    display: grid; grid-template-columns: minmax(8.5rem, max-content) 1fr;
+    column-gap: 1.25rem; row-gap: .45rem; margin: 0;
+  }
+  div[id="custom-fields-panel"] dl.details-list > dt {
+    margin: 0 !important; padding: .1rem 0 0; font-size: .9rem; font-weight: 600; color: #5c4a44;
+  }
+  div[id="custom-fields-panel"] dl.details-list > dd { margin: 0; }
+  div[id="custom-fields-panel"] dl.details-list > dd a { display: inline; }
+  @media (max-width: 600px) {
+    div[id="custom-fields-panel"] dl.details-list { grid-template-columns: 1fr; row-gap: .1rem; }
+    div[id="custom-fields-panel"] dl.details-list > dd { margin-bottom: .5rem; }
+  }
+
   /* Footer */
   #rdm-footer-element .footer-top { background: var(--nm-sand) !important; color: var(--nm-ink); border-top: 4px solid var(--nm-terracotta); }
   #rdm-footer-element .footer-top .header, #rdm-footer-element .footer-top h2 { color: var(--nm-terracotta-dark) !important; }

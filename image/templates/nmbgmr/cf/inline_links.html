@@ -1,0 +1,8 @@
+{#- List values on one line, each a search link: "Bernalillo, Sandoval". -#}
+{%- set q_field = "custom_fields." ~ field_cfg.field | replace(":", "%5C:") %}
+<dt>{{ field_cfg.props.label }}</dt>
+<dd>
+  {%- for value in field_value %}
+  <a href="/search?q={{ q_field }}:%22{{ value | urlencode }}%22">{{ value }}</a>{{ ", " if not loop.last }}
+  {%- endfor %}
+</dd>
