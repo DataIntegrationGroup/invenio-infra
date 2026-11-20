@@ -103,6 +103,8 @@ resource "helm_release" "invenio" {
           var.contact_email == "" ? {} : {
             INVENIO_OAISERVER_ADMIN_EMAILS = jsonencode([var.contact_email])
           },
+          # "Ask the library" settings (ask.tf).
+          local.ask_config,
         )
       }
       postgresqlExternal = {

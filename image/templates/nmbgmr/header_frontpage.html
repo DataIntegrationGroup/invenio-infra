@@ -25,6 +25,9 @@
     </form>
     <p class="map-search-link">
       <a href="/map-search"><i class="map outline icon"></i>{{ _("or find publications on a map") }} &rarr;</a>
+      {%- if config.get("NMBGMR_ASK_ENABLED") %}
+      <a href="/ask" style="margin-left:1.2rem"><i class="comments outline icon"></i>{{ _("or ask the library a question") }} &rarr;</a>
+      {%- endif %}
     </p>
   </div>
   <a class="nmbgmr-hero-credit" href="https://geoinfo.nmt.edu/gallery/home.cfml?ID=169">

@@ -1,0 +1,145 @@
+{#- /ask: "Ask the library" (ask.py). The question goes to POST /api/nmbgmr/ask; the answer
+    cites numbered passages, each linking to its publication (at the PDF page when known). -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Ask the library") %}
+{%- block page_body %}
+<style>
+  .nmbgmr-ask { padding: 1.5rem 0 3rem; max-width: 52rem !important; }
+  .nmbgmr-ask .lede { color: #5c4a44; }
+  .nmbgmr-ask form { display: flex; gap: .5rem; margin: 1rem 0 .5rem; }
+  .nmbgmr-ask textarea { flex: 1; min-height: 3.2rem; padding: .6rem .75rem; font: inherit; border: 1px solid #d9c3b8; border-radius: 4px; resize: vertical; }
+  .nmbgmr-ask textarea:focus { outline: 2px solid #1d6f75; outline-offset: 1px; }
+  .nmbgmr-ask .examples { display: flex; flex-wrap: wrap; gap: .35rem; font-size: .88rem; }
+  .nmbgmr-ask .examples button { border: 1px solid #ecd3c7; background: #fff; border-radius: 999px; padding: .25rem .7rem; cursor: pointer; color: #3b2a25; font: inherit; }
+  .nmbgmr-ask .examples button:hover { border-color: #1d6f75; }
+  .nmbgmr-ask .answer { margin-top: 1.4rem; padding: 1rem 1.2rem; border: 1px solid #ecd3c7; border-left: 4px solid #1d6f75; border-radius: 4px; background: #fff; line-height: 1.6; }
+  .nmbgmr-ask .answer p { margin: 0 0 .7rem; }
+  .nmbgmr-ask .answer p:last-child { margin-bottom: 0; }
+  .nmbgmr-ask .answer ul { margin: 0 0 .7rem 1.1rem; padding: 0; }
+  .nmbgmr-ask .answer a.cite { font-size: .75em; vertical-align: super; line-height: 0; padding: 0 .1em; font-weight: 700; color: #1d6f75; text-decoration: none; }
+  .nmbgmr-ask .answer a.cite:hover { text-decoration: underline; }
+  .nmbgmr-ask .status { margin-top: 1rem; color: #5c4a44; }
+  .nmbgmr-ask .status.error { color: #a3361f; }
+  .nmbgmr-ask .note { font-size: .8rem; color: #8a7a74; margin-top: .6rem; }
+  .nmbgmr-ask h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .06em; color: #7a3324; margin: 1.6rem 0 .6rem; }
+  .nmbgmr-ask ol.sources { list-style: none; margin: 0; padding: 0; }
+  .nmbgmr-ask ol.sources li { display: grid; grid-template-columns: 2rem 1fr; gap: .2rem .4rem; padding: .55rem 0; border-top: 1px solid #f1e4dd; }
+  .nmbgmr-ask ol.sources li.uncited { opacity: .7; }
+  .nmbgmr-ask ol.sources li:target { background: #f6f8f8; }
+  .nmbgmr-ask ol.sources .n { font-weight: 700; color: #1d6f75; }
+  .nmbgmr-ask ol.sources .t { font-weight: 600; }
+  .nmbgmr-ask ol.sources .meta { font-size: .82rem; color: #8a7a74; }
+  .nmbgmr-ask ol.sources .q { grid-column: 2; font-size: .88rem; color: #3b2a25; border-left: 3px solid #ecd3c7; padding-left: .5rem; }
+  .nmbgmr-ask details { margin-top: .6rem; }
+  .nmbgmr-ask details summary { cursor: pointer; color: #5c4a44; font-size: .9rem; }
+  .nmbgmr-ask .spinner { display: inline-block; width: .9rem; height: .9rem; border: 2px solid #c9dede; border-top-color: #1d6f75; border-radius: 50%; animation: nmspin .8s linear infinite; vertical-align: -2px; margin-right: .4rem; }
+  @keyframes nmspin { to { transform: rotate(360deg); } }
+</style>
+
+<div class="ui container nmbgmr-ask">
+  <h1 class="ui header">{{ _("Ask the library") }}</h1>
+  {%- if not enabled %}
+  <p class="lede">{{ _("This feature isn't turned on for this site yet.") }}</p>
+  {%- else %}
+  <p class="lede">{{ _("Ask a question in plain language. The answer is written from passages of the Bureau's publications and cites each one, so you can open the page it came from.") }}</p>
+  <form id="ask-form">
+    <label for="ask-q" class="visually-hidden" style="position:absolute;left:-9999px">{{ _("Your question") }}</label>
+    <textarea id="ask-q" maxlength="500" placeholder="{{ _('e.g. How deep is the water table near Socorro?') }}" required></textarea>
+    <button class="ui primary button" type="submit" id="ask-go">{{ _("Ask") }}</button>
+  </form>
+  <div class="examples" aria-label="{{ _('Example questions') }}">
+    <button type="button">{{ _("What is the Abo Formation and where is it exposed?") }}</button>
+    <button type="button">{{ _("Is there geothermal potential near Truth or Consequences?") }}</button>
+    <button type="button">{{ _("How has groundwater in the Estancia Basin changed?") }}</button>
+    <button type="button">{{ _("What minerals were mined in the Magdalena district?") }}</button>
+  </div>
+  <div id="ask-status" class="status" role="status" aria-live="polite"></div>
+  <div id="ask-out"></div>
+  {%- endif %}
+</div>
+
+{%- if enabled %}
+<script>
+  (function () {
+    var T = {
+      thinking: {{ _("Reading the publications…") | tojson }},
+      failed: {{ _("Something went wrong:") | tojson }},
+      sources: {{ _("Sources") | tojson }}, more: {{ _("Other passages it read") | tojson }},
+      page: {{ _("p.") | tojson }},
+      note: {{ _("Written by AI (Google Gemini) from the passages listed below, not checked by Bureau staff. Check the sources before relying on it.") | tojson }},
+    };
+    var form = document.getElementById("ask-form"), q = document.getElementById("ask-q"), go = document.getElementById("ask-go");
+    var status = document.getElementById("ask-status"), out = document.getElementById("ask-out");
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+    // Answer text -> paragraphs and "- " lists, with [n] as links to the cited passage.
+    function renderAnswer(text, sources) {
+      var byN = {}; sources.forEach(function (s) { byN[s.n] = s; });
+      function inline(s) {
+        return esc(s).replace(/\*\*(.+?)\*\*/g, "$1").replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, function (m, list) {
+          return list.split(/\s*,\s*/).map(function (n) {
+            var src = byN[+n];
+            return src ? '<a class="cite" href="' + esc(src.link) + '" target="_blank" rel="noopener" title="' + esc(src.title + (src.page ? ", " + T.page + " " + src.page : "")) + '">[' + n + "]</a>" : "[" + n + "]";
+          }).join("");
+        });
+      }
+      return text.split(/\n\s*\n/).map(function (block) {
+        var lines = block.split("\n").filter(function (l) { return l.trim(); });
+        if (lines.length && lines.every(function (l) { return /^\s*[-*•]\s+/.test(l); })) {
+          return "<ul>" + lines.map(function (l) { return "<li>" + inline(l.replace(/^\s*[-*•]\s+/, "")) + "</li>"; }).join("") + "</ul>";
+        }
+        return "<p>" + inline(lines.join(" ")) + "</p>";
+      }).join("");
+    }
+    function source(s, cited) {
+      var meta = [s.series && (s.series + (s.number ? " " + s.number : "")), s.year, s.page && (T.page + " " + s.page)].filter(Boolean).join(" · ");
+      var quote = s.text.length > 420 ? s.text.slice(0, 420) + "…" : s.text;
+      return '<li id="src-' + s.n + '" class="' + (cited ? "" : "uncited") + '"><span class="n">[' + s.n + ']</span>' +
+        '<span><a class="t" href="' + esc(s.link) + '" target="_blank" rel="noopener">' + esc(s.title) + "</a>" +
+        (meta ? ' <span class="meta">' + esc(meta) + "</span>" : "") + "</span>" +
+        '<span class="q">' + esc(quote) + "</span></li>";
+    }
+    function show(d) {
+      var sources = d.sources || [], cited = d.cited || [];
+      var html = "";
+      if (d.answer) {
+        html += '<div class="answer">' + renderAnswer(d.answer, sources) + '<div class="note">' + esc(T.note) + "</div></div>";
+      }
+      var used = sources.filter(function (s) { return cited.indexOf(s.n) >= 0; });
+      var rest = sources.filter(function (s) { return cited.indexOf(s.n) < 0; });
+      if (used.length) { html += "<h2>" + esc(T.sources) + '</h2><ol class="sources">' + used.map(function (s) { return source(s, true); }).join("") + "</ol>"; }
+      if (rest.length) {
+        html += (used.length ? "<details><summary>" + esc(T.more) + " (" + rest.length + ")</summary>" : "<h2>" + esc(T.sources) + "</h2>") +
+          '<ol class="sources">' + rest.map(function (s) { return source(s, !used.length); }).join("") + "</ol>" + (used.length ? "</details>" : "");
+      }
+      out.innerHTML = html;
+    }
+    function ask(question) {
+      status.className = "status"; status.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + esc(T.thinking);
+      out.innerHTML = ""; go.disabled = true;
+      history.replaceState(null, "", "?" + new URLSearchParams({ q: question }));
+      fetch("/api/nmbgmr/ask", { method: "POST", credentials: "same-origin",
+                                 headers: { "Content-Type": "application/json", Accept: "application/json",
+                                            // Invenio's API checks the CSRF cookie on POSTs
+                                            "X-CSRFToken": decodeURIComponent((document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1] || "") },
+                                 body: JSON.stringify({ question: question }) })
+        .then(function (r) { return r.json().catch(function () { return { message: r.status + " " + r.statusText }; }).then(function (d) { d._ok = r.ok; return d; }); })
+        .then(function (d) {
+          go.disabled = false;
+          if (!d._ok) { status.className = "status error"; status.textContent = d.message || T.failed; if (d.sources) { show({ sources: d.sources }); } return; }
+          status.textContent = d.message || "";
+          show(d);
+        })
+        .catch(function (e) { go.disabled = false; status.className = "status error"; status.textContent = T.failed + " " + e.message; });
+    }
+    form.addEventListener("submit", function (e) { e.preventDefault(); var v = q.value.trim(); if (v) { ask(v); } });
+    q.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+    document.querySelectorAll(".nmbgmr-ask .examples button").forEach(function (b) {
+      b.addEventListener("click", function () { q.value = b.textContent; ask(b.textContent); });
+    });
+    var initial = new URLSearchParams(location.search).get("q");
+    if (initial) { q.value = initial; ask(initial); }
+  })();
+</script>
+{%- endif %}
+{%- endblock page_body %}

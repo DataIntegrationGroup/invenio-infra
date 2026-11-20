@@ -5,6 +5,7 @@ UI:   GET /map-search, /series, /series/<slug>, /authors/<name>   (catalog.py)
 API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=intersects&q=...
       GET|PUT /api/nmbgmr/fulltext/<record id>   (PDF text for full-text search; admins)
       GET /api/nmbgmr/snippets?q=...&ids=a,b,c  (where q matched inside each record's PDF text)
+      GET /ask, POST /api/nmbgmr/ask {"question"}  (answers from the publications; ask.py)
       GET /nmbgmr/goto/<id>?text=...           (UI: open the PDF at the page with that passage)
       GET /api/nmbgmr/cover/<id>.jpg, PUT /api/nmbgmr/cover/<id>  (title-page covers; covers.py)
 
@@ -19,7 +20,7 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import catalog, covers, fulltext, place
+from . import ask, catalog, covers, fulltext, place
 from .search import (
     PRECISIONS,
     RELATIONS,
@@ -53,6 +54,8 @@ def create_ui_blueprint(app):
     bp.add_url_rule("/series", "series_index", catalog.series_index)
     bp.add_url_rule("/series/<slug>", "series", catalog.series_page)
     bp.add_url_rule("/authors/<path:name>", "author", catalog.author_page)
+    # "Ask the library" (ask.py): Gemini answers citing the publications
+    bp.add_url_rule("/ask", "ask", ask.ask_page)
     # "What do we know about this place?" (place.py)
     bp.add_url_rule("/place", "place", place.place_page)
     # A passage of a record's PDF text -> the PDF previewer at that page (fulltext.py).
@@ -68,6 +71,12 @@ def finalize_app(app):
         endpoint="nmbgmr_site.map_search",
         text=_("Map search"),
         order=2,
+    )
+    current_menu.submenu("main.ask").register(
+        endpoint="nmbgmr_site.ask",
+        text=_("Ask the library"),
+        order=3,
+        visible_when=lambda: bool(current_app.config.get("NMBGMR_ASK_ENABLED")),
     )
 
 
@@ -259,6 +268,7 @@ def create_api_blueprint(app):
     bp.add_url_rule("/nmbgmr/map-search", "map_search", search_records, methods=["GET"])
     bp.add_url_rule("/nmbgmr/fulltext/<recid>", "fulltext", fulltext.fulltext_api, methods=["GET", "PUT"])
     bp.add_url_rule("/nmbgmr/snippets", "snippets", snippets, methods=["GET"])
+    bp.add_url_rule("/nmbgmr/ask", "ask", ask.ask_api, methods=["POST"])
     bp.add_url_rule("/nmbgmr/neighbors", "neighbors", catalog.neighbors, methods=["GET"])
     bp.add_url_rule("/nmbgmr/recent", "recent", catalog.recent, methods=["GET"])
     bp.add_url_rule("/nmbgmr/cover/<recid>", "cover", covers.cover_api, methods=["GET", "PUT"])

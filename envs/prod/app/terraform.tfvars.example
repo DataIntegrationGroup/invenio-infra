@@ -15,3 +15,8 @@ invenio_init = true
 
 # Contact shown to OAI-PMH harvesters, e.g. the publications office.
 # contact_email = "data-services-nmbg@nmt.edu"   # the default
+
+# "Ask the library" (Gemini on Vertex AI). On by default; to pin a model:
+# ask_models      = ["gemini-2.5-flash"]
+# ask_daily_limit = 500
+# ask_enabled     = false

@@ -63,3 +63,21 @@ variable "contact_email" {
   type        = string
   default     = "data-services-nmbg@nmt.edu"
 }
+
+variable "ask_enabled" {
+  description = "\"Ask the library\" (/ask): Gemini on Vertex AI answers questions from the publications. Enables the Vertex AI API and lets the Invenio pods call it."
+  type        = bool
+  default     = true
+}
+
+variable "ask_models" {
+  description = "Gemini model IDs to try in order (the first one the project can use is kept). Empty uses the image's list (invenio.cfg NMBGMR_ASK_MODELS)."
+  type        = list(string)
+  default     = []
+}
+
+variable "ask_daily_limit" {
+  description = "Questions per day for the whole site (cost guard)."
+  type        = number
+  default     = 500
+}
