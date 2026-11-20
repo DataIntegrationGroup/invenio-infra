@@ -345,6 +345,47 @@ def parse_doi(page):
     return m.group(1) if m else None
 
 
+def _pub_description(content):
+    """The publication description block of a GeoInfo detail page (byline, abstract)."""
+    start = content.find('name="PubDescription"')
+    if start < 0:
+        return content[:4000]
+    end = content.find("InstanceEndEditable", start)
+    return content[start:end if end > 0 else start + 8000]
+
+
+def _plausible_year(year):
+    return 1880 <= int(year) <= datetime.now().year
+
+
+def year_in_description(content):
+    """Last-resort year from the description text, e.g. "..., 2000, CDROM" or "1974, 52 p."."""
+    t = text(_pub_description(content))
+    for m in re.finditer(r"\b((?:1[89]|20)\d\d)\s*,\s*(?:\d+\s*(?:p\b|pp\b|pages)|CD|DVD|scale|\d+\s*sheets?)", t, re.I):
+        if _plausible_year(m.group(1)):
+            return m.group(1)
+    return None
+
+
+def datacite_year(doi):
+    """publicationYear registered for the DOI (NMBGMR DOIs are DataCite DOIs)."""
+    if not doi:
+        return None
+    try:
+        req = urllib.request.Request(f"https://api.datacite.org/dois/{urllib.parse.quote(doi)}",
+                                     headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.api+json"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            year = json.loads(resp.read())["data"]["attributes"].get("publicationYear")
+        return str(year) if year and _plausible_year(str(year)) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+# No year anywhere: the span of the Bureau's publishing (founded 1927), as an EDTF interval,
+# rather than a made-up single year.
+UNKNOWN_YEAR = f"1927/{datetime.now().year}"
+
+
 def parse_ofr(number, page):
     h1 = re.search(r"(?s)<h1>(.*?)</h1>", page)
     title_m = re.search(r'(?s)<em class="smallertext">(.*?)</em>', h1.group(1)) if h1 else None
@@ -388,7 +429,16 @@ def parse_monograph(number, page):
         t = text(h1.group(1))
         parts = re.split(r"\s*[—\u0097]\s*", t, maxsplit=1)  # em dash (&#8212; or cp1252 &#151;)
         title = parts[1] if len(parts) > 1 else t
+        # "Bulletin-162 Lifetime Projections ..." (no dash), "Circular 209: New Mexico ..."
+        title = re.sub(r"^(?:Bulletin|Circular|Memoir|Geologic Map|GM)[\s-]*\d+[A-Z]?\s*[:.\-]?\s*", "", title,
+                       flags=re.I).strip() or None
     content = page[page.find('<div id="PageContent">'):]
+    desc = _pub_description(content)
+    if not title:
+        # "<h1>Memoir 23</h1>" with the real title(s) in the description's <h2>s
+        heads = [text(h) for h in re.findall(r"(?s)<h2[^>]*>(.*?)</h2>", desc)]
+        heads = [h for h in heads if h and not re.match(r"(?i)download|supplemental", h)]
+        title = "; ".join(heads) or None
     # Bylines: "By A, B, 1949, 79 pp." (Bulletins/Circulars), "Compiled by ...",
     # "<strong>By: </strong><strong>A; B, 2026, scale 1:24,000</strong>" (GM maps), or no
     # prefix at all: "A, B, and C [eds], 2017" (Memoirs).
@@ -406,6 +456,15 @@ def parse_monograph(number, page):
                 physical = None  # GM bylines end in the map scale, captured separately
         else:
             authors = byline.split(",")[0]
+    if not year:
+        # Year in a later bold block: "<strong>By A</strong>, <strong>2018, 52 pages</strong>",
+        # or Memoir-style "<p><strong>by A</strong></p> ... <p><strong>1970, 82 pp., ...</strong>"
+        for strong in re.findall(r"(?s)<strong[^>]*>(.*?)</strong>", desc):
+            m = re.match(r"\s*,?\s*((?:1[89]|20)\d\d)\b\s*,?\s*(.*)$", text(strong))
+            if m and _plausible_year(m.group(1)):
+                year = m.group(1)
+                physical = physical or (m.group(2).strip(" ,.") or None)
+                break
     abstract = None
     if by_m:
         rest = content[by_m.end():]
@@ -464,6 +523,12 @@ def fetch_publication(series_key, number):
         "cover": cover,
         "order_url": parse_order_url(page),
     }
+    if not pub["year"]:
+        content = page[page.find('<div id="PageContent">'):]
+        pub["year"] = year_in_description(content) or datacite_year(pub["doi"])
+        if not pub["year"]:
+            print(f"    ! {s['name']} {number}: no publication year found; using {UNKNOWN_YEAR}",
+                  file=sys.stderr)
     text_blob = f"{pub['title']} {text(pub['abstract'] or '')}"
     pub["counties"] = counties_in_text(text_blob)
     pub["quadrangles"] = quadrangles_in_title(pub["title"])
@@ -717,7 +782,7 @@ def to_invenio(pub, with_files):
     meta = {
         "resource_type": {"id": s["resource_type"]},
         "title": f"{pub['title']} ({s['name']} {pub['number']})",
-        "publication_date": pub["year"] or "1900",
+        "publication_date": pub["year"] or UNKNOWN_YEAR,
         "creators": creators,
         "publisher": PUBLISHER,
         "identifiers": [{"identifier": pub["url"], "scheme": "url"}],
@@ -966,6 +1031,61 @@ class Invenio:
             if len(hits) < 100:
                 return out
             page += 1
+
+    def search_all(self, q):
+        page, out = 1, []
+        while True:
+            s, p = self.call("GET", f"/records?q={urllib.parse.quote(q)}&size=100&page={page}&sort=oldest")
+            if s != 200:
+                raise RuntimeError(f"search failed ({s}): {p}")
+            hits = p["hits"]["hits"]
+            out += hits
+            if len(hits) < 100:
+                return out
+            page += 1
+
+    def dedupe(self, dry_run=False):
+        """Delete (tombstone) extra records imported twice from the same GeoInfo page, keeping
+        the oldest. Returns how many were removed."""
+        by_url = {}
+        for h in self.search_all('metadata.identifiers.identifier:"geoinfo.nmt.edu"'):
+            url = next((i["identifier"] for i in h["metadata"].get("identifiers", [])
+                        if i.get("scheme") == "url" and "geoinfo.nmt.edu" in i["identifier"]), None)
+            if url:
+                by_url.setdefault(url, []).append(h)
+        removed = 0
+        for url, hits in sorted(by_url.items()):
+            if len(hits) < 2:
+                continue
+            hits.sort(key=lambda h: h["created"])
+            keep, extra = hits[0], hits[1:]
+            for h in extra:
+                print(f"duplicate of {keep['id']}: {h['id']}  {h['metadata']['title'][:60]}")
+                if dry_run:
+                    continue
+                st, p = self.call("POST", f"/records/{h['id']}/delete", body={
+                    "removal_reason": {"id": "duplicate"},
+                    "note": f"Imported twice from {url}; kept {keep['id']}.",
+                    "is_visible": True,
+                })
+                if st in (200, 202, 204):
+                    removed += 1
+                else:
+                    print(f"    ! delete {h['id']} failed ({st}): {str(p)[:200]}")
+        return removed
+
+    def undated(self):
+        """(series key, number) of imported records still carrying the old 1900 placeholder
+        or the unknown-year interval."""
+        key_by_name = {v["cf_series"]: k for k, v in SERIES.items()}
+        out = []
+        for q in ("metadata.publication_date:1900", f'metadata.publication_date:"{UNKNOWN_YEAR}"'):
+            for h in self.search_all(q + ' AND metadata.identifiers.identifier:"geoinfo.nmt.edu"'):
+                cf = h.get("custom_fields") or {}
+                key = key_by_name.get(cf.get("nmbgmr:series"))
+                if key and cf.get("nmbgmr:number"):
+                    out.append((key, cf["nmbgmr:number"]))
+        return sorted(set(out))
 
     def upload(self, rid, f):
         key = f.get("key") or urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path))
@@ -1219,6 +1339,10 @@ def main():
                     help="also extract PDF text for already-imported records that have none")
     ap.add_argument("--no-fulltext", action="store_true",
                     help="don't extract PDF text for full-text search")
+    ap.add_argument("--refresh-undated", action="store_true",
+                    help="re-read and update only imported records without a real publication year")
+    ap.add_argument("--dedupe", action="store_true",
+                    help="delete records imported twice from the same GeoInfo page (keeps the oldest)")
     ap.add_argument("--dry-run", action="store_true", help="print what would happen; write nothing")
     args = ap.parse_args()
 
@@ -1240,6 +1364,25 @@ def main():
             print(f"deleted {inv.cleanup_drafts()} leftover drafts")
         for c in [UMBRELLA] + TOPICS:
             print(f"community {c['slug']}: {inv.ensure_community(c)}")
+
+    if args.dedupe:
+        if not inv:
+            sys.exit("--dedupe needs INVENIO_URL/INVENIO_TOKEN")
+        print(f"removed {inv.dedupe()} duplicate records")
+        return
+
+    if args.refresh_undated:
+        if not inv:
+            sys.exit("--refresh-undated needs INVENIO_URL/INVENIO_TOKEN")
+        args.update = True
+        todo = inv.undated()
+        print(f"{len(todo)} records without a publication year")
+        totals = {}
+        for key, number in todo:
+            r = import_one(inv, key, number, args)
+            totals[r] = totals.get(r, 0) + 1
+        print(f"done: {totals}")
+        return
 
     if args.communities_only:
         if not inv:
