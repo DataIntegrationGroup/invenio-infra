@@ -1,0 +1,18 @@
+{#- Every page: author-name links (RDM links them to a creator search) go to the author's
+    page instead (/authors/<name>, nmbgmr_site.catalog). Works on React-rendered lists too. -#}
+<script>
+  (function () {
+    var RE = /metadata\.creators\.person_or_org\.name:"([^"]+)"/;
+    function fix(root) {
+      (root.querySelectorAll ? root : document).querySelectorAll('a[href*="metadata.creators.person_or_org.name"]').forEach(function (a) {
+        if (a.dataset.nmbgmrAuthor) { return; }
+        var m = RE.exec(decodeURIComponent(a.getAttribute("href").replace(/\+/g, " ")));
+        if (m) { a.href = "/authors/" + encodeURIComponent(m[1]); a.dataset.nmbgmrAuthor = "1"; a.title = m[1]; }
+      });
+    }
+    var t = null;
+    new MutationObserver(function () { if (!t) { t = setTimeout(function () { t = null; fix(document); }, 120); } })
+      .observe(document.documentElement, { childList: true, subtree: true });
+    if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", function () { fix(document); }); } else { fix(document); }
+  })();
+</script>

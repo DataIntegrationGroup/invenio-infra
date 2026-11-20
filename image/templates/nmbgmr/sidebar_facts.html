@@ -1,7 +1,8 @@
 {#- Record page sidebar boxes (APP_RDM_DETAIL_SIDE_BAR_TEMPLATES):
-    1. "NMBGMR publication": the NMBGMR custom fields as a compact label/value list, the
-       print order button and a small region map. These fields are hidden from the main
-       column (hide_from_landing_page in invenio.cfg).
+    1. "NMBGMR publication": the NMBGMR custom fields as a compact label/value list,
+       previous/next in the series, a full-screen map button (map series), the print order
+       button and a small region map. These fields are hidden from the main column
+       (hide_from_landing_page in invenio.cfg).
     2. "Related publications": other records covering the same quadrangle(s), then the same
        county(ies), fetched from /api/records in the browser. -#}
 {%- set custom_fields = record_ui.get("custom_fields") or {} %}
@@ -34,6 +35,26 @@
       {%- endfor %}
     </dl>
     {%- endif %}
+    {%- if custom_fields.get("nmbgmr:series") %}
+    {#- Previous / next by series number (/api/nmbgmr/neighbors), filled in by the script below. #}
+    <nav class="nmbgmr-series-nav" id="nmbgmr-series-nav" aria-label="{{ _('In this series') }}" hidden></nav>
+    {%- endif %}
+    {%- set _entries = (record_ui.get("files") or {}).get("entries") or {} %}
+    {%- if custom_fields.get("nmbgmr:series") in ("Open-file Geologic Map", "Geologic Map") %}
+      {#- The map sheet: the largest PDF. The full-page previewer (pdf.js) zooms vector maps crisply. #}
+      {%- set ns = namespace(key=none, size=0) %}
+      {%- for key, f in _entries.items() %}
+        {%- if key.lower().endswith(".pdf") and (f.get("size") or 0) > ns.size and "report" not in key.lower() %}
+          {%- set ns.key = key %}{%- set ns.size = f.get("size") or 0 %}
+        {%- endif %}
+      {%- endfor %}
+      {%- if ns.key %}
+      <a class="ui fluid basic labeled icon button nmbgmr-mapview" target="_blank" rel="noopener"
+         href="/records/{{ record_ui.id }}/preview/{{ ns.key | urlencode }}?include_deleted=0">
+        <i class="expand icon" aria-hidden="true"></i>{{ _("View the map sheet full screen") }}
+      </a>
+      {%- endif %}
+    {%- endif %}
     {%- if order_url %}
       <a class="ui fluid primary labeled icon button nmbgmr-order" href="{{ order_url }}" rel="noopener">
         <i class="shopping cart icon" aria-hidden="true"></i>{{ _("Order a print or CD/DVD copy") }}
@@ -47,6 +68,31 @@
     {%- endif %}
   </div>
 </div>
+{%- endif %}
+
+{%- if custom_fields.get("nmbgmr:series") %}
+<script>
+  (function () {
+    var nav = document.getElementById("nmbgmr-series-nav");
+    if (!nav || !window.fetch) { return; }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+    fetch("/api/nmbgmr/neighbors?id=" + encodeURIComponent({{ record_ui.get("id") | tojson }}), { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !(d.prev || d.next)) { return; }
+        function link(h, cls, arrow) {
+          return h ? '<a class="' + cls + '" href="' + esc(h.url) + '" title="' + esc(h.title) + '">' +
+                     (cls === "prev" ? arrow + " " : "") + esc(d.series + " " + h.number) + (cls === "next" ? " " + arrow : "") + "</a>"
+                   : '<span class="' + cls + '"></span>';
+        }
+        nav.innerHTML = link(d.prev, "prev", "←") +
+          (d.series_url ? '<a class="all" href="' + esc(d.series_url) + '">' + {{ _("All") | tojson }} + "</a>" : "") +
+          link(d.next, "next", "→");
+        nav.hidden = false;
+      })
+      .catch(function () {});
+  })();
+</script>
 {%- endif %}
 
 {%- set quads = custom_fields.get("nmbgmr:quadrangles") or [] %}

@@ -1,0 +1,24 @@
+{#- /authors/<name>: an author's publications, newest first, with series and co-authors
+    (catalog.author_page). -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = name %}
+{%- block page_body %}
+{%- from "nmbgmr_site/_cards.html" import pub_card with context %}
+{%- include "nmbgmr_site/_cards.html" %}
+<div class="ui container nmbgmr-catalog">
+  <h1 class="ui header">{{ name }}</h1>
+  <p class="stats">
+    {{ total }} {{ _("publication") if total == 1 else _("publications") }}{% if first_year %}, {{ first_year }}{% if last_year != first_year %}–{{ last_year }}{% endif %}{% endif %}
+    {%- for s, n in series %}{% if s in series_slugs %} · <a href="/series/{{ series_slugs[s] }}">{{ s }}</a>{% else %} · {{ s }}{% endif %} {{ n }}{% endfor %}
+    <a href="/search?q={{ ('metadata.creators.person_or_org.name:"' ~ name ~ '"') | urlencode }}">{{ _("Search") }} →</a>
+  </p>
+  {%- if coauthors %}
+  <p class="stats"><strong>{{ _("Co-authors:") }}</strong>
+    {%- for n, k in coauthors %} <a href="/authors/{{ n | urlencode }}" style="margin-left:.4rem">{{ n }}</a> ({{ k }}){{ "," if not loop.last }}{% endfor %}
+  </p>
+  {%- endif %}
+  <div class="grid">
+    {%- for c in cards %}{{ pub_card(c, show_series=True) }}{% endfor %}
+  </div>
+</div>
+{%- endblock page_body %}

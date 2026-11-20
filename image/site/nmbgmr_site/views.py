@@ -1,6 +1,6 @@
 """Map search: an API endpoint with a bounding-box filter, and the page that uses it.
 
-UI:   GET /map-search
+UI:   GET /map-search, /series, /series/<slug>, /authors/<name>   (catalog.py)
 API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=intersects&q=...
       GET|PUT /api/nmbgmr/fulltext/<record id>   (PDF text for full-text search; admins)
       GET /api/nmbgmr/snippets?q=...&ids=a,b,c  (where q matched inside each record's PDF text)
@@ -16,7 +16,7 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import fulltext
+from . import catalog, fulltext
 from .search import (
     PRECISIONS,
     RELATIONS,
@@ -45,6 +45,11 @@ def create_ui_blueprint(app):
     @bp.route("/map-search")
     def map_search():
         return render_template("nmbgmr_site/map_search.html")
+
+    # Publication catalog: series pages and author pages (catalog.py).
+    bp.add_url_rule("/series", "series_index", catalog.series_index)
+    bp.add_url_rule("/series/<slug>", "series", catalog.series_page)
+    bp.add_url_rule("/authors/<path:name>", "author", catalog.author_page)
 
     return bp
 
@@ -197,16 +202,17 @@ _RECID = re.compile(r"^[a-z0-9]{5}-[a-z0-9]{5}$")
 
 
 def snippets():
-    """Passages of the PDF text matching ``q``, for the records ``ids`` (one results page).
+    """Extras for one page of search results (``ids``): cover thumbnails, and with ``q`` the
+    passages of each record's PDF text that matched.
 
-    Used by the search pages (templates/nmbgmr/search_snippets.html) to show why a record
-    matched. Same query and permission filter as the records search; the search engine
-    highlights the stored text (HTML-escaped, matches in <mark>).
+    Used by the search pages (templates/nmbgmr/search_snippets.html). Same query and
+    permission filter as the records search; the search engine highlights the stored text
+    (HTML-escaped, matches in <mark>).
     """
     q = request.args.get("q", "").strip()
     ids = [i for i in request.args.get("ids", "").split(",") if _RECID.match(i)][:50]
-    if not q or not ids:
-        return jsonify({"snippets": {}})
+    if not ids:
+        return jsonify({"snippets": {}, "thumbs": {}})
     search = current_rdm_records_service._search(
         "search",
         g.identity,
@@ -214,24 +220,30 @@ def snippets():
         None,
         extra_filter=dsl.Q("terms", id=ids),
         permission_action="read_deleted",
-    ).source(includes=["id"])
-    hl = {"fragment_size": 220, "number_of_fragments": 2, "no_match_size": 0}
-    opts = {"pre_tags": ["<mark>"], "post_tags": ["</mark>"], "encoder": "html"}
+    ).source(includes=["id", "files.default_preview", "files.entries"])
     response = None
-    # Long reports exceed the default highlight limit (1M characters); ask for more, and
-    # if this search engine doesn't take the option, settle for what it can do.
-    for extra in ({"max_analyzed_offset": 999_999}, {}):
-        try:
-            response = search.highlight(fulltext.SOURCE_PATH, **hl).highlight_options(**opts, **extra).execute()
-            break
-        except Exception:  # noqa: BLE001
-            current_app.logger.warning("nmbgmr snippets: highlight failed (%s)", extra, exc_info=True)
-    out = {}
-    for h in (response.hits if response is not None else []):
+    if q:
+        hl = {"fragment_size": 220, "number_of_fragments": 2, "no_match_size": 0}
+        opts = {"pre_tags": ["<mark>"], "post_tags": ["</mark>"], "encoder": "html"}
+        # Long reports exceed the default highlight limit (1M characters); ask for more, and
+        # if this search engine doesn't take the option, settle for what it can do.
+        for extra in ({"max_analyzed_offset": 999_999}, {}):
+            try:
+                response = search.highlight(fulltext.SOURCE_PATH, **hl).highlight_options(**opts, **extra).execute()
+                break
+            except Exception:  # noqa: BLE001
+                current_app.logger.warning("nmbgmr snippets: highlight failed (%s)", extra, exc_info=True)
+    if response is None:
+        response = search.execute()
+    snips, thumbs = {}, {}
+    for h in response.hits:
         frags = (h.meta.to_dict().get("highlight") or {}).get(fulltext.SOURCE_PATH)
         if frags:
-            out[h.id] = [" ".join(f.split()) for f in frags]
-    return jsonify({"snippets": out})
+            snips[h.id] = [" ".join(f.split()) for f in frags]
+        url = catalog.thumb(h.to_dict(), size="!120,160")
+        if url:
+            thumbs[h.id] = url
+    return jsonify({"snippets": snips, "thumbs": thumbs})
 
 
 def create_api_blueprint(app):
@@ -240,4 +252,6 @@ def create_api_blueprint(app):
     bp.add_url_rule("/nmbgmr/map-search", "map_search", search_records, methods=["GET"])
     bp.add_url_rule("/nmbgmr/fulltext/<recid>", "fulltext", fulltext.fulltext_api, methods=["GET", "PUT"])
     bp.add_url_rule("/nmbgmr/snippets", "snippets", snippets, methods=["GET"])
+    bp.add_url_rule("/nmbgmr/neighbors", "neighbors", catalog.neighbors, methods=["GET"])
+    bp.add_url_rule("/nmbgmr/recent", "recent", catalog.recent, methods=["GET"])
     return bp

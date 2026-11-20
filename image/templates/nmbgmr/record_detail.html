@@ -2,6 +2,83 @@
     long descriptions collapsed to a few lines behind a "Show more" button. -#}
 {%- extends "invenio_app_rdm/records/detail.html" %}
 
+{#- Google Scholar (Highwire) tags RDM leaves out: its macro reads a publication date and
+    publisher that aren't in record_ui, so neither is emitted, and Scholar won't index a
+    work without a date. Reports also get the series/number tags Scholar uses for them. #}
+{%- block head_meta %}
+  {{ super() }}
+  {%- set _md = record_ui["metadata"] %}
+  {%- set _cf = record_ui.get("custom_fields") or {} %}
+  {%- set _date = (_md.get("publication_date") or "").split("/")[0] %}
+  {%- if _date %}
+  <meta name="citation_publication_date" content="{{ _date | replace('-', '/') }}">
+  {%- endif %}
+  {%- if _md.get("publisher") %}
+  <meta name="citation_publisher" content="{{ _md.publisher }}">
+  {%- endif %}
+  {%- if _cf.get("nmbgmr:series") %}
+  <meta name="citation_technical_report_institution" content="{{ _md.get('publisher') or 'New Mexico Bureau of Geology and Mineral Resources' }}">
+  <meta name="citation_technical_report_number" content="{{ _cf['nmbgmr:series'] }} {{ _cf.get('nmbgmr:number', '') }}">
+  {%- endif %}
+{%- endblock head_meta %}
+
+{#- File list: a plain-language label next to each file name (map sheet, report, plate,
+    ArcGIS map package, ...). The largest PDF of a map is its sheet; of anything else, the
+    report. Names with plate/appendix/report/map in them say what they are. -#}
+{%- block javascript %}
+  {{ super() }}
+  {%- set _files = {} %}
+  {%- for key, f in ((record_ui.get("files") or {}).get("entries") or {}).items() %}
+    {%- set _ = _files.update({key: f.get("size", 0)}) %}
+  {%- endfor %}
+  <style>.nmbgmr-file-label { display: inline-block; margin-left: .5rem; padding: 0 .45rem; border-radius: 3px;
+    background: #f3e6df; color: #5c4a44; font-size: .78rem; font-weight: 600; vertical-align: middle; }</style>
+  <script>
+    (function () {
+      var files = {{ _files | tojson }};
+      var isMap = {{ ((record_ui.get("custom_fields") or {}).get("nmbgmr:series") in ("Open-file Geologic Map", "Geologic Map")) | tojson }};
+      var T = {{ {"cover": _("Cover image"), "sheet": _("Map sheet (PDF)"), "report": _("Report (PDF)"),
+                  "plate": _("Plate"), "appendix": _("Appendix (PDF)"), "pdf": _("PDF"),
+                  "ppkx": _("ArcGIS Pro map package"), "mpk": _("ArcGIS map package (ArcMap)"),
+                  "lpk": _("ArcGIS layer package"), "kmz": _("Google Earth (KMZ)"), "gis": _("GIS data (ZIP)"),
+                  "zip": _("ZIP archive"), "table": _("Spreadsheet / table"), "text": _("Text file"),
+                  "tiff": _("Image (TIFF)"), "image": _("Image"), "doc": _("Document")} | tojson }};
+      var pdfs = Object.keys(files).filter(function (k) { return /\.pdf$/i.test(k); })
+                       .sort(function (a, b) { return files[b] - files[a]; });
+      function label(k) {
+        var n = k.toLowerCase(), m;
+        if (/^cover\./.test(n)) { return T.cover; }
+        if (/\.ppkx$/.test(n)) { return T.ppkx; }
+        if (/\.mpkx?$/.test(n)) { return T.mpk; }
+        if (/\.lpkx?$/.test(n)) { return T.lpk; }
+        if (/\.km[lz]$/.test(n)) { return T.kmz; }
+        if (/(\.gdb|shp|gis|_data)[^/]*\.zip$/.test(n)) { return T.gis; }
+        if (/\.zip$/.test(n)) { return T.zip; }
+        if (/\.(xlsx?|csv|tsv)$/.test(n)) { return T.table; }
+        if (/\.txt$/.test(n)) { return T.text; }
+        if (/\.tiff?$/.test(n)) { return T.tiff; }
+        if (/\.(jpe?g|png|gif)$/.test(n)) { return T.image; }
+        if (/\.docx?$/.test(n)) { return T.doc; }
+        if (!/\.pdf$/.test(n)) { return null; }
+        if ((m = /(?:plate|pl)[_ -]?(\d+)/.exec(n))) { return T.plate + " " + m[1] + " (PDF)"; }
+        if (/appendi(x|ces)/.test(n)) { return T.appendix; }
+        if (/report|text|booklet/.test(n)) { return T.report; }
+        if (/map|sheet/.test(n)) { return T.sheet; }
+        if (k === pdfs[0]) { return isMap ? T.sheet : T.report; }
+        return T.pdf;
+      }
+      document.querySelectorAll("#file-list-table tbody tr td:first-child a[href*='/files/']").forEach(function (a) {
+        var key = decodeURIComponent((a.getAttribute("href").split("/files/")[1] || "").split("?")[0]);
+        var l = key in files ? label(key) : null;
+        if (l && !a.parentNode.querySelector(".nmbgmr-file-label")) {
+          var s = document.createElement("span"); s.className = "nmbgmr-file-label"; s.textContent = l;
+          a.parentNode.appendChild(s);
+        }
+      });
+    })();
+  </script>
+{%- endblock javascript %}
+
 {%- block record_content -%}
   <div id="nmbgmr-description" class="nmbgmr-clamp">
     {%- include "invenio_app_rdm/records/details/description.html" %}

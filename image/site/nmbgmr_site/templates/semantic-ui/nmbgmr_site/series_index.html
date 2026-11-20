@@ -1,0 +1,21 @@
+{#- /series: one card per NMBGMR series (catalog.series_index). -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Publication series") %}
+{%- block page_body %}
+{%- include "nmbgmr_site/_cards.html" %}
+<div class="ui container nmbgmr-catalog">
+  <h1 class="ui header">{{ _("Publication series") }}</h1>
+  <p class="lede">{{ _("Bureau publications by series, in number order, as in the GeoInfo catalog.") }}</p>
+  <div class="ui three doubling stackable cards nmbgmr-series">
+    {%- for s in series %}
+    <a class="ui card" href="/series/{{ s.slug }}">
+      <div class="content">
+        <div class="header">{{ _(s.title) }}</div>
+        <div class="meta">{{ s.total }} {{ _("publications") }}</div>
+        <div class="description">{{ _(s.blurb) }}</div>
+      </div>
+    </a>
+    {%- endfor %}
+  </div>
+</div>
+{%- endblock page_body %}

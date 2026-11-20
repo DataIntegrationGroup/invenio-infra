@@ -1,0 +1,33 @@
+{#- Shared styles and macro for publication cards (series and author pages). -#}
+<style>
+  .nmbgmr-catalog { padding: 1.5rem 0 3rem; }
+  .nmbgmr-catalog .lede { color: #5c4a44; max-width: 48rem; }
+  .nmbgmr-catalog .stats { color: #5c4a44; margin: .25rem 0 1.25rem; font-size: .95rem; }
+  .nmbgmr-catalog .stats a { margin-left: .75rem; }
+  .nmbgmr-catalog .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 1.1rem; }
+  .nmbgmr-catalog .pub { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+  .nmbgmr-catalog .pub .cover { aspect-ratio: 3 / 4; background: #f3e6df; border: 1px solid #ecd3c7; border-radius: 4px;
+    overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .nmbgmr-catalog .pub .cover img { width: 100%; height: 100%; object-fit: cover; }
+  .nmbgmr-catalog .pub .cover .none { font-weight: 700; font-size: 1.6rem; color: #a34a36; text-align: center; padding: .5rem; }
+  .nmbgmr-catalog .pub .num { font-weight: 700; color: #7a3324; font-size: .85rem; margin-top: .4rem; }
+  .nmbgmr-catalog .pub .t { font-size: .9rem; line-height: 1.3; color: #1f5c8a; display: -webkit-box; -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical; overflow: hidden; }
+  .nmbgmr-catalog .pub:hover .t { text-decoration: underline; }
+  .nmbgmr-catalog .pub .y { font-size: .8rem; color: #8a7a74; }
+  .nmbgmr-catalog .decades { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: 1rem; }
+  .nmbgmr-catalog .decades a { padding: .15rem .55rem; border: 1px solid #ecd3c7; border-radius: 999px; font-size: .85rem; background: #fff; }
+  .nmbgmr-catalog h2.decade { font-size: 1.1rem; color: #3b2a25; margin: 1.6rem 0 .7rem; border-bottom: 1px solid #ecd3c7; padding-bottom: .3rem; }
+</style>
+
+{%- macro pub_card(c, show_series=False) %}
+<a class="pub" href="{{ c.url }}">
+  <span class="cover">
+    {%- if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy">
+    {%- else %}<span class="none">{{ c.number or "" }}</span>{% endif %}
+  </span>
+  <span class="num">{{ (c.series ~ " " if show_series and c.series else "") ~ (c.number or "") }}</span>
+  <span class="t">{{ c.title }}</span>
+  <span class="y">{{ c.year }}{% if c.creators %} · {{ c.creators[0] }}{% if c.creators | length > 1 %} et al.{% endif %}{% endif %}</span>
+</a>
+{%- endmacro %}

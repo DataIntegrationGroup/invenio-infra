@@ -104,6 +104,19 @@
 
   /* Record page "Additional details": custom fields as a compact label/value grid
      (InvenioRDM stacks label, icon and value on separate lines). */
+  /* Front page: recently published (cover cards, same look as the series pages) */
+  .nmbgmr-recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1rem; }
+  .nmbgmr-recent-grid .pub { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+  .nmbgmr-recent-grid .cover { aspect-ratio: 3 / 4; background: #f3e6df; border: 1px solid var(--nm-sand-border); border-radius: 4px;
+    overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .nmbgmr-recent-grid .cover img { width: 100%; height: 100%; object-fit: cover; }
+  .nmbgmr-recent-grid .cover .none { font-weight: 700; font-size: 1.4rem; color: var(--nm-terracotta); }
+  .nmbgmr-recent-grid .num { font-weight: 700; color: var(--nm-terracotta-dark); font-size: .8rem; margin-top: .35rem; }
+  .nmbgmr-recent-grid .t { font-size: .88rem; line-height: 1.3; color: #1f5c8a; display: -webkit-box; -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical; overflow: hidden; }
+  .nmbgmr-recent-grid .y { font-size: .78rem; color: #8a7a74; }
+  .nmbgmr-recent-grid .pub[hidden], #nmbgmr-recent[hidden] { display: none; }
+
   /* Search pages: filter sidebar as compact panels in the site's colors */
   aside[aria-label="Search filters"] { display: flex !important; flex-direction: column; gap: .75rem; }
   aside[aria-label="Search filters"].mobile.only { display: none !important; }  /* phones: Semantic's overlay */
@@ -151,6 +164,12 @@
   .nmbgmr-facts-list > dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
   .nmbgmr-facts-list > dd a { display: inline; }
   .nmbgmr-facts .nmbgmr-order { margin-bottom: .9rem; }
+  .nmbgmr-facts .nmbgmr-mapview { margin-bottom: .6rem; }
+  .nmbgmr-series-nav { display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+    margin: -.3rem 0 .9rem; padding: .4rem .5rem; background: var(--nm-sand); border-radius: 4px; font-size: .85rem; }
+  .nmbgmr-series-nav .all { font-weight: 600; color: var(--nm-terracotta-dark) !important; }
+  .nmbgmr-series-nav .next { text-align: right; }
+  .nmbgmr-series-nav[hidden] { display: none; }
   .nmbgmr-roi-block { margin: 0; }
   .nmbgmr-roi-block > dt { margin: 0 0 .25rem; }
   .nmbgmr-roi-block > dd { margin: 0; }

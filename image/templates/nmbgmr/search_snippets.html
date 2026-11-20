@@ -1,6 +1,7 @@
-{#- Search result pages (records search, community records): under each result, the passages
-    of its PDF text where the query matched (from /api/nmbgmr/snippets), and no "Uploaded on"
-    line (for imported publications it's the import date, which reads as a publication date).
+{#- Search result pages (records search, community records): a cover thumbnail beside each
+    result; under it, the passages of its PDF text where the query matched (both from
+    /api/nmbgmr/snippets); and no "Uploaded on" line (for imported publications it's the
+    import date, which reads as a publication date).
     RDM renders results with React; this watches the results list and decorates it. -#}
 <style>
   .nmbgmr-snippets { margin: .4rem 0 .2rem; padding: .35rem .6rem; border-left: 3px solid var(--nm-teal, #1d6f75);
@@ -8,6 +9,11 @@
   .nmbgmr-snippets .lbl { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #1d6f75; margin-right: .35rem; }
   .nmbgmr-snippets mark { background: #fbe3a6; color: inherit; padding: 0 .1em; }
   .nmbgmr-snippets .frag + .frag::before { content: " … "; color: #8a7a74; }
+  .ui.items > .item.nmbgmr-has-thumb { display: flex !important; gap: 1rem; align-items: flex-start; }
+  .ui.items > .item.nmbgmr-has-thumb > .content { flex: 1 1 auto; min-width: 0; }
+  .nmbgmr-thumb { flex: none; width: 84px; margin-top: 2.1rem; border: 1px solid #ecd3c7; border-radius: 3px; overflow: hidden; background: #f3e6df; }
+  .nmbgmr-thumb img { display: block; width: 100%; height: auto; }
+  @media (max-width: 600px) { .nmbgmr-thumb { width: 56px; } }
 </style>
 <script>
   (function () {
@@ -39,8 +45,9 @@
       its.forEach(function (it) {
         var box = it.querySelector(".nmbgmr-snippets");
         if (box && (box.dataset.id !== recid(it) || box.dataset.q !== q)) { box.remove(); }
+        var th = it.querySelector(".nmbgmr-thumb");
+        if (th && th.dataset.id !== recid(it)) { th.remove(); it.classList.remove("nmbgmr-has-thumb"); }
       });
-      if (!q) { return; }
       var todo = its.filter(function (it) { return !it.dataset.nmbgmrSnip || it.dataset.nmbgmrSnip !== q + "|" + recid(it); });
       if (!todo.length) { return; }
       var ids = todo.map(recid).filter(Boolean);
@@ -50,9 +57,19 @@
       last = key;
       fetch("/api/nmbgmr/snippets?" + new URLSearchParams({ q: q, ids: ids.join(",") }),
             { headers: { Accept: "application/json" }, credentials: "same-origin" })
-        .then(function (r) { return r.ok ? r.json() : { snippets: {} }; })
+        .then(function (r) { return r.ok ? r.json() : { snippets: {}, thumbs: {} }; })
         .then(function (d) {
           if (query() !== q) { return; }
+          todo.forEach(function (it) {
+            var id = recid(it), thumb = (d.thumbs || {})[id];
+            if (thumb && recid(it) === id && !it.querySelector(".nmbgmr-thumb")) {
+              var a = document.createElement("a");
+              a.className = "nmbgmr-thumb"; a.dataset.id = id; a.href = "/records/" + id; a.tabIndex = -1;
+              a.setAttribute("aria-hidden", "true");
+              var img = document.createElement("img"); img.src = thumb; img.alt = ""; img.loading = "lazy";
+              a.appendChild(img); it.insertBefore(a, it.firstChild); it.classList.add("nmbgmr-has-thumb");
+            }
+          });
           todo.forEach(function (it) {
             var id = recid(it), frags = (d.snippets || {})[id];
             if (!frags || !frags.length || it.querySelector(".nmbgmr-snippets")) { return; }

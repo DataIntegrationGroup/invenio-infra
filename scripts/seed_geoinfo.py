@@ -1009,6 +1009,19 @@ def enrich_from_text(pub, text):
     return filled
 
 
+def default_preview(sizes, series_name):
+    """Which file a record page previews first: for maps the cover / map image (the sheet
+    itself is a large PDF, opened full screen from the sidebar); for reports the main PDF
+    (the largest one, so readers land in the text). Search and series pages use the cover
+    as thumbnail either way."""
+    keys = [k for k in sizes if k]
+    cover = next((k for k in keys if re.match(r"cover\.(png|jpe?g|gif)$", k, re.I)), None)
+    pdfs = sorted((k for k in keys if k.lower().endswith(".pdf")), key=lambda k: -sizes[k])
+    if series_name in ("Open-file Geologic Map", "Geologic Map"):
+        return cover or (pdfs[0] if pdfs else None)
+    return (pdfs[0] if pdfs else None) or cover
+
+
 def download(url, timeout=600):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -1306,12 +1319,10 @@ class Invenio:
             raise RuntimeError(f"edit {rid} failed ({s}): {p}")
         draft_files = (p or {}).get("files") or {}
         files = {"enabled": draft_files.get("enabled", existing.get("files", {}).get("enabled", False))}
-        # Keep the default preview (the cover / map image); records refreshed before this fix
-        # lost it, so fall back to the cover.* file.
-        keys = list((draft_files.get("entries") or {}).keys()) if isinstance(draft_files.get("entries"), dict) \
-            else [e.get("key") for e in draft_files.get("entries") or []]
-        preview = draft_files.get("default_preview") or next(
-            (k for k in keys if k and re.match(r"cover\.(png|jpe?g|gif)$", k, re.I)), None)
+        entries = draft_files.get("entries") or {}
+        sizes = ({k: (v or {}).get("size") or 0 for k, v in entries.items()} if isinstance(entries, dict)
+                 else {e.get("key"): e.get("size") or 0 for e in entries})
+        preview = default_preview(sizes, (record.get("custom_fields") or {}).get("nmbgmr:series"))
         if files["enabled"] and preview:
             files["default_preview"] = preview
         record = dict(record, files=files)
@@ -1327,7 +1338,10 @@ class Invenio:
         return rid
 
     def _upload_and_publish(self, rid, record, files, discard_if_no_files=False, cover=None):
+        """Upload the cover and files, choose the default preview (default_preview()) and
+        publish."""
         uploaded = 0
+        uploaded_sizes = {}
         preview = None
         texts = []
         if cover:  # cover / map image first; it becomes the record's default preview
@@ -1341,6 +1355,7 @@ class Invenio:
                 key, content = self.upload(rid, f)
                 print(f"    file {key} ({f['size'] / 1e6:.1f} MB)")
                 uploaded += 1
+                uploaded_sizes[key] = len(content)
                 if self.fulltext and key.lower().endswith(".pdf"):
                     texts.append(pdf_text(content))
                 del content
@@ -1354,7 +1369,11 @@ class Invenio:
             s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
             if s != 200:
                 raise RuntimeError(f"switch to metadata-only failed ({s}): {p}")
-        elif preview:
+        elif preview or uploaded:
+            sizes = {k: sz for k, sz in uploaded_sizes.items()}
+            if preview:
+                sizes.setdefault(preview, 1)
+            preview = default_preview(sizes, (record.get("custom_fields") or {}).get("nmbgmr:series")) or preview
             record["files"] = {"enabled": True, "default_preview": preview}
             s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
             if s != 200:

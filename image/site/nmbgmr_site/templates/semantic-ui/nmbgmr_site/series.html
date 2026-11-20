@@ -1,0 +1,20 @@
+{#- /series/<slug>: every publication in a series as a cover grid, in number order
+    (catalog.series_page). -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _(title) %}
+{%- block page_body %}
+{%- from "nmbgmr_site/_cards.html" import pub_card with context %}
+{%- include "nmbgmr_site/_cards.html" %}
+<div class="ui container nmbgmr-catalog">
+  <div class="ui breadcrumb"><a class="section" href="/series">{{ _("Series") }}</a><span class="divider">/</span><span class="active section">{{ _(title) }}</span></div>
+  <h1 class="ui header">{{ _(title) }}</h1>
+  <p class="lede">{{ _(blurb) }}</p>
+  <p class="stats">
+    {{ total }} {{ _("publications") }}{% if first_year %}, {{ first_year }}–{{ last_year }}{% endif %}
+    <a href="/search?q=custom_fields.nmbgmr%5C:series:%22{{ value | urlencode }}%22&sort=number">{{ _("Search within this series") }} →</a>
+  </p>
+  <div class="grid">
+    {%- for c in cards %}{{ pub_card(c) }}{% endfor %}
+  </div>
+</div>
+{%- endblock page_body %}

@@ -8,6 +8,7 @@
   {%- if request.endpoint and request.endpoint.rsplit(".", 1)[-1] in ("deposit_create", "deposit_edit", "community_upload") %}
     {%- include "nmbgmr/roi_widget.html" %}
   {%- endif %}
+  {%- include "nmbgmr/author_links.html" %}
   {#- PDF-text snippets under search results (records and community record searches). #}
   {%- if request.endpoint and request.endpoint.rsplit(".", 1)[-1] in ("search", "communities_detail") %}
     {%- include "nmbgmr/search_snippets.html" %}
