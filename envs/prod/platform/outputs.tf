@@ -79,3 +79,17 @@ output "build_source_bucket" {
   description = "Bucket for Cloud Build source uploads (scripts/build_image.sh)."
   value       = google_storage_bucket.build_source.name
 }
+
+output "files_bucket" {
+  description = "Bucket holding record files (InvenioRDM files location s3://<bucket>)."
+  value       = google_storage_bucket.files.name
+}
+
+output "files_hmac_access_id" {
+  value = google_storage_hmac_key.files.access_id
+}
+
+output "files_hmac_secret" {
+  value     = google_storage_hmac_key.files.secret
+  sensitive = true
+}

@@ -1,6 +1,7 @@
 {#- Front page. Selected via INVENIO_THEME_FRONTPAGE_TEMPLATE = "nmbgmr/frontpage.html".
     Extends the stock InvenioRDM front page and replaces the intro and sidebar.
-    Series/topic links match scripts/seed_geoinfo.py (subjects and community slugs). -#}
+    Series links filter on the nmbgmr:series custom field; topic links use the community
+    slugs from scripts/seed_geoinfo.py. -#}
 {%- extends "invenio_app_rdm/frontpage.html" %}
 
 {%- block page_header %}
@@ -8,13 +9,20 @@
 {%- endblock page_header %}
 
 {%- block intro_section %}
+{#- (title, nmbgmr:series value, blurb): cards open the series in number order, like GeoInfo. #}
 {%- set series = [
-  ("Open-file Reports", "NMBGMR Open-file Report",
+  ("Open-file Reports", "Open-file Report",
    "Technical reports, data compilations and preliminary results, from 1946 to today."),
-  ("Bulletins", "NMBGMR Bulletin",
+  ("Bulletins", "Bulletin",
    "In-depth monographs on the geology and resources of New Mexico."),
-  ("Circulars", "NMBGMR Circular",
+  ("Circulars", "Circular",
    "Shorter studies on mineral deposits, stratigraphy, paleontology and more."),
+  ("Memoirs", "Memoir",
+   "Major monographs and regional syntheses."),
+  ("Open-file Geologic Maps", "Open-file Geologic Map",
+   "1:24,000-scale geologic maps of USGS 7.5-minute quadrangles."),
+  ("Geologic Maps", "Geologic Map",
+   "Published geologic map series."),
 ] %}
 {%- set topics = [
   ("nm-hydrogeology", "Hydrogeology & Water Resources"),
@@ -26,9 +34,9 @@
 <section class="nmbgmr-section">
   <div class="ui container">
     <h2 class="section-title">{{ _("Browse by series") }}</h2>
-    <div class="ui three stackable cards nmbgmr-series">
+    <div class="ui three doubling stackable cards nmbgmr-series">
       {%- for title, subject, blurb in series %}
-      <a class="ui card" href="{{ url_for('invenio_search_ui.search') }}?q=metadata.subjects.subject:%22{{ subject | urlencode }}%22">
+      <a class="ui card" href="{{ url_for('invenio_search_ui.search') }}?q=custom_fields.nmbgmr%5C:series:%22{{ subject | urlencode }}%22&sort=number">
         <div class="content">
           <div class="header">{{ _(title) }}</div>
           <div class="description">{{ _(blurb) }}</div>

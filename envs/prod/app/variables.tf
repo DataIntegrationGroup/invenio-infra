@@ -40,12 +40,6 @@ variable "invenio_init" {
   default     = false
 }
 
-variable "files_volume_size" {
-  description = "Size of the shared RWX volume for uploaded files. Filestore basic HDD minimum is 1Ti."
-  type        = string
-  default     = "1Ti"
-}
-
 variable "site_name" {
   description = "Site name (browser titles, emails, logo alt text)."
   type        = string

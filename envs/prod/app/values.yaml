@@ -9,11 +9,9 @@ global:
 ingress:
   enabled: false
 
-# Uploaded files live on a ReadWriteMany volume backed by Filestore.
-# storage_class is set in main.tf (custom class pinned to our VPC).
+# Record files live in Cloud Storage (invenio-s3), so no shared volume.
 persistence:
-  enabled: true
-  access_mode: ReadWriteMany
+  enabled: false
 
 # Managed services replace the bundled Bitnami subcharts.
 postgresql:

@@ -5,7 +5,7 @@ authors = [{ name = "CERN", email = "info@inveniosoftware.org" }]
 license = "MIT"
 requires-python = "~=3.14.0"
 dependencies = [
-    "invenio-app-rdm[opensearch2,profiler]~=14.0.0",
+    "invenio-app-rdm[opensearch2,profiler,s3]~=14.0.0",
     "lxml-html-clean>=0.1.1",
     "pyuwsgi>=2.0",
     "sentry-sdk[flask]>=1.0.0,<2.0.0",

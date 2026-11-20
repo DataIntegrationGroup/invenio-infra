@@ -50,85 +50,18 @@ resource "random_password" "flower" {
   special = false
 }
 
-# The built-in standard-rwx class creates Filestore instances on the VPC named
-# "default". Ours is a custom VPC, so define a class that targets it.
-resource "kubernetes_storage_class_v1" "filestore" {
+# Record files live in Cloud Storage (platform stack: files bucket + HMAC key); InvenioRDM
+# reaches it through the S3-compatible API (image/invenio.cfg). The key goes in as env vars.
+resource "kubernetes_secret_v1" "s3" {
   metadata {
-    name = "filestore-rwx"
-  }
-
-  storage_provisioner    = "filestore.csi.storage.gke.io"
-  reclaim_policy         = "Retain"
-  volume_binding_mode    = "Immediate"
-  allow_volume_expansion = true
-
-  parameters = {
-    tier    = "standard"
-    network = local.platform.network_name
-  }
-}
-
-# Filestore (NFS) volumes ignore fsGroup, and kubelet creates the chart's subPath
-# directories (data/, profiler/) as root, so Invenio (uid 1000) can't write uploads.
-# This one-shot job hands them to uid/gid 1000. Safe to re-run.
-resource "kubernetes_job_v1" "shared_volume_permissions" {
-  metadata {
-    name      = "shared-volume-permissions"
+    name      = "invenio-s3"
     namespace = kubernetes_namespace_v1.invenio.metadata[0].name
   }
 
-  spec {
-    backoff_limit = 3
-
-    template {
-      metadata {}
-      spec {
-        restart_policy = "OnFailure"
-
-        container {
-          name    = "chown"
-          image   = "busybox:1.36"
-          command = ["sh", "-c", "mkdir -p /shared/data /shared/profiler && chown -R 1000:1000 /shared && chmod 775 /shared/data /shared/profiler && ls -ld /shared/*"]
-
-          security_context {
-            run_as_user                = 0
-            allow_privilege_escalation = false
-          }
-
-          resources {
-            requests = {
-              cpu    = "250m"
-              memory = "256Mi"
-            }
-            limits = {
-              cpu    = "250m"
-              memory = "256Mi"
-            }
-          }
-
-          volume_mount {
-            name       = "shared"
-            mount_path = "/shared"
-          }
-        }
-
-        volume {
-          name = "shared"
-          persistent_volume_claim {
-            claim_name = "shared-volume" # created by the helm chart (persistence.name)
-          }
-        }
-      }
-    }
+  data = {
+    INVENIO_S3_ACCESS_KEY_ID     = local.platform.files_hmac_access_id
+    INVENIO_S3_SECRET_ACCESS_KEY = local.platform.files_hmac_secret
   }
-
-  wait_for_completion = true
-
-  timeouts {
-    create = "10m"
-  }
-
-  depends_on = [helm_release.invenio]
 }
 
 resource "helm_release" "invenio" {
@@ -158,10 +91,13 @@ resource "helm_release" "invenio" {
       invenio = {
         hostname = local.platform.hostname
         init     = var.invenio_init
-      }
-      persistence = {
-        size          = var.files_volume_size
-        storage_class = kubernetes_storage_class_v1.filestore.metadata[0].name
+        extraEnvFrom = [
+          { secretRef = { name = kubernetes_secret_v1.s3.metadata[0].name } },
+        ]
+        extraConfig = {
+          # Default files location, used by scripts/reinit_instance.sh.
+          NMBGMR_FILES_LOCATION = "s3://${local.platform.files_bucket}"
+        }
       }
       postgresqlExternal = {
         hostname                  = local.platform.db_host

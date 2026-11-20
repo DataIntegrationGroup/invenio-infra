@@ -3,7 +3,7 @@
 #
 # For test instances, e.g. after jumping major versions (v12 -> v14) where running each
 # version's migration isn't worth it. DESTROYS all records, users, communities and requests.
-# Uploaded files on the shared volume are left in place (orphaned).
+# Files already in storage (bucket or volume) are left in place (orphaned).
 #
 # Usage:  scripts/reinit_instance.sh you@example.edu
 #         (prompts for the admin password; NS=<namespace> to override "invenio")
@@ -23,7 +23,9 @@ kubectl -n "$NS" rollout status deploy/invenio-worker --timeout=10m
 REMOTE='
 read -r ADMIN_PASSWORD
 step() { echo ">>> $*"; "$@" || echo "    (failed: $*)"; }
-DATA_DIR="${INVENIO_INSTANCE_PATH:-/opt/invenio/var/instance}/data"
+# Default files location: the Cloud Storage bucket Terraform sets on the pods
+# (NMBGMR_FILES_LOCATION=s3://<bucket>), falling back to local disk.
+DATA_DIR="${NMBGMR_FILES_LOCATION:-${INVENIO_INSTANCE_PATH:-/opt/invenio/var/instance}/data}"
 
 # "db destroy" drops the whole database (not just tables); "db init" recreates it
 # (same name, owned by the app user) before "db create" builds the tables.

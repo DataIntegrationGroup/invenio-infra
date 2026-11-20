@@ -13,7 +13,7 @@ from invenio_rdm_records.proxies import current_rdm_records_service
 
 from .search import ROI_FIELD, RELATIONS, BBoxError, bbox_filter, has_region_filter, parse_bbox
 
-SORTS = ("bestmatch", "newest", "oldest", "mostviewed", "mostdownloaded")
+SORTS = ("bestmatch", "newest", "oldest", "mostviewed", "mostdownloaded", "number", "number-desc")
 MAX_SIZE = 500
 MAX_WINDOW = 10000  # OpenSearch's default max result window
 

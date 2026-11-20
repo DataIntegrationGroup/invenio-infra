@@ -64,6 +64,43 @@ resource "google_artifact_registry_repository" "images" {
   }
 }
 
+# ---------------------------------------------------------------------------- record files
+# InvenioRDM stores record files here through GCS's S3-compatible XML API (invenio-s3,
+# see image/invenio.cfg), authenticated with an HMAC key of a dedicated service account.
+resource "google_storage_bucket" "files" {
+  project                     = var.project_id
+  name                        = "${var.project_id}-invenio-files"
+  location                    = var.region
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = false
+
+  # Downloads redirect browsers to signed URLs; the PDF previewer fetches them with JS.
+  cors {
+    origin          = ["https://${local.hostname}"]
+    method          = ["GET", "HEAD"]
+    response_header = ["Content-Type", "Content-Length", "Content-Range", "Content-Disposition", "Accept-Ranges", "ETag"]
+    max_age_seconds = 3600
+  }
+}
+
+resource "google_service_account" "files" {
+  project      = var.project_id
+  account_id   = "${var.name}-files"
+  display_name = "InvenioRDM record files (GCS via S3 API)"
+}
+
+resource "google_storage_bucket_iam_member" "files_rw" {
+  bucket = google_storage_bucket.files.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.files.email}"
+}
+
+resource "google_storage_hmac_key" "files" {
+  project               = var.project_id
+  service_account_email = google_service_account.files.email
+}
+
 data "google_project" "this" {
   project_id = var.project_id
 }
