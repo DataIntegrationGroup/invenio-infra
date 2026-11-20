@@ -843,7 +843,31 @@ class Invenio:
         status, draft = self.call("POST", "/records", body=record)
         if status not in (200, 201):
             raise RuntimeError(f"create draft failed ({status}): {draft}")
-        return self._upload_and_publish(draft["id"], record, files, cover=cover)
+        try:
+            return self._upload_and_publish(draft["id"], record, files, cover=cover)
+        except Exception:
+            # Don't leave an unpublished draft behind: re-runs only skip published records.
+            self.call("DELETE", f"/records/{draft['id']}/draft")
+            raise
+
+    def cleanup_drafts(self):
+        """Delete unpublished drafts left by earlier failed imports (records never published
+        whose identifiers point at GeoInfo). Returns how many were deleted."""
+        deleted = 0
+        while True:
+            q = urllib.parse.quote('is_published:false AND metadata.identifiers.identifier:"geoinfo.nmt.edu"')
+            s, p = self.call("GET", f"/user/records?q={q}&size=100")
+            hits = p.get("hits", {}).get("hits", []) if s == 200 else []
+            if not hits:
+                return deleted
+            progress = False
+            for h in hits:
+                s2, _ = self.call("DELETE", f"/records/{h['id']}/draft")
+                if s2 in (200, 204):
+                    deleted += 1
+                    progress = True
+            if not progress:
+                return deleted
 
     def add_files_as_new_version(self, existing, record, files, cover=None):
         status, draft = self.call("POST", f"/records/{existing['id']}/versions")
@@ -980,6 +1004,8 @@ def main():
     ap.add_argument("--max-files", type=int, default=5, help="max files per publication")
     ap.add_argument("--communities-only", action="store_true",
                     help="create communities and file already-imported records into them; no crawling")
+    ap.add_argument("--cleanup-drafts", action="store_true",
+                    help="first delete unpublished drafts left by earlier failed imports")
     ap.add_argument("--update", action="store_true",
                     help="refresh metadata and custom fields of already-imported records in place")
     ap.add_argument("--dry-run", action="store_true", help="print what would happen; write nothing")
@@ -999,6 +1025,8 @@ def main():
             sys.exit("Set INVENIO_URL and INVENIO_TOKEN (or use --dry-run).")
         inv = Invenio(base, token)
         inv.check()
+        if args.cleanup_drafts:
+            print(f"deleted {inv.cleanup_drafts()} leftover drafts")
         for c in [UMBRELLA] + TOPICS:
             print(f"community {c['slug']}: {inv.ensure_community(c)}")
 
