@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <!-- Geologic mapping: folded strata (anticline) cut by a fault, on a map sheet -->
+  <defs><clipPath id="sheet"><rect x="52" y="70" width="296" height="260" rx="22"/></clipPath></defs>
+  <rect width="400" height="400" fill="#55692c"/>
+  <rect x="52" y="70" width="296" height="260" rx="22" fill="#fbf4ec"/>
+  <g clip-path="url(#sheet)" fill="none">
+    <path d="M10 420 Q200 160 390 420" stroke="#c9845a" stroke-width="52"/>
+    <path d="M10 368 Q200 108 390 368" stroke="#e2b07f" stroke-width="52"/>
+    <path d="M10 316 Q200 56 390 316" stroke="#8fa35a" stroke-width="52"/>
+    <path d="M10 264 Q200 4 390 264" stroke="#f0d9bc" stroke-width="52"/>
+    <path d="M238 52 L172 348" stroke="#2f3a18" stroke-width="12"/>
+  </g>
+  <rect x="52" y="70" width="296" height="260" rx="22" fill="none" stroke="#fbf4ec" stroke-width="12"/>
+</svg>

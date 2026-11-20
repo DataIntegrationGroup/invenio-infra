@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <!-- Hydrogeology & water: a water drop holding the water table and aquifer layers -->
+  <defs><clipPath id="drop"><path d="M200 52 C200 52 104 172 104 246 A96 96 0 0 0 296 246 C296 172 200 52 200 52 Z"/></clipPath></defs>
+  <rect width="400" height="400" fill="#1d6f75"/>
+  <path d="M200 52 C200 52 104 172 104 246 A96 96 0 0 0 296 246 C296 172 200 52 200 52 Z" fill="#fff"/>
+  <g clip-path="url(#drop)">
+    <path d="M90 232 Q130 216 170 232 T250 232 T330 232 L330 360 L90 360 Z" fill="#7fc4c9"/>
+    <path d="M90 270 Q130 256 170 270 T250 270 T330 270 L330 360 L90 360 Z" fill="#3f9aa0"/>
+    <path d="M90 306 L330 296 L330 360 L90 360 Z" fill="#e2b07f"/>
+  </g>
+  <path d="M168 120 C150 146 138 170 134 194" fill="none" stroke="#7fc4c9" stroke-width="12" stroke-linecap="round" opacity=".7"/>
+</svg>

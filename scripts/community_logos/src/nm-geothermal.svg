@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <!-- Geothermal: steam rising from a hot spring, heat in the ground below -->
+  <rect width="400" height="400" fill="#b5571f"/>
+  <g fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round">
+    <path d="M150 200 C130 175 170 150 150 120 S150 80 160 64"/>
+    <path d="M200 192 C180 165 220 140 200 108 S200 66 210 50"/>
+    <path d="M250 200 C230 175 270 150 250 120 S250 80 260 64"/>
+  </g>
+  <path d="M60 262 C110 236 150 230 200 230 C250 230 290 236 340 262 L340 340 L60 340 Z" fill="#f3d9c6"/>
+  <ellipse cx="200" cy="244" rx="92" ry="16" fill="#7fc4c9"/>
+  <g fill="none" stroke="#b5571f" stroke-width="10" stroke-linecap="round" opacity=".55">
+    <path d="M100 292 Q150 280 200 292 T300 292"/>
+    <path d="M120 320 Q160 310 200 320 T280 320"/>
+  </g>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <!-- Mining & minerals: a cluster of quartz crystals on host rock -->
+  <rect width="400" height="400" fill="#a34a36"/>
+  <g stroke="#a34a36" stroke-width="5" stroke-linejoin="round">
+    <g transform="rotate(-28 160 300)">
+      <polygon points="160,140 186,170 186,300 134,300 134,170" fill="#fff"/>
+      <polygon points="160,140 186,170 186,300 160,300" fill="#f3d9c6"/>
+    </g>
+    <g transform="rotate(26 245 300)">
+      <polygon points="245,150 270,178 270,300 220,300 220,178" fill="#fff"/>
+      <polygon points="245,150 270,178 270,300 245,300" fill="#f3d9c6"/>
+    </g>
+    <polygon points="200,58 236,100 236,300 164,300 164,100" fill="#fff"/>
+    <polygon points="200,58 236,100 236,300 200,300" fill="#f3d9c6"/>
+    <path d="M164 100 L200 128 L236 100 M200 128 L200 300" fill="none" stroke-width="4"/>
+  </g>
+  <path d="M70 342 C90 300 130 286 200 286 C270 286 310 300 330 342 Z" fill="#5c2a1f"/>
+</svg>
