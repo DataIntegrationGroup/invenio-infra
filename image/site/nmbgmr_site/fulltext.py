@@ -121,8 +121,8 @@ def _record(recid):
 
 
 def fulltext_api(recid):
-    """GET: how much text is stored. PUT (text/plain body): store text and re-index.
-    Admins only (the importer's token)."""
+    """GET: how much text is stored (?text=1: and the text). PUT (text/plain body): store
+    text and re-index. Admins only (the importer's token)."""
     if not Permission(superuser_access).allows(g.identity):
         return jsonify({"status": 403, "message": "admins only"}), 403
     try:
@@ -132,7 +132,10 @@ def fulltext_api(recid):
 
     if request.method == "GET":
         text = load_text(recid)
-        return jsonify({"id": recid, "chars": len(text) if text else 0})
+        body = {"id": recid, "chars": len(text) if text else 0}
+        if request.args.get("text") in ("1", "true"):
+            body["text"] = text or ""  # for the importer (counties, abstracts from the PDF text)
+        return jsonify(body)
     text = request.get_data(as_text=True) or ""
     if not text.strip():
         return jsonify({"status": 400, "message": "empty body"}), 400

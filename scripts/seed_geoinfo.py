@@ -53,6 +53,7 @@ imported record is (re)checked for community membership.
 from __future__ import annotations
 
 import argparse
+import collections
 import html
 import io
 import json
@@ -946,6 +947,68 @@ def clean_text(raw):
     return t[:FULLTEXT_MAX_CHARS]
 
 
+def counties_in_fulltext(text, min_mentions=2, max_counties=6):
+    """Counties a report keeps naming ("Socorro County", "Sierra and Socorro Counties"):
+    at least `min_mentions` mentions and a quarter of the most-named county's count. Used
+    when the title/abstract name none; the region they give is county-level (approximate)."""
+    hay = fold(text)
+    counts = collections.Counter()
+    for c in NM_COUNTIES:
+        n = len(re.findall(rf"\b{re.escape(fold(c))}\s+(?:County|Co\.)", hay))
+        # "Sierra and Socorro Counties" lists
+        n += len(re.findall(rf"\b{re.escape(fold(c))}\b[^.;:()\n]{{0,40}}?\bCounties\b", hay))
+        if n:
+            counts[c] = n
+    if not counts:
+        return [], counts
+    top = counts.most_common(1)[0][1]
+    keep = [c for c, n in counts.most_common() if n >= min_mentions and n >= 0.25 * top][:max_counties]
+    return sorted(keep), counts
+
+_HEAD = re.compile(r"(?m)^[ \t]*(ABSTRACT|Abstract)[ \t]*[:.]?[ \t]*$")
+_STOP = re.compile(r"(?m)^[ \t]*(INTRODUCTION|Introduction|CONTENTS|Contents|TABLE OF CONTENTS|ACKNOWLEDGMENTS?|Acknowledgments?|Key ?words|KEY ?WORDS|[IVX]+\.\s+[A-Z]|1\.?\s+Introduction)\b")
+
+def abstract_from_text(text, window=20000, min_chars=250, max_chars=3000):
+    """The "Abstract" section from the first pages of a report's text, as HTML paragraphs,
+    or None (no such heading, or too short / not prose)."""
+    head = text[:window]
+    m = _HEAD.search(head) or re.search(r"(?m)^[ \t]*(ABSTRACT|Abstract)[ \t]*[:.—-][ \t]*(?=\S)", head)
+    if not m:
+        return None
+    body = head[m.end():]
+    stop = _STOP.search(body)
+    body = body[:stop.start()] if stop else body[:max_chars + 500]
+    paras = [" ".join(p.split()) for p in re.split(r"\n[ \t]*\n", body)]
+    paras = [p for p in paras if len(p) > 40 and not re.fullmatch(r"[\d\s.ivxlc-]+", p)]
+    out, total = [], 0
+    for p in paras:
+        if total + len(p) > max_chars and out:
+            break
+        out.append(p); total += len(p)
+    if total < min_chars or len(re.findall(r"[a-z]{3,}", " ".join(out))) < 30:
+        return None
+    return "".join(f"<p>{html.escape(p)}</p>" for p in out)
+
+
+def enrich_from_text(pub, text):
+    """Fill counties and abstract from the PDF text where GeoInfo gave none. Returns the
+    names of the fields filled."""
+    filled = []
+    if not text:
+        return filled
+    if not pub.get("counties") and not pub.get("footprint"):
+        found, _ = counties_in_fulltext(text)
+        if found:
+            pub["counties"] = found
+            filled.append("counties " + ", ".join(found))
+    if not pub.get("abstract"):
+        abstract = abstract_from_text(text)
+        if abstract:
+            pub["abstract"] = abstract
+            filled.append("abstract from PDF")
+    return filled
+
+
 def download(url, timeout=600):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -1160,6 +1223,11 @@ class Invenio:
         s, p = self.call("GET", f"/nmbgmr/fulltext/{rid}")
         return p.get("chars", 0) if s == 200 and isinstance(p, dict) else None
 
+    def get_fulltext(self, rid):
+        """The PDF text stored for a record ("" if none or not available)."""
+        s, p = self.call("GET", f"/nmbgmr/fulltext/{rid}?text=1", timeout=300)
+        return (p.get("text") or "") if s == 200 and isinstance(p, dict) else ""
+
     def put_fulltext(self, rid, texts):
         text = "\n\n".join(t for t in texts if t)
         if not text:
@@ -1236,7 +1304,17 @@ class Invenio:
         s, p = self.call("POST", f"/records/{rid}/draft")
         if s not in (200, 201):
             raise RuntimeError(f"edit {rid} failed ({s}): {p}")
-        record = dict(record, files={"enabled": existing.get("files", {}).get("enabled", False)})
+        draft_files = (p or {}).get("files") or {}
+        files = {"enabled": draft_files.get("enabled", existing.get("files", {}).get("enabled", False))}
+        # Keep the default preview (the cover / map image); records refreshed before this fix
+        # lost it, so fall back to the cover.* file.
+        keys = list((draft_files.get("entries") or {}).keys()) if isinstance(draft_files.get("entries"), dict) \
+            else [e.get("key") for e in draft_files.get("entries") or []]
+        preview = draft_files.get("default_preview") or next(
+            (k for k in keys if k and re.match(r"cover\.(png|jpe?g|gif)$", k, re.I)), None)
+        if files["enabled"] and preview:
+            files["default_preview"] = preview
+        record = dict(record, files=files)
         # Keep identifiers the record already has (its OAI id) and add/refresh the DOI.
         record["pids"] = {**((p or {}).get("pids") or {}), **(record.get("pids") or {})}
         s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
@@ -1308,6 +1386,9 @@ def import_one(inv, series_key, number, args):
     except Exception as e:  # noqa: BLE001
         print(f"! {label}: could not read GeoInfo page: {e}")
         return "failed"
+    enriched = []
+    if existing and args.update and inv and (not pub.get("abstract") or not pub.get("counties")):
+        enriched = enrich_from_text(pub, inv.get_fulltext(existing["id"]))
     files = [] if args.no_files else pick_files(pub, args.max_file_mb, args.max_files)
     cover = None
     if pub.get("cover") and not args.no_files:
@@ -1335,7 +1416,8 @@ def import_one(inv, series_key, number, args):
     try:
         if existing and args.update:
             rid = inv.update_metadata(existing, record)
-            print(f"~ {label} -> {inv.base}/records/{rid}  (metadata updated)")
+            print(f"~ {label} -> {inv.base}/records/{rid}  (metadata updated"
+                  + (f"; {'; '.join(enriched)}" if enriched else "") + ")")
             result = "updated"
         elif existing and (args.no_files or existing.get("files", {}).get("enabled") or not files):
             print(f"= {label}: already imported")
@@ -1347,6 +1429,13 @@ def import_one(inv, series_key, number, args):
             rid, n = inv.create(record, files, cover=cover)
             print(f"+ {label} -> {inv.base}/records/{rid}  ({n} files)")
             result = "created"
+            # Counties/abstract the GeoInfo page lacked, from the text just extracted.
+            if not pub.get("abstract") or not pub.get("counties"):
+                filled = enrich_from_text(pub, inv.get_fulltext(rid))
+                if filled:
+                    inv.update_metadata({"id": rid, "files": {"enabled": record["files"]["enabled"]}},
+                                        to_invenio(pub, record["files"]["enabled"]))
+                    print(f"    from PDF text: {'; '.join(filled)}")
         if existing and args.fulltext:  # a no-op when the record already has text
             try:
                 chars = inv.backfill_fulltext(rid, args.max_file_mb)
