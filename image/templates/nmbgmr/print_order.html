@@ -1,0 +1,9 @@
+{#- Record page display of nmbgmr:print_order_url: a button to the NMBGMR bookstore.
+    Included by render_custom_field_dt_dd via the field's "template" key. -#}
+<dt class="ui mini header">{{ _("Printed copy") }}</dt>
+<dd>
+  <a class="ui small primary labeled icon button" href="{{ field_value }}" rel="noopener">
+    <i class="shopping cart icon" aria-hidden="true"></i>{{ _("Order a print or CD/DVD copy") }}
+  </a>
+  <div style="font-size:.85em;margin-top:.3rem;color:#5c4a44">{{ _("From the NMBGMR Publications Office.") }}</div>
+</dd>

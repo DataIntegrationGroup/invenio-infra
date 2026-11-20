@@ -7,6 +7,8 @@ Crawls https://geoinfo.nmt.edu (index + detail pages) for these series:
     bulletin   Bulletins                 /publications/monographs/bulletins/
     circular   Circulars                 /publications/monographs/circulars/
     ofgm       Open-file Geologic Maps   /publications/maps/geologic/ofgm/
+    memoir     Memoirs                   /publications/monographs/memoirs/
+    gm         Geologic Maps (GM series) /publications/maps/geologic/gm/
 
 samples each series evenly across its number range (1940s to today), maps every
 publication to InvenioRDM metadata (title, authors, year, abstract, NMBGMR DOI, link back
@@ -91,8 +93,29 @@ SERIES = {
         "details": GEOINFO + "/publications/maps/geologic/ofgm/details.cfml?volume={number}",
         "resource_type": "image",
         "cf_series": "Open-file Geologic Map",
+        "footprint_type": "OF-GM",
+    },
+    "memoir": {
+        "name": "Memoir",
+        "index": GEOINFO + "/publications/monographs/memoirs/home.cfm?show=ByNumber&From={start}",
+        "step": 10,
+        "link": r'href="/publications/monographs/memoirs/(\d+[A-Za-z]?)/"',
+        "details": GEOINFO + "/publications/monographs/memoirs/{number}/",
+        "resource_type": "publication-book",
+        "cf_series": "Memoir",
+    },
+    "gm": {
+        "name": "Geologic Map",
+        "index": GEOINFO + "/publications/maps/geologic/gm/home.cfm",
+        "paged": False,
+        "link": r'href="/publications/maps/geologic/gm/(\d+)/',
+        "details": GEOINFO + "/publications/maps/geologic/gm/{number}/",
+        "resource_type": "image",
+        "cf_series": "Geologic Map",
+        "footprint_type": "GM",
     },
 }
+MAP_SERIES = ("ofgm", "gm")
 
 ARCGIS = "https://maps.nmt.edu/server/rest/services"
 MAPS_LAYER = ARCGIS + "/Hosted/Large_Scale_1_24_000_Geologic_Maps/FeatureServer/1"
@@ -235,7 +258,9 @@ def list_numbers(series_key):
         if not new:
             return numbers
         numbers += new
-        start += 50
+        if s.get("paged", True) is False:
+            return numbers
+        start += s.get("step", 50)
 
 
 def sample(items, count):
@@ -349,7 +374,11 @@ def parse_monograph(number, page):
         parts = re.split(r"\s*[—\u0097]\s*", t, maxsplit=1)  # em dash (&#8212; or cp1252 &#151;)
         title = parts[1] if len(parts) > 1 else t
     content = page[page.find('<div id="PageContent">'):]
-    by_m = re.search(r"(?s)<p>\s*<strong>\s*(?:(?:Compiled|Edited)\s+)?by\b(.*?)</strong>", content, re.I)
+    # Bylines: "By A, B, 1949, 79 pp." (Bulletins/Circulars), "Compiled by ...",
+    # "<strong>By: </strong><strong>A; B, 2026, scale 1:24,000</strong>" (GM maps), or no
+    # prefix at all: "A, B, and C [eds], 2017" (Memoirs).
+    by_m = re.search(r"(?s)<p>\s*(?:<strong>\s*By:?\s*</strong>\s*)?<strong>\s*"
+                     r"(?:(?:Compiled|Edited)\s+)?(?:by:?\b)?(.*?)</strong>", content, re.I)
     authors, year, physical = "", None, None
     if by_m:
         byline = text(by_m.group(1))
@@ -358,19 +387,43 @@ def parse_monograph(number, page):
             year = ym.group(1)
             authors = byline[:ym.start()].strip(" ,")
             physical = byline[ym.end():].strip(" ,.") or None  # "79 pp., 7 figs., 10 plates"
+            if physical and re.fullmatch(r"(?i)scale\s*1\s*:\s*[\d,]+", physical):
+                physical = None  # GM bylines end in the map scale, captured separately
         else:
             authors = byline.split(",")[0]
     abstract = None
     if by_m:
         rest = content[by_m.end():]
-        end = min([i for i in (rest.find('<div class="smallertext"'), rest.find("<h2"), rest.find("<div"))
+        end = min([i for i in (rest.find('<div class="smallertext"'), rest.find("<h2"),
+                               rest.find("https://doi.org/"), rest.find('class="DirTable"'))
                    if i >= 0] or [len(rest)])
-        paras = re.findall(r"(?s)<p>(.*?)</p>", re.sub(r"(?s)<figure.*?</figure>", "", rest[:end]))
+        body = re.sub(r"(?s)<figure.*?</figure>|<img[^>]*>", "", rest[:end])
+        paras = re.findall(r"(?s)<p[^>]*>(.*?)</p>", body)
         paras = [p.strip() for p in paras if text(p)]
         if paras:
             abstract = "".join(f"<p>{p}</p>" for p in paras)
+    scale_m = re.search(r"scale\s*1\s*:\s*([\d,]+)", text(by_m.group(1)) if by_m else "", re.I)
     return {"title": title, "authors": authors, "year": year, "abstract": abstract,
-            "physical": physical}
+            "physical": physical,
+            "scale": int(scale_m.group(1).replace(",", "")) if scale_m else None}
+
+
+def parse_cover(page, page_url):
+    """Cover or map thumbnail image URL: OFR covers use backslash paths, circulars absolute
+    paths, maps a relative MapImage.gif."""
+    for pat in (r'<img[^>]+alt="(?:cover|Map Thumbnail)"[^>]*src="([^"]+)"',
+                r'<img[^>]+src="([^"]+)"[^>]*alt="(?:cover|Map Thumbnail)"',
+                r'<img[^>]+src="([^"]*MapImage[^"]*)"'):
+        m = re.search(pat, page, re.I)
+        if m:
+            return urllib.parse.urljoin(page_url, m.group(1).replace("\\", "/"))
+    return None
+
+
+def parse_order_url(page):
+    """Link to the NMBGMR bookstore cart for a printed / CD copy, if the item is sold."""
+    m = re.search(r'href="(/publications/cart/home\.cfml\?Code=[^"]+)"', page)
+    return urllib.parse.urljoin(GEOINFO, html.unescape(m.group(1))) if m else None
 
 
 def fetch_publication(series_key, number):
@@ -378,6 +431,7 @@ def fetch_publication(series_key, number):
     url = s["details"].format(number=number)
     page = fetch_page(url)
     parsed = (parse_ofr if series_key in ("ofr", "ofgm") else parse_monograph)(number, page)
+    cover = parse_cover(page, url)
     pub = {
         "series": series_key,
         "number": number,
@@ -392,19 +446,24 @@ def fetch_publication(series_key, number):
         "revised": parsed.get("revised"),
         "scale": parsed.get("scale"),
         "footprint": None,
+        "cover": cover,
+        "order_url": parse_order_url(page),
     }
     text_blob = f"{pub['title']} {text(pub['abstract'] or '')}"
     pub["counties"] = counties_in_text(text_blob)
     pub["quadrangles"] = quadrangles_in_title(pub["title"])
-    if series_key == "ofgm":
+    if series_key in MAP_SERIES:
         try:
-            fp = map_footprint(number)
+            fp = map_footprint(s["footprint_type"], number)
         except Exception as e:  # noqa: BLE001
-            print(f"    ! map portal lookup failed for OF-GM {number}: {e}", file=sys.stderr)
+            print(f"    ! map portal lookup failed for {s['name']} {number}: {e}", file=sys.stderr)
             fp = None
         if fp:
             pub["footprint"] = fp
-            pub["quadrangles"] = [fp["quad"]] if fp.get("quad") else pub["quadrangles"]
+            # Portal names are authoritative, but rows can lack one; add title names that
+            # aren't fragments of a portal name ("Ready Hills" from "Rough and Ready Hills").
+            extra = [q for q in pub["quadrangles"] if not any(q.lower() in p.lower() for p in fp["quads"])]
+            pub["quadrangles"] = list(dict.fromkeys(fp["quads"] + extra))
             pub["scale"] = pub["scale"] or fp.get("scale")
             try:
                 pub["counties"] = counties_for_rings(fp["rings"]) or pub["counties"]
@@ -435,6 +494,13 @@ def counties_in_text(blob):
 
 
 def quadrangles_in_title(title):
+    # "Caballo and Apache Gap quadrangles" / "the X, Y and Z 7.5-minute quadrangles"
+    plural = re.search(r"((?:[A-Z][\w'.-]*\s+)*[A-Z][\w'.-]*(?:\s*,\s*(?:[A-Z][\w'.-]*\s+)*[A-Z][\w'.-]*)*)"
+                       r",?\s+and\s+((?:[A-Z][\w'.-]*\s+)*[A-Z][\w'.-]*)\s+(?:7\.5-?\s*[Mm]inute\s+)?[Qq]uadrangles",
+                       title)
+    if plural:
+        firsts = [n.strip() for n in plural.group(1).split(",") if n.strip()]
+        return list(dict.fromkeys(firsts + [plural.group(2).strip()]))
     names = re.findall(
         r"((?:[A-Z][\w'.-]*\s+)*[A-Z][\w'.-]*)\s+(?:7\.5|15|30)?-?\s*(?:[Mm]inute\s+)?[Qq]uadrangle", title)
     return list(dict.fromkeys(n.strip() for n in names if n.strip()))
@@ -451,11 +517,12 @@ def arcgis_query(layer, **params):
     return data.get("features", [])
 
 
-def map_footprint(number):
-    """OF-GM footprint polygon (WGS84 rings), quadrangle and scale from the map portal."""
+def map_footprint(publication_type, number):
+    """Map footprint (WGS84 rings), quadrangle(s) and scale from the map portal.
+    A GM map can cover several quadrangles: one feature each."""
     feats = arcgis_query(
         MAPS_LAYER,
-        where=f"publication_type='OF-GM' AND seriesno='{int(number)}'",
+        where=f"publication_type='{publication_type}' AND seriesno='{int(number)}'",
         outFields="quad,scale,seriesno",
         outSR=4326,
         geometryPrecision=5,
@@ -466,7 +533,8 @@ def map_footprint(number):
     attrs = feats[0]["attributes"]
     rings = [r for f in feats for r in f["geometry"]["rings"]]
     scale = attrs.get("scale")
-    return {"rings": rings, "quad": attrs.get("quad"),
+    quads = list(dict.fromkeys(f["attributes"].get("quad") for f in feats if f["attributes"].get("quad")))
+    return {"rings": rings, "quad": ", ".join(quads) or None, "quads": quads,
             "scale": int(scale) if scale and str(scale).isdigit() else None}
 
 
@@ -528,6 +596,34 @@ def topics_for(pub):
             if any(re.search(r"(?<![a-z])" + re.escape(k), hay) for k in t["keywords"])]
 
 
+def _join(items):
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def generated_description(pub):
+    """A factual one-paragraph description from catalog metadata, for records whose GeoInfo
+    page has no abstract (most geologic maps)."""
+    s = SERIES[pub["series"]]
+    counties = pub.get("counties") or []
+    where = (f"{_join(counties)} {'County' if len(counties) == 1 else 'counties'}, New Mexico"
+             if counties else "New Mexico")
+    if pub["series"] in MAP_SERIES:
+        quads = pub.get("quadrangles") or []
+        subject = (f"the {_join(quads)} 7.5-minute {'quadrangle' if len(quads) == 1 else 'quadrangles'}"
+                   if quads else "an area")
+        scale = f", at 1:{pub['scale']:,} scale" if pub.get("scale") else ""
+        text_ = f"Geologic map of {subject}, {where}{scale}, published as {s['name']} {pub['number']}"
+        text_ += f" ({pub['year']})" if pub.get("year") else ""
+        text_ += f"; last revised {pub['revised']}." if pub.get("revised") else "."
+    else:
+        text_ = f"{s['name']} {pub['number']} of the New Mexico Bureau of Geology and Mineral Resources"
+        text_ += f" ({pub['year']})" if pub.get("year") else ""
+        text_ += f", {pub['physical']}" if pub.get("physical") else ""
+        text_ += f", covering {where}." if counties else "."
+    return f"<p>{html.escape(text_)}</p>"
+
+
 def to_invenio(pub, with_files):
     s = SERIES[pub["series"]]
     creators = parse_authors(pub["authors"]) or [
@@ -546,8 +642,7 @@ def to_invenio(pub, with_files):
     }
     if pub["doi"]:
         meta["identifiers"].append({"identifier": pub["doi"], "scheme": "doi"})
-    if pub["abstract"]:
-        meta["description"] = pub["abstract"]
+    meta["description"] = pub["abstract"] or generated_description(pub)
 
     cf = {
         "nmbgmr:series": s["cf_series"],
@@ -557,6 +652,7 @@ def to_invenio(pub, with_files):
         "nmbgmr:counties": pub.get("counties") or None,
         "nmbgmr:quadrangles": pub.get("quadrangles") or None,
         "nmbgmr:scale": pub.get("scale"),
+        "nmbgmr:print_order_url": pub.get("order_url"),
     }
     fp = pub.get("footprint")
     if fp:
@@ -586,6 +682,13 @@ def pick_files(pub, max_mb, max_files):
                                           and (stem(f).endswith("_complete") or stem(f) in pdf_stems))] or files
     files = [f for f in files if not f["size"] or f["size"] <= max_mb * 1024 * 1024]
     files.sort(key=lambda f: not f["url"].lower().endswith(".pdf"))
+    # GeoInfo's file tables sometimes list the same file twice; keys must be unique per record
+    seen, unique = set(), []
+    for f in files:
+        key = urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path)).lower()
+        if key not in seen:
+            seen.add(key); unique.append(f)
+    files = unique
     return files[:max_files]
 
 
@@ -712,7 +815,7 @@ class Invenio:
             page += 1
 
     def upload(self, rid, f):
-        key = urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path))
+        key = f.get("key") or urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path))
         qkey = urllib.parse.quote(key)
         try:
             req = urllib.request.Request(f["url"], headers={"User-Agent": USER_AGENT})
@@ -735,13 +838,13 @@ class Invenio:
             raise RuntimeError(f"commit {key} ({s}): {p}")
         return key
 
-    def create(self, record, files):
+    def create(self, record, files, cover=None):
         status, draft = self.call("POST", "/records", body=record)
         if status not in (200, 201):
             raise RuntimeError(f"create draft failed ({status}): {draft}")
-        return self._upload_and_publish(draft["id"], record, files)
+        return self._upload_and_publish(draft["id"], record, files, cover=cover)
 
-    def add_files_as_new_version(self, existing, record, files):
+    def add_files_as_new_version(self, existing, record, files, cover=None):
         status, draft = self.call("POST", f"/records/{existing['id']}/versions")
         if status not in (200, 201):
             raise RuntimeError(f"new version failed ({status}): {draft}")
@@ -750,7 +853,7 @@ class Invenio:
         s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
         if s != 200:
             raise RuntimeError(f"update new version failed ({s}): {p}")
-        return self._upload_and_publish(rid, record, files, discard_if_no_files=True)
+        return self._upload_and_publish(rid, record, files, discard_if_no_files=True, cover=cover)
 
     def update_metadata(self, existing, record):
         """Edit a published record in place (no new version) with fresh metadata."""
@@ -768,8 +871,15 @@ class Invenio:
             raise RuntimeError(f"publish {rid} failed ({s}): {p}")
         return rid
 
-    def _upload_and_publish(self, rid, record, files, discard_if_no_files=False):
+    def _upload_and_publish(self, rid, record, files, discard_if_no_files=False, cover=None):
         uploaded = 0
+        preview = None
+        if cover:  # cover / map image first; it becomes the record's default preview
+            try:
+                preview = self.upload(rid, cover)
+                print(f"    cover {preview}")
+            except Exception as e:  # noqa: BLE001
+                print(f"    ! cover: {e}")
         for f in files:
             try:
                 key = self.upload(rid, f)
@@ -780,11 +890,16 @@ class Invenio:
         if discard_if_no_files and uploaded == 0:
             self.call("DELETE", f"/records/{rid}/draft")
             raise RuntimeError("no files uploaded; discarded the new version")
-        if record["files"]["enabled"] and uploaded == 0:
+        if record["files"]["enabled"] and uploaded == 0 and not preview:
             record["files"]["enabled"] = False
             s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
             if s != 200:
                 raise RuntimeError(f"switch to metadata-only failed ({s}): {p}")
+        elif preview:
+            record["files"] = {"enabled": True, "default_preview": preview}
+            s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
+            if s != 200:
+                print(f"    ! setting default preview failed ({s}): {p}")
         status, pub = self.call("POST", f"/records/{rid}/draft/actions/publish")
         if status not in (200, 202):
             raise RuntimeError(f"publish {rid} failed ({status}): {pub}")
@@ -806,7 +921,11 @@ def import_one(inv, series_key, number, args):
         print(f"! {label}: could not read GeoInfo page: {e}")
         return "failed"
     files = [] if args.no_files else pick_files(pub, args.max_file_mb, args.max_files)
-    record = to_invenio(pub, bool(files))
+    cover = None
+    if pub.get("cover") and not args.no_files:
+        ext = os.path.splitext(urllib.parse.urlparse(pub["cover"]).path)[1].lower() or ".jpg"
+        cover = {"url": pub["cover"], "size": 0, "key": f"cover{ext}"}
+    record = to_invenio(pub, bool(files or cover))
     slugs = [UMBRELLA["slug"]] + topics_for(pub)
 
     if args.dry_run:
@@ -820,6 +939,8 @@ def import_one(inv, series_key, number, args):
         if "nmbgmr:region_of_interest" in cf:
             cf["nmbgmr:region_of_interest"] = cf["nmbgmr:region_of_interest"][:60] + "..."
         print(f"    custom_fields: {cf}")
+        print(f"    cover: {pub.get('cover')} | description: "
+              f"{'GeoInfo abstract' if pub['abstract'] else 'generated: ' + text(record['metadata']['description'])[:110]}")
         return "created"
 
     result, rid = "skipped", existing["id"] if existing else None
@@ -831,11 +952,11 @@ def import_one(inv, series_key, number, args):
         elif existing and (args.no_files or existing.get("files", {}).get("enabled") or not files):
             print(f"= {label}: already imported")
         elif existing:
-            rid, n = inv.add_files_as_new_version(existing, record, files)
+            rid, n = inv.add_files_as_new_version(existing, record, files, cover=cover)
             print(f"^ {label} -> {inv.base}/records/{rid}  (new version, {n} files)")
             result = "updated"
         else:
-            rid, n = inv.create(record, files)
+            rid, n = inv.create(record, files, cover=cover)
             print(f"+ {label} -> {inv.base}/records/{rid}  ({n} files)")
             result = "created"
         added = inv.add_to_communities(rid, slugs)
@@ -849,12 +970,12 @@ def import_one(inv, series_key, number, args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--series", default="ofr,bulletin,circular,ofgm",
+    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm",
                     help=f"comma-separated series to import ({', '.join(SERIES)})")
     ap.add_argument("--count", type=int, default=20, help="publications to sample per series")
     ap.add_argument("--numbers", help="specific numbers instead of a sample (needs a single --series)")
     ap.add_argument("--no-files", action="store_true", help="metadata only; don't upload files")
-    ap.add_argument("--max-file-mb", type=int, default=100, help="skip files larger than this")
+    ap.add_argument("--max-file-mb", type=int, default=250, help="skip files larger than this")
     ap.add_argument("--max-files", type=int, default=5, help="max files per publication")
     ap.add_argument("--communities-only", action="store_true",
                     help="create communities and file already-imported records into them; no crawling")
