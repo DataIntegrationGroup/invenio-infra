@@ -1090,7 +1090,8 @@ class Invenio:
                 print(f"duplicate of {keep['id']}: {h['id']}  {h['metadata']['title'][:60]}")
                 if dry_run:
                     continue
-                st, p = self.call("POST", f"/records/{h['id']}/delete", body={
+                # DELETE /api/records/<id>/delete with the tombstone as the body
+                st, p = self.call("DELETE", f"/records/{h['id']}/delete", body={
                     "removal_reason": {"id": "duplicate"},
                     "note": f"Imported twice from {url}; kept {keep['id']}.",
                     "is_visible": True,
