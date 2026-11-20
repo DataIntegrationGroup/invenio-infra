@@ -142,7 +142,8 @@
     style: {
       version: 8,
       sources: {
-        imagery: raster([USGS + "USGSImageryTopo/MapServer/tile/{z}/{y}/{x}"], 256, usgs, { maxzoom: 16 }),
+        // USGSImageryTopo (imagery + labels) now 404s; USGSImageryOnly is the same imagery, no labels.
+        imagery: raster([USGS + "USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"], 256, usgs, { maxzoom: 16 }),
         topo: raster([USGS + "USGSTopo/MapServer/tile/{z}/{y}/{x}"], 256, usgs, { maxzoom: 16 }),
         relief: raster([USGS + "USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}"], 256, usgs, { maxzoom: 13 }),
         geology: raster(exportTiles("State_Geologic_Map_1_500_000"), 512, nmbgmr),
