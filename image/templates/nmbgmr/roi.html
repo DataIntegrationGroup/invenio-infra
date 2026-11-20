@@ -21,6 +21,9 @@
   <div style="font-size:.8em;color:#5c4a44;margin:.3rem 0">{{ _("Outline of the counties this publication covers, not a mapped footprint.") }}</div>
   {%- endif %}
   <div id="nmbgmr-roi-bbox" style="font-size:.8em;color:#5c4a44;margin:.3rem 0"></div>
+  {%- if not roi_is_county %}
+  <a id="nmbgmr-roi-place" href="/place" style="display:none;font-size:.9em;margin:.2rem 0 .4rem">{{ _("What else do we know about this place?") }} →</a>
+  {%- endif %}
   <details>
     <summary style="cursor:pointer;font-size:.85em">{{ _("Show WKT") }}</summary>
     <code style="display:block;white-space:pre-wrap;word-break:break-all;font-size:.85em">{{ field_value }}</code>
@@ -104,6 +107,12 @@
       document.getElementById("nmbgmr-roi-bbox").textContent = L.bbox + " " +
         [b.getWest(), b.getSouth()].map((n) => n.toFixed(4)).join(", ") + " to " +
         [b.getEast(), b.getNorth()].map((n) => n.toFixed(4)).join(", ") + " (lon, lat)";
+      const place = document.getElementById("nmbgmr-roi-place");
+      if (place) {  // the place page for the middle of the footprint: geology, wells, other maps
+        const c = b.getCenter();
+        place.href = "/place?" + new URLSearchParams({ lat: c.lat.toFixed(5), lon: c.lng.toFixed(5) });
+        place.style.display = "block";
+      }
     } else if (el) {
       el.style.display = "none";
     }

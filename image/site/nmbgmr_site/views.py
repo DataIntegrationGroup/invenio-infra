@@ -1,6 +1,7 @@
 """Map search: an API endpoint with a bounding-box filter, and the page that uses it.
 
 UI:   GET /map-search, /series, /series/<slug>, /authors/<name>   (catalog.py)
+      GET /place?lat=..&lon=..   what we know about a point (place.py)
 API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=intersects&q=...
       GET|PUT /api/nmbgmr/fulltext/<record id>   (PDF text for full-text search; admins)
       GET /api/nmbgmr/snippets?q=...&ids=a,b,c  (where q matched inside each record's PDF text)
@@ -18,7 +19,7 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import catalog, covers, fulltext
+from . import catalog, covers, fulltext, place
 from .search import (
     PRECISIONS,
     RELATIONS,
@@ -52,6 +53,8 @@ def create_ui_blueprint(app):
     bp.add_url_rule("/series", "series_index", catalog.series_index)
     bp.add_url_rule("/series/<slug>", "series", catalog.series_page)
     bp.add_url_rule("/authors/<path:name>", "author", catalog.author_page)
+    # "What do we know about this place?" (place.py)
+    bp.add_url_rule("/place", "place", place.place_page)
     # A passage of a record's PDF text -> the PDF previewer at that page (fulltext.py).
     bp.add_url_rule("/nmbgmr/goto/<recid>", "goto", fulltext.goto)
 

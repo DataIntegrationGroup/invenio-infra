@@ -1,0 +1,317 @@
+{#- /place?lat=..&lon=..: what we know about one spot (place.py).
+    Server: publications covering the point (maps, maps / reports).
+    Browser: geologic unit, county, 7.5' quadrangle (NMBGMR map portal, maps.nmt.edu) and the
+    nearest wells with the latest depth to water and a hydrograph (Weaver API). Clicking the
+    map moves to another spot. -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("What do we know about this place?") %}
+{%- set ml = "nmbgmr/maplibre-gl-6.19.0/" %}
+{%- set has_point = lat is not none and lon is not none %}
+{%- block page_body %}
+{%- from "nmbgmr_site/_cards.html" import pub_card with context %}
+{%- include "nmbgmr_site/_cards.html" %}
+<link rel="stylesheet" href="{{ url_for('static', filename=ml ~ 'maplibre-gl.css') }}">
+<style>
+  .nmbgmr-place .top { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.2rem; align-items: start; }
+  @media (max-width: 991px) { .nmbgmr-place .top { grid-template-columns: 1fr; } }
+  .nmbgmr-place #pl-map { height: 380px; border: 1px solid #ecd3c7; border-radius: 4px; }
+  .nmbgmr-place .maphint { font-size: .85rem; color: #8a7a74; margin-top: .3rem; }
+  .nmbgmr-place .where { color: #5c4a44; margin: -.4rem 0 1rem; }
+  .nmbgmr-place .where b { color: #3b2a25; }
+  .nmbgmr-place .box { border: 1px solid #ecd3c7; border-radius: 4px; background: #fff; padding: .8rem 1rem; margin-bottom: 1rem; }
+  .nmbgmr-place .box h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .06em; color: #7a3324; margin: 0 0 .5rem; }
+  .nmbgmr-place .box .src { font-size: .78rem; color: #8a7a74; margin-top: .5rem; }
+  .nmbgmr-place .box .src a { color: inherit; text-decoration: underline; }
+  .nmbgmr-place .unit { font-size: 1.15rem; font-weight: 700; color: #3b2a25; }
+  .nmbgmr-place .unit .code { display: inline-block; font-size: .8rem; padding: .05rem .4rem; border-radius: 3px; background: #f3e6df; color: #7a3324; margin-left: .4rem; vertical-align: middle; }
+  .nmbgmr-place .age { color: #5c4a44; }
+  .nmbgmr-place .desc { font-size: .9rem; color: #3b2a25; margin-top: .4rem; }
+  .nmbgmr-place .muted { color: #8a7a74; font-size: .9rem; }
+  .nmbgmr-place .wells { list-style: none; margin: 0; padding: 0; }
+  .nmbgmr-place .wells li { display: flex; justify-content: space-between; gap: .6rem; padding: .35rem .4rem; border-radius: 3px; cursor: pointer; font-size: .9rem; }
+  .nmbgmr-place .wells li:hover, .nmbgmr-place .wells li:focus { background: #f6f8f8; outline: none; }
+  .nmbgmr-place .wells li[aria-selected="true"] { background: #e6f1f1; }
+  .nmbgmr-place .wells .nm { font-weight: 600; color: #3b2a25; }
+  .nmbgmr-place .wells .d { color: #8a7a74; font-size: .8rem; }
+  .nmbgmr-place .wells .v { text-align: right; white-space: nowrap; }
+  .nmbgmr-place .hydro { margin-top: .6rem; position: relative; }
+  .nmbgmr-place .hydro h3 { font-size: .9rem; margin: 0 0 .2rem; color: #3b2a25; }
+  .nmbgmr-place .hydro svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .nmbgmr-place .hydro .tip { position: absolute; pointer-events: none; background: #3b2a25; color: #fff; font-size: .78rem; padding: .2rem .45rem; border-radius: 3px; white-space: nowrap; transform: translate(-50%, -130%); }
+  .nmbgmr-place section.pubs { margin-top: 1.5rem; }
+  .nmbgmr-place section.pubs h2 { font-size: 1.15rem; color: #3b2a25; border-bottom: 1px solid #ecd3c7; padding-bottom: .3rem; }
+  .nmbgmr-place .reports { list-style: none; padding: 0; margin: 0; columns: 2 26rem; column-gap: 2rem; }
+  .nmbgmr-place .reports li { break-inside: avoid; margin-bottom: .55rem; }
+  .nmbgmr-place .reports .meta { font-size: .82rem; color: #8a7a74; }
+  .nmbgmr-place .more { margin-top: .6rem; font-size: .9rem; }
+  .nmbgmr-place .more a + a { margin-left: 1rem; }
+</style>
+
+<div class="ui container nmbgmr-catalog nmbgmr-place">
+  <h1 class="ui header">{{ _("What do we know about this place?") }}</h1>
+  {%- if has_point %}
+  <p class="where" id="pl-where">
+    {{ "%.5f"|format(lat) }}, {{ "%.5f"|format(lon) }}<span id="pl-admin"></span>
+  </p>
+  {%- else %}
+  <p class="where">{{ _("Click anywhere in New Mexico to see the geology there, the nearest wells and water levels, and the Bureau publications that cover it.") }}</p>
+  {%- endif %}
+
+  <div class="top">
+    <div>
+      <div id="pl-map" role="region" aria-label="{{ _('Map: click to choose a place') }}"></div>
+      <div class="maphint">{{ _("Click the map to look at another spot.") }}
+        <label style="margin-left:.8rem"><input type="checkbox" id="pl-geo" checked> {{ _("Geologic map") }}</label></div>
+    </div>
+    {%- if has_point %}
+    <div>
+      <div class="box" id="pl-geology">
+        <h2>{{ _("Geology at the surface") }}</h2>
+        <div class="body muted">{{ _("Looking up the state geologic map…") }}</div>
+        <div class="src">{{ _("Source:") }} <a href="https://maps.nmt.edu" rel="noopener">{{ _("Geologic map of New Mexico, 1:500,000") }}</a>, NMBGMR</div>
+      </div>
+      <div class="box" id="pl-wells">
+        <h2>{{ _("Groundwater nearby") }}</h2>
+        <div class="body muted">{{ _("Looking for wells within 10 km…") }}</div>
+        <div class="hydro" id="pl-hydro" hidden></div>
+        <div class="src">{{ _("Source:") }} <a href="https://weaver-api.newmexicowaterdata.org" rel="noopener">Weaver API</a>, {{ _("New Mexico Water Data Initiative") }}</div>
+      </div>
+    </div>
+    {%- endif %}
+  </div>
+
+  {%- if has_point %}
+  <section class="pubs" id="pl-maps">
+    <h2>{{ _("Maps covering this spot") }} <span class="muted">({{ maps_total }})</span></h2>
+    {%- if maps %}
+    <div class="grid">{%- for c in maps %}{{ pub_card(c, show_series=True) }}{% endfor %}</div>
+    {%- else %}
+    <p class="muted">{{ _("No geologic map in the repository covers this exact spot yet.") }}</p>
+    {%- endif %}
+  </section>
+
+  <section class="pubs" id="pl-reports">
+    <h2>{{ _("Reports about this area") }} <span class="muted">({{ reports_total }})</span></h2>
+    <p class="muted">{{ _("Located by the counties they cover, so about the area rather than this exact spot.") }}</p>
+    {%- if reports %}
+    <ul class="reports">
+      {%- for c in reports %}
+      <li><a href="{{ c.url }}">{{ c.title }}</a>
+        <div class="meta">{{ [(c.series ~ " " ~ (c.number or "")) if c.series else "", c.year] | select | join(" · ") }}</div></li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="muted">{{ _("None.") }}</p>
+    {%- endif %}
+    <div class="more" id="pl-more">
+      <a href="/map-search">{{ _("Explore on the map search") }} →</a>
+    </div>
+  </section>
+  {%- endif %}
+</div>
+
+<script type="module">
+  import * as maplibregl from "{{ url_for('static', filename=ml ~ 'maplibre-gl.js') }}";
+  maplibregl.setWorkerUrl(new URL("{{ url_for('static', filename=ml ~ 'maplibre-gl-worker.js') }}", location.href).href);
+
+  const LAT = {{ lat | tojson }}, LON = {{ lon | tojson }};
+  const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services/";
+  const PORTAL = "https://maps.nmt.edu/server/rest/services/";
+  const WEAVER = "https://weaver-api.newmexicowaterdata.org";
+  const T = {
+    none: {{ _("No unit found here on the state map.") | tojson }},
+    failed: {{ _("Couldn't reach the map portal.") | tojson }},
+    noWells: {{ _("No wells with water-level records within 10 km.") | tojson }},
+    wellsFailed: {{ _("Couldn't reach the Weaver API.") | tojson }},
+    county: {{ _("County") | tojson }}, quad: {{ _("7.5′ quadrangle") | tojson }},
+    km: {{ _("km") | tojson }}, depth: {{ _("Depth to water") | tojson }}, ft: {{ _("ft") | tojson }},
+    records: {{ _("measurements") | tojson }}, record: {{ _("measurement") | tojson }}, latest: {{ _("latest") | tojson }},
+    loading: {{ _("Loading water levels…") | tojson }}, nodata: {{ _("No measurements to plot.") | tojson }},
+    searchQuad: {{ _("Search the library for") | tojson }}, countyPubs: {{ _("Everything about") | tojson }},
+    wellsTip: {{ _("Choose a well to see its water-level history") | tojson }},
+  };
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const getJSON = (url) => fetch(url, { headers: { Accept: "application/json" } }).then((r) => { if (!r.ok) { throw new Error(r.status); } return r.json(); });
+
+  // ---- map: satellite + state geologic map; click to go to another spot
+  const raster = (tiles, size, attribution, extra = {}) => ({ type: "raster", tiles, tileSize: size, attribution, ...extra });
+  const geoTiles = [PORTAL + "State_Geologic_Map_1_500_000/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=png32&transparent=true&dpi=96&f=image"];
+  const here = LAT != null ? { type: "Feature", geometry: { type: "Point", coordinates: [LON, LAT] } } : { type: "FeatureCollection", features: [] };
+  const map = new maplibregl.Map({
+    container: "pl-map",
+    ...(LAT != null ? { center: [LON, LAT], zoom: 11 } : { bounds: [[-109.05, 31.33], [-103.0, 37.0]], fitBoundsOptions: { padding: 20 } }),
+    maxZoom: 16, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true },
+    style: {
+      version: 8,
+      sources: {
+        imagery: raster([USGS + "USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"], 256, "USGS The National Map", { maxzoom: 16 }),
+        geology: raster(geoTiles, 512, "NMBGMR map portal"),
+        here: { type: "geojson", data: here },
+        wells: { type: "geojson", data: { type: "FeatureCollection", features: [] }, promoteId: "id" },
+      },
+      layers: [
+        { id: "imagery", type: "raster", source: "imagery" },
+        { id: "geology", type: "raster", source: "geology", paint: { "raster-opacity": 0.55 } },
+        { id: "wells", type: "circle", source: "wells",
+          paint: { "circle-radius": ["case", ["boolean", ["feature-state", "sel"], false], 7, 5],
+                   "circle-color": "#1d6f75", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
+        { id: "here", type: "circle", source: "here",
+          paint: { "circle-radius": 8, "circle-color": "#e0603f", "circle-stroke-color": "#fff", "circle-stroke-width": 3 } },
+      ],
+    },
+  });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
+  document.getElementById("pl-map")._nmbgmrMap = map;
+  document.getElementById("pl-geo").addEventListener("change", (e) => map.setLayoutProperty("geology", "visibility", e.target.checked ? "visible" : "none"));
+  map.on("click", (e) => {
+    if (map.queryRenderedFeatures(e.point, { layers: ["wells"] }).length) { return; }
+    location.href = "/place?" + new URLSearchParams({ lat: e.lngLat.lat.toFixed(5), lon: e.lngLat.lng.toFixed(5) });
+  });
+  map.on("mouseenter", "wells", () => { map.getCanvas().style.cursor = "pointer"; });
+  map.on("mouseleave", "wells", () => { map.getCanvas().style.cursor = ""; });
+
+  if (LAT != null) {
+    // ---- geology, county, quadrangle (ArcGIS point queries)
+    const pointQuery = (service, layer, fields) => getJSON(PORTAL + service + "/MapServer/" + layer + "/query?" + new URLSearchParams({
+      geometry: LON + "," + LAT, geometryType: "esriGeometryPoint", inSR: "4326", spatialRel: "esriSpatialRelIntersects",
+      outFields: fields, returnGeometry: "false", f: "json" })).then((d) => ((d.features || [])[0] || {}).attributes || null);
+
+    const geoBody = document.querySelector("#pl-geology .body");
+    pointQuery("State_Geologic_Map_1_500_000", 147, "MapUnit,Name,FullName,Age,Description,GeoMaterial").then((a) => {
+      if (!a) { geoBody.textContent = T.none; return; }
+      geoBody.classList.remove("muted");
+      const desc = a.Description && a.Description !== a.Name ? a.Description : "";
+      geoBody.innerHTML = '<div class="unit">' + esc(a.FullName || a.Name) + (a.MapUnit ? '<span class="code">' + esc(a.MapUnit) + "</span>" : "") + "</div>" +
+        (a.Age ? '<div class="age">' + esc(a.Age) + "</div>" : "") +
+        (a.GeoMaterial && a.GeoMaterial !== a.Name && a.GeoMaterial !== a.FullName ? '<div class="muted">' + esc(a.GeoMaterial) + "</div>" : "") +
+        (desc ? '<div class="desc">' + esc(desc) + "</div>" : "");
+    }).catch(() => { geoBody.textContent = T.failed; });
+
+    const admin = document.getElementById("pl-admin"), more = document.getElementById("pl-more");
+    Promise.all([
+      pointQuery("Boundaries/Geographic_Resources", 4, "NAME").catch(() => null),
+      pointQuery("Boundaries/Geographic_Resources", 5, "NAME").catch(() => null),
+    ]).then(([county, quad]) => {
+      const bits = [];
+      if (county && county.NAME) {
+        const name = String(county.NAME).replace(/\s+County$/i, "");
+        bits.push("<b>" + esc(name) + " County</b>");
+        more.insertAdjacentHTML("beforeend", '<a href="/search?' + new URLSearchParams({ q: 'custom_fields.nmbgmr\\:counties:"' + name + '"', sort: "newest" }) + '">' +
+          esc(T.countyPubs + " " + name + " County") + " →</a>");
+      }
+      if (quad && quad.NAME) {
+        bits.push(esc(T.quad) + " <b>" + esc(quad.NAME) + "</b>");
+        more.insertAdjacentHTML("beforeend", '<a href="/search?' + new URLSearchParams({ q: '"' + quad.NAME + '"' }) + '">' +
+          esc(T.searchQuad + " “" + quad.NAME + "”") + " →</a>");
+      }
+      if (bits.length) { admin.innerHTML = " · " + bits.join(" · "); }
+    });
+
+    // ---- nearest wells (Weaver API: nm_waterlevels_summary), hydrograph of the chosen one
+    const wellsBox = document.querySelector("#pl-wells .body"), hydro = document.getElementById("pl-hydro");
+    const R = 6371, rad = Math.PI / 180;
+    const dist = (lon, lat) => {
+      const dLat = (lat - LAT) * rad, dLon = (lon - LON) * rad;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(LAT * rad) * Math.cos(lat * rad) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    };
+    const dLat = 0.09, dLon = 0.11;  // ~10 km
+    const bbox = [LON - dLon, LAT - dLat, LON + dLon, LAT + dLat].map((v) => v.toFixed(5)).join(",");
+    let selected = null;
+    getJSON(WEAVER + "/collections/nm_waterlevels_summary/items?" + new URLSearchParams({ bbox, limit: "500", f: "json" })).then((fc) => {
+      const wells = (fc.features || []).filter((f) => f.geometry && f.geometry.type === "Point").map((f) => {
+        const [lon, lat] = f.geometry.coordinates, p = f.properties || {};
+        return { id: String(f.id ?? p.feature_id ?? ""), lon, lat, km: dist(lon, lat), p };
+      }).filter((w) => w.km <= 10 && w.id).sort((a, b) => a.km - b.km).slice(0, 6);
+      if (!wells.length) { wellsBox.textContent = T.noWells; return; }
+      wellsBox.classList.remove("muted");
+      map.getSource("wells").setData({ type: "FeatureCollection", features: wells.map((w) => ({ type: "Feature", id: w.id, geometry: { type: "Point", coordinates: [w.lon, w.lat] }, properties: { id: w.id } })) });
+      const ul = document.createElement("ul"); ul.className = "wells"; ul.setAttribute("role", "listbox"); ul.setAttribute("aria-label", T.wellsTip);
+      wells.forEach((w) => {
+        const li = document.createElement("li"); li.tabIndex = 0; li.setAttribute("role", "option"); li.dataset.id = w.id;
+        const units = w.p.latest_units || w.p.parameter_units || T.ft;
+        const val = w.p.latest_value != null ? Number(w.p.latest_value).toFixed(1) + " " + units : "";
+        const n = w.p.nrecords ?? w.p.n;
+        li.innerHTML = '<span><span class="nm">' + esc(w.p.name || w.id) + '</span><br><span class="d">' +
+          esc(w.km.toFixed(1) + " " + T.km + (w.p.source ? " · " + w.p.source : "") + (n ? " · " + n + " " + (n == 1 ? T.record : T.records) : "")) + "</span></span>" +
+          '<span class="v">' + esc(val) + '<br><span class="d">' + esc(w.p.latest_date ? T.latest + " " + String(w.p.latest_date).slice(0, 10) : "") + "</span></span>";
+        li.addEventListener("click", () => choose(w));
+        li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(w); } });
+        ul.appendChild(li);
+      });
+      wellsBox.innerHTML = ""; wellsBox.appendChild(ul);
+      map.on("click", "wells", (e) => { const w = wells.find((x) => x.id === String(e.features[0].id)); if (w) { choose(w); } });
+      if (map.getZoom() > 11.5 || wells[wells.length - 1].km > 4) {
+        const b = new maplibregl.LngLatBounds([LON, LAT], [LON, LAT]); wells.forEach((w) => b.extend([w.lon, w.lat]));
+        map.fitBounds(b, { padding: 40, maxZoom: 13, duration: 0 });
+      }
+      choose(wells.find((w) => (w.p.nrecords ?? w.p.n ?? 0) > 1) || wells[0]);
+    }).catch(() => { wellsBox.textContent = T.wellsFailed; });
+
+    function choose(w) {
+      if (selected) { map.setFeatureState({ source: "wells", id: selected }, { sel: false }); }
+      selected = w.id; map.setFeatureState({ source: "wells", id: w.id }, { sel: true });
+      wellsBox.querySelectorAll("li").forEach((li) => li.setAttribute("aria-selected", String(li.dataset.id === w.id)));
+      hydro.hidden = false;
+      hydro.innerHTML = "<h3>" + esc(T.depth + ": " + (w.p.name || w.id)) + '</h3><div class="muted">' + esc(T.loading) + "</div>";
+      const bare = w.id.slice(w.id.indexOf(":") + 1);  // "SOURCE:id" -> "id" (sources have no ":")
+      getJSON(WEAVER + "/collections/nm_waterlevels_timeseries/items?" + new URLSearchParams({ id: bare, limit: "10000", f: "json" })).then((fc) => {
+        if (selected !== w.id) { return; }
+        let rows = fc.features || [];
+        const own = rows.filter((f) => String((f.properties || {}).feature_id || "").startsWith(w.id + ":"));
+        if (own.length) { rows = own; }
+        let units = T.ft;
+        const pts = rows.map((f) => f.properties || {}).map((p) => {
+          if (p.parameter_units) { units = p.parameter_units; }
+          return { t: new Date(String(p.datetime || "").slice(0, 10)), v: Number(p.parameter_value) };
+        }).filter((p) => !isNaN(p.t) && isFinite(p.v)).sort((a, b) => a.t - b.t);
+        drawHydrograph(pts, units, w);
+      }).catch(() => { if (selected === w.id) { hydro.querySelector(".muted").textContent = T.wellsFailed; } });
+    }
+
+    // Depth to water over time, one well: a 2px line, depth increasing downward
+    // (hydrogeology convention), recessive axes, crosshair tooltip.
+    function drawHydrograph(pts, units, w) {
+      const title = "<h3>" + esc(T.depth + " (" + units + "): " + (w.p.name || w.id)) + "</h3>";
+      if (!pts.length) { hydro.innerHTML = title + '<div class="muted">' + esc(T.nodata) + "</div>"; return; }
+      const W = 420, H = 170, m = { l: 40, r: 10, t: 8, b: 22 };
+      const t0 = +pts[0].t, t1 = Math.max(+pts[pts.length - 1].t, t0 + 864e5);
+      let v0 = Math.min(...pts.map((p) => p.v)), v1 = Math.max(...pts.map((p) => p.v));
+      if (v1 - v0 < 1) { v0 -= 0.5; v1 += 0.5; }
+      const pad = (v1 - v0) * 0.08; v0 -= pad; v1 += pad;
+      const x = (t) => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r);
+      const y = (v) => m.t + (v - v0) / (v1 - v0) * (H - m.t - m.b);  // larger depth lower
+      const ticks = (a, b, n) => { const s = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const step = [1, 2, 5, 10].map((k) => k * s).find((k) => (b - a) / k <= n) || s * 10;
+        const out = []; for (let v = Math.ceil(a / step) * step; v <= b; v += step) { out.push(+v.toFixed(6)); } return out; };
+      const yT = ticks(v0, v1, 4);
+      const y0 = new Date(t0).getFullYear(), y1 = new Date(t1).getFullYear();
+      const xT = ticks(y0, y1 + 1, 5).filter((yr) => Number.isInteger(yr)).map((yr) => [yr, +new Date(yr, 0, 1)]).filter(([, t]) => t >= t0 && t <= t1);
+      const path = pts.map((p, i) => (i ? "L" : "M") + x(+p.t).toFixed(1) + "," + y(p.v).toFixed(1)).join("");
+      const dots = pts.length <= 60 ? pts.map((p) => '<circle cx="' + x(+p.t).toFixed(1) + '" cy="' + y(p.v).toFixed(1) + '" r="2.5" fill="#1d6f75"/>').join("") : "";
+      hydro.innerHTML = title +
+        '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(T.depth + ", " + y0 + "–" + y1) + '">' +
+        yT.map((v) => '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#eee6e2"/>' +
+          '<text x="' + (m.l - 5) + '" y="' + (y(v) + 3.5) + '" text-anchor="end" font-size="10" fill="#8a7a74">' + v + "</text>").join("") +
+        xT.map(([yr, t]) => '<text x="' + x(t) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10" fill="#8a7a74">' + yr + "</text>").join("") +
+        '<path d="' + path + '" fill="none" stroke="#1d6f75" stroke-width="2" stroke-linejoin="round"/>' + dots +
+        '<line class="xh" y1="' + m.t + '" y2="' + (H - m.b) + '" stroke="#3b2a25" stroke-width="1" visibility="hidden"/>' +
+        '<circle class="xp" r="4" fill="#1d6f75" stroke="#fff" stroke-width="2" visibility="hidden"/>' +
+        '<rect x="' + m.l + '" y="0" width="' + (W - m.l - m.r) + '" height="' + H + '" fill="transparent"/></svg>' +
+        '<div class="tip" hidden></div>';
+      const svg = hydro.querySelector("svg"), xh = svg.querySelector(".xh"), xp = svg.querySelector(".xp"), tip = hydro.querySelector(".tip");
+      svg.addEventListener("mousemove", (e) => {
+        const r = svg.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width;
+        const t = t0 + (sx - m.l) / (W - m.l - m.r) * (t1 - t0);
+        let best = pts[0]; for (const p of pts) { if (Math.abs(+p.t - t) < Math.abs(+best.t - t)) { best = p; } }
+        const px = x(+best.t), py = y(best.v);
+        xh.setAttribute("x1", px); xh.setAttribute("x2", px); xh.setAttribute("visibility", "visible");
+        xp.setAttribute("cx", px); xp.setAttribute("cy", py); xp.setAttribute("visibility", "visible");
+        tip.hidden = false; tip.textContent = best.t.toISOString().slice(0, 10) + ": " + best.v.toFixed(2) + " " + units;
+        tip.style.left = (px * r.width / W) + "px"; tip.style.top = (py * r.height / H + hydro.querySelector("h3").offsetHeight) + "px";
+      });
+      svg.addEventListener("mouseleave", () => { xh.setAttribute("visibility", "hidden"); xp.setAttribute("visibility", "hidden"); tip.hidden = true; });
+    }
+  }
+</script>
+{%- endblock page_body %}

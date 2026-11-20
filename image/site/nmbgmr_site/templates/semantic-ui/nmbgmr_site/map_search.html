@@ -126,6 +126,7 @@
     hint: {{ _('Draw an area, search this view or enter keywords to include reports located by county.') | tojson }},
     noSeries: {{ _('Choose at least one series.') | tojson }}, county: {{ _('county-level') | tojson }},
     countyTip: {{ _('Located by the counties it covers, not a mapped footprint') | tojson }},
+    place: {{ _('What do we know about this place?') | tojson }},
   };
 
   const raster = (tiles, size, attribution, extra = {}) => ({ type: "raster", tiles, tileSize: size, attribution, ...extra });
@@ -312,10 +313,19 @@
     map.getCanvas().style.cursor = drawing ? "crosshair" : ""; popup.remove();
   });
   map.on("click", "fp-fill", (e) => { if (!drawing) { window.location.href = e.features[0].properties.url; } });
+  // Elsewhere: offer the place page for the clicked spot (geology, wells, publications).
+  const placePopup = new maplibregl.Popup({ closeButton: true, offset: 6 });
+  map.on("click", (e) => {
+    if (drawing || Date.now() - drawEnded < 400 || map.queryRenderedFeatures(e.point, { layers: ["fp-fill"] }).length) { return; }
+    const { lat, lng } = e.lngLat;
+    if (lat < 31.2 || lat > 37.1 || lng < -109.2 || lng > -102.8) { return; }
+    const href = "/place?" + new URLSearchParams({ lat: lat.toFixed(5), lon: lng.toFixed(5) });
+    placePopup.setLngLat(e.lngLat).setHTML('<a href="' + href + '"><strong>' + esc(T.place) + "</strong> →</a>").addTo(map);
+  });
 
   // ---- draw a rectangle (panning is off while drawing)
   const drawBtn = document.getElementById("ms-draw");
-  let drawing = false, start = null;
+  let drawing = false, start = null, drawEnded = 0;
   function setDrawing(on) {
     drawing = on; drawBtn.classList.toggle("active", on);
     document.getElementById("ms-map").classList.toggle("drawing", on);
@@ -327,7 +337,7 @@
   map.on("mousemove", (e) => { if (drawing && start) { map.getSource("area").setData(rect(boxOf(start, e.lngLat))); } });
   map.on("mouseup", (e) => {
     if (!drawing || !start) { return; }
-    const b = boxOf(start, e.lngLat); start = null; setDrawing(false);
+    const b = boxOf(start, e.lngLat); start = null; setDrawing(false); drawEnded = Date.now();
     if (b[0] === b[2] || b[1] === b[3]) { map.getSource("area").setData(empty); return; }
     state.bbox = b.map(round); map.getSource("area").setData(rect(state.bbox)); run(false);
   });
