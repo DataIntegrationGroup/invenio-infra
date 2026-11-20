@@ -263,13 +263,39 @@ def text(fragment):
 # --------------------------------------------------------------------------- crawling
 
 
-def list_numbers(series_key):
+_INDEX_YEARS = {}  # series key -> {number: year} from the series index pages
+
+
+def _index_years_from(series_key, page):
+    """Index entries read "<title>, <authors>, 2006, 36 pages": the year after each link."""
+    years = _INDEX_YEARS.setdefault(series_key, {})
+    links = list(re.finditer(SERIES[series_key]["link"], page))
+    for i, m in enumerate(links):
+        chunk = text(page[m.end():links[i + 1].start() if i + 1 < len(links) else m.end() + 2000])
+        y = re.search(r",\s*((?:1[89]|20)\d\d)\s*(?:[,.]|$)", chunk)
+        if y and _plausible_year(y.group(1)):
+            years.setdefault(m.group(1), y.group(1))
+
+
+def index_year(series_key, number):
+    """Publication year as listed on the series index (crawled once per series)."""
+    if series_key not in _INDEX_YEARS:
+        try:
+            list_numbers(series_key, quiet=True)
+        except Exception:  # noqa: BLE001
+            _INDEX_YEARS.setdefault(series_key, {})
+    return _INDEX_YEARS.get(series_key, {}).get(str(number))
+
+
+def list_numbers(series_key, quiet=False):
     s = SERIES[series_key]
     numbers, start = [], 0
     while True:
         page = fetch_page(s["index"].format(start=start))
+        _index_years_from(series_key, page)
         new = [n for n in dict.fromkeys(re.findall(s["link"], page)) if n not in numbers]
-        print(f"  {series_key} index From={start}: {len(new)}", file=sys.stderr)
+        if not quiet:
+            print(f"  {series_key} index From={start}: {len(new)}", file=sys.stderr)
         if not new:
             return numbers
         numbers += new
@@ -525,7 +551,8 @@ def fetch_publication(series_key, number):
     }
     if not pub["year"]:
         content = page[page.find('<div id="PageContent">'):]
-        pub["year"] = year_in_description(content) or datacite_year(pub["doi"])
+        pub["year"] = (index_year(series_key, number) or year_in_description(content)
+                       or datacite_year(pub["doi"]))
         if not pub["year"]:
             print(f"    ! {s['name']} {number}: no publication year found; using {UNKNOWN_YEAR}",
                   file=sys.stderr)
