@@ -183,6 +183,10 @@ PDFs without a text layer contribute nothing (no OCR).
   files (map sheet, report, plate, ArcGIS package), put the citation box near the top, and
   for maps offer "View the map sheet full screen" (pdf.js zooms vector maps crisply).
 - Front page: "Recently published" by publication date.
+- Covers: publications without a cover image get one rendered from the title page of their
+  main PDF (pypdfium2, in the import job), stored beside the record files
+  (`nmbgmr-covers/<id>.jpg`, `PUT/GET /api/nmbgmr/cover/<id>`), not as a record file. Used by
+  series pages, search results and the front page; `--no-covers` skips rendering.
 - Supplemental data: datasets that GeoInfo publication pages link in the NMBGMR Data
   Repository become dataset records (files, description, the publication's authors and
   location), linked both ways (`issupplementto` / `issupplementedby`). The importer does this

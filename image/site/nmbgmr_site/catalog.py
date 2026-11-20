@@ -17,6 +17,8 @@ from flask import abort, g, jsonify, render_template, request
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
+from . import covers
+
 # slug -> (nmbgmr:series value, page title, blurb)
 SERIES = {
     "open-file-reports": ("Open-file Report", "Open-file Reports",
@@ -85,7 +87,8 @@ def thumb(hit, size="!220,280"):
     if not key or not _IMAGE.search(key):
         key = next((k for k in keys if k.lower().startswith("cover.") and _IMAGE.search(k)), None)
     if not key:
-        return None
+        # No cover image among the files: the title page rendered by the importer, if any.
+        return covers.url_for_cover(hit["id"]) if hit["id"] in covers.available() else None
     return f"/api/iiif/record:{hit['id']}:{key}/full/{size}/0/default.jpg"
 
 

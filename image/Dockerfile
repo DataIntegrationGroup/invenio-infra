@@ -20,10 +20,11 @@ COPY ./site/ ./site/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --python .venv/bin/python --no-deps ./site
 
-# NMBGMR: PDF text extraction for full-text search (scripts/seed_geoinfo.py runs in this
-# image as a Job). Pure Python, no dependencies.
+# NMBGMR: for scripts/seed_geoinfo.py, which runs in this image as a Job: pypdf extracts PDF
+# text (full-text search); pypdfium2 renders title pages as covers. No other dependencies
+# (pypdfium2 bundles PDFium; Pillow is already in the lock).
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python .venv/bin/python --no-deps "pypdf==7.1.1"
+    uv pip install --python .venv/bin/python --no-deps "pypdf==7.1.1" "pypdfium2==5.15.2"
 
 COPY ./docker/uwsgi/ ${INVENIO_INSTANCE_PATH}
 COPY ./invenio.cfg ${INVENIO_INSTANCE_PATH}

@@ -1116,6 +1116,25 @@ def default_preview(sizes, series_name):
     return (pdfs[0] if pdfs else None) or cover
 
 
+def render_cover(content, width=500):
+    """Page 1 of a PDF as a JPEG cover (bytes), or None (no pypdfium2/Pillow, or unreadable)."""
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        return None
+    try:
+        doc = pdfium.PdfDocument(content)
+        page = doc[0]
+        w, _ = page.get_size()
+        img = page.render(scale=min(width / w, 4)).to_pil().convert("RGB")
+        img.thumbnail((width, int(width * 1.6)))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=80, optimize=True, progressive=True)
+        return buf.getvalue()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def download(url, timeout=600):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -1334,6 +1353,29 @@ class Invenio:
         """The PDF text stored for a record ("" if none or not available)."""
         s, p = self.call("GET", f"/nmbgmr/fulltext/{rid}?text=1", timeout=300)
         return (p.get("text") or "") if s == 200 and isinstance(p, dict) else ""
+
+    def ensure_cover(self, rid, max_mb=150):
+        """Render a cover from the main PDF's title page for a record whose files include no
+        cover image and that has none rendered yet. Returns "rendered", "has cover", "no pdf",
+        "failed" or None (endpoint not available)."""
+        s, p = self.call("GET", f"/records/{rid}/files")
+        entries = p.get("entries", []) if s == 200 and isinstance(p, dict) else []
+        if any(re.match(r"cover\.(png|jpe?g|gif)$", e.get("key", ""), re.I) for e in entries):
+            return "has cover"
+        s, _ = self.call("GET", f"/nmbgmr/cover/{rid}.jpg")
+        if s == 200:
+            return "has cover"
+        pdfs = sorted((e for e in entries if e.get("key", "").lower().endswith(".pdf")
+                       and (e.get("size") or 0) <= max_mb * 1024 * 1024), key=lambda e: -(e.get("size") or 0))
+        if not pdfs:
+            return "no pdf"
+        jpg = render_cover(download(pdfs[0]["links"]["content"]))
+        if not jpg:
+            return "failed"
+        s, p = self.call("PUT", f"/nmbgmr/cover/{rid}", data=jpg, content_type="image/jpeg")
+        if s == 404 or s == 405:
+            return None
+        return "rendered" if s == 200 else "failed"
 
     def put_fulltext(self, rid, texts):
         text = "\n\n".join(t for t in texts if t)
@@ -1564,6 +1606,16 @@ def import_one(inv, series_key, number, args):
                     print(f"    full text: {chars:,} characters")
             except RuntimeError as e:
                 print(f"    ! {e}")
+        if not args.no_covers:
+            try:
+                state = inv.ensure_cover(rid)
+                if state == "rendered":
+                    print("    cover: rendered from the title page")
+                elif state is None:
+                    print("    ! this instance has no cover endpoint; skipping covers")
+                    args.no_covers = True
+            except Exception as e:  # noqa: BLE001
+                print(f"    ! cover: {e}")
         added = inv.add_to_communities(rid, slugs)
         if added:
             print(f"    communities: +{', +'.join(added)}")
@@ -1592,6 +1644,8 @@ def main():
                     help="also extract PDF text for already-imported records that have none")
     ap.add_argument("--no-fulltext", action="store_true",
                     help="don't extract PDF text for full-text search")
+    ap.add_argument("--no-covers", action="store_true",
+                    help="don't render covers from title pages for publications without a cover image")
     ap.add_argument("--no-supplements", action="store_true",
                     help="don't import supplemental datasets from the GeoInfo Data Repository")
     ap.add_argument("--refresh-undated", action="store_true",

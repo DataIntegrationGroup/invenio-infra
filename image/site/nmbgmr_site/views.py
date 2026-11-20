@@ -4,6 +4,7 @@ UI:   GET /map-search, /series, /series/<slug>, /authors/<name>   (catalog.py)
 API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=intersects&q=...
       GET|PUT /api/nmbgmr/fulltext/<record id>   (PDF text for full-text search; admins)
       GET /api/nmbgmr/snippets?q=...&ids=a,b,c  (where q matched inside each record's PDF text)
+      GET /api/nmbgmr/cover/<id>.jpg, PUT /api/nmbgmr/cover/<id>  (title-page covers; covers.py)
 
 Both are registered through Invenio entry points (see pyproject.toml).
 """
@@ -16,7 +17,7 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import catalog, fulltext
+from . import catalog, covers, fulltext
 from .search import (
     PRECISIONS,
     RELATIONS,
@@ -254,4 +255,5 @@ def create_api_blueprint(app):
     bp.add_url_rule("/nmbgmr/snippets", "snippets", snippets, methods=["GET"])
     bp.add_url_rule("/nmbgmr/neighbors", "neighbors", catalog.neighbors, methods=["GET"])
     bp.add_url_rule("/nmbgmr/recent", "recent", catalog.recent, methods=["GET"])
+    bp.add_url_rule("/nmbgmr/cover/<recid>", "cover", covers.cover_api, methods=["GET", "PUT"])
     return bp
