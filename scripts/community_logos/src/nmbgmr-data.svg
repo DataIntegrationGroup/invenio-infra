@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <!-- Data & Web Services: a database with a water-level line running through it -->
+  <rect width="400" height="400" fill="#34506b"/>
+  <g fill="#fff" stroke="#34506b" stroke-width="6">
+    <path d="M100 118 v164 a100 34 0 0 0 200 0 v-164 z"/>
+    <ellipse cx="200" cy="118" rx="100" ry="34"/>
+  </g>
+  <g fill="none" stroke="#c9d6e2" stroke-width="7">
+    <path d="M100 172 a100 34 0 0 0 200 0"/>
+    <path d="M100 226 a100 34 0 0 0 200 0"/>
+  </g>
+  <polyline points="58,268 112,248 160,262 206,214 252,232 300,186 344,198" fill="none"
+            stroke="#5fc3c9" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#5fc3c9" stroke="#34506b" stroke-width="5">
+    <circle cx="160" cy="262" r="12"/><circle cx="252" cy="232" r="12"/><circle cx="344" cy="198" r="12"/>
+  </g>
+</svg>

@@ -192,6 +192,15 @@ PDFs without a text layer contribute nothing (no OCR).
   location), linked both ways (`issupplementto` / `issupplementedby`). The importer does this
   by default (`--no-supplements` skips it).
 
+## Data & Web Services community
+
+`scripts/seed_geoinfo.py --data-services` creates (or refreshes) the **Data & Web Services**
+community and metadata-only records for the Bureau's live data services: the **Ocotillo OGC
+API** (`ocotillo-api.newmexicowaterdata.org/ogcapi`, CC-BY 4.0) and the **Weaver API**
+(`weaver-api.newmexicowaterdata.org`, the Data Integration Engine's integrated water data),
+and files the supplemental datasets into it. New supplemental datasets are added to it on
+import.
+
 ## DOIs and OAI-PMH
 
 The Bureau registers its own DOIs (10.58799/...) with DataCite. Records carry them as

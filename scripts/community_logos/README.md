@@ -8,6 +8,8 @@ Sources are in `src/` (SVG). After editing one, re-render it at 400×400, e.g.
 
     rsvg-convert -w 400 -h 400 src/nm-geothermal.svg -o nm-geothermal.png
 
+and refresh its 96 px copy in `image/static/images/communities/` (front-page topic buttons).
+
 | Logo | Community | Color |
 |---|---|---|
 | bureau mark | NMBGMR Publications (umbrella) | `#7a3324` |
@@ -16,3 +18,4 @@ Sources are in `src/` (SVG). After editing one, re-render it at 400×400, e.g.
 | water drop with aquifer layers | Hydrogeology & water | `#1d6f75` |
 | quartz crystal cluster | Mining & minerals | `#a34a36` |
 | pumpjack | Petroleum & energy | `#3b2a25` |
+| database with a water-level line | Data & Web Services | `#34506b` |

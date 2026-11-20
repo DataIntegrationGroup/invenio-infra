@@ -184,6 +184,26 @@ explore by location with <a href="/map-search">Map search</a>.</p>
 <a href="/communities/nm-geologic-mapping">Geologic Mapping &amp; Stratigraphy</a> and
 <a href="/communities/nm-geothermal">Geothermal</a>.</p>""",
 }
+# Data: the Bureau's live data services (APIs) and the datasets that supplement publications.
+DATA_COMMUNITY = {
+    "slug": "nmbgmr-data",
+    "title": "Data & Web Services",
+    "type": "topic",
+    "description": "Bureau data: live water and geoscience data services (APIs) and datasets "
+                   "that supplement its publications.",
+    "page": """<p>Data from the <strong>New Mexico Bureau of Geology and Mineral Resources</strong> and the
+New Mexico Water Data Initiative:</p>
+<ul>
+<li><strong>Live data services</strong>: public OGC API&nbsp;-&nbsp;Features services you can query from
+scripts or add to ArcGIS Pro and QGIS: the <em>Ocotillo OGC API</em> (Bureau groundwater, geochemistry,
+monitoring and geothermal data) and the <em>Weaver API</em> (water levels and water quality integrated
+from twelve agencies).</li>
+<li><strong>Supplemental datasets</strong>: data tables and appendices published with Bureau reports,
+from the GeoInfo Data Repository, each linked to its publication.</li>
+</ul>
+<p>Questions: <a href="mailto:data-services-nmbg@nmt.edu">data-services-nmbg@nmt.edu</a>.</p>""",
+}
+
 TOPICS = [
     {"slug": "nm-hydrogeology", "title": "Hydrogeology & Water Resources", "type": "topic",
      "description": "Groundwater, aquifers, springs, water quality and water resources of New Mexico.",
@@ -903,6 +923,140 @@ def pick_files(pub, max_mb, max_files):
     return files[:max_files]
 
 
+# --------------------------------------------------------------------------- data services
+
+def _service_record(title, url, description, subjects, related, rights=None, formats=None):
+    meta = {
+        "resource_type": {"id": "dataset"},
+        "title": title,
+        "publication_date": "2026",
+        "creators": [{"person_or_org": {"type": "organizational", "name": PUBLISHER}}],
+        "publisher": PUBLISHER,
+        "description": description,
+        "identifiers": [{"identifier": url, "scheme": "url"}],
+        "related_identifiers": related,
+        "subjects": [{"subject": x} for x in ["New Mexico", "Web service", "OGC API - Features", *subjects]],
+        "formats": formats or ["application/geo+json", "text/csv", "text/html"],
+    }
+    if rights:
+        meta["rights"] = rights
+    return {"access": {"record": "public", "files": "public"}, "files": {"enabled": False}, "metadata": meta,
+            "custom_fields": {}}
+
+
+def _rel(url, relation, rtype=None):
+    r = {"identifier": url, "scheme": "url", "relation_type": {"id": relation}}
+    if rtype:
+        r["resource_type"] = {"id": rtype}
+    return r
+
+
+OCOTILLO_COLLECTIONS = [
+    ("water_well_summary", "Water Well Summary"),
+    ("actively_monitored_wells", "Actively Monitored Wells"),
+    ("water_elevation_wells", "Water Elevation (Water Wells)"),
+    ("depth_to_water_trend_wells", "Depth to Water Trend (Water Wells)"),
+    ("well_water_column", "Water Column (Water Wells)"),
+    ("latest_tds_wells", "Latest Total Dissolved Solids (Water Wells)"),
+    ("major_chemistry_results", "Major Chemistry (Water Wells)"),
+    ("minor_chemistry_wells", "Minor Chemistry (Water Wells)"),
+    ("project_areas", "AMP Project Areas"),
+    ("aem_project_areas", "AEM Project Areas"),
+    ("geothermal_wells_bht", "Bottom-Hole Temperature (Geothermal Wells)"),
+    ("geothermal_wells_temperature_profile", "Temperature-Depth Profile (Geothermal Wells)"),
+    ("bht_measurements", "Bottom-Hole Temperature Measurements"),
+    ("temp_depth_measurements", "Temperature-Depth Measurements"),
+    ("heat_flow", "Heat Flow"),
+    ("dst", "Drill Stem Tests"),
+]
+WEAVER_AGENCIES = [
+    "NM Bureau of Geology and Mineral Resources (NMBGMR)", "U.S. Geological Survey (USGS)",
+    "Water Quality Portal", "NM Environment Department, Drinking Water Bureau",
+    "NM Office of the State Engineer", "NM Interstate Stream Commission", "U.S. Bureau of Reclamation",
+    "City of Albuquerque", "Bernalillo County", "City of Roswell", "Elephant Butte Irrigation District",
+    "Pecos Valley Artesian Conservancy District",
+]
+
+
+def data_service_records():
+    """Records describing the Bureau's live data services (no files: the data is the API)."""
+    oc = "https://ocotillo-api.newmexicowaterdata.org/ogcapi"
+    ocotillo = _service_record(
+        "Ocotillo OGC API: NMBGMR groundwater, geochemistry, monitoring and geothermal data",
+        oc,
+        "<p>OGC API&nbsp;-&nbsp;Features service publishing New Mexico Bureau of Geology and Mineral "
+        "Resources groundwater, geochemistry, monitoring-location and geothermal data from the Bureau's "
+        "Ocotillo database, including Aquifer Mapping Program (AMP) water levels and water chemistry. "
+        "Released (public) records only; provided without warranty, see the service's terms of service "
+        "for data limitations.</p>"
+        "<p><strong>Collections</strong>:</p><ul>"
+        + "".join(f"<li>{html.escape(t)} (<code>{c}</code>)</li>" for c, t in OCOTILLO_COLLECTIONS)
+        + "</ul><p><strong>Use it</strong>: query <code>" + oc + "/collections/&lt;collection&gt;/items</code> "
+        "(GeoJSON; <code>f=csv</code> for CSV) with <code>bbox</code>, <code>datetime</code> or CQL2 "
+        "<code>filter</code>, or add the landing page to ArcGIS Pro or QGIS as an OGC API connection. "
+        "Interactive documentation: <a href=\"" + oc + "/openapi?ui=swagger\">OpenAPI</a>.</p>"
+        "<p>Contact: <a href=\"mailto:ocotillo-nmbg@nmt.edu\">ocotillo-nmbg@nmt.edu</a>.</p>",
+        ["Groundwater", "Water levels", "Water quality", "Geochemistry", "Geothermal", "Aquifer Mapping Program"],
+        [
+            _rel(oc + "/openapi?ui=swagger", "isdocumentedby"),
+            _rel("https://ocotillo-api.newmexicowaterdata.org/docs", "isdocumentedby"),
+            _rel("https://github.com/DataIntegrationGroup/OcotilloAPI", "issupplementedby", "software"),
+        ],
+        rights=[{"id": "cc-by-4.0"}],
+    )
+    wv = "https://weaver-api.newmexicowaterdata.org"
+    weaver = _service_record(
+        "Weaver API: integrated New Mexico water levels and water quality (Data Integration Engine)",
+        wv,
+        "<p>Public OGC API&nbsp;-&nbsp;Features service of New Mexico water data integrated across agencies: "
+        "monitoring sites, groundwater levels and water-quality results. It is the service behind the "
+        "<a href=\"https://weaver.newmexicowaterdata.org\">Weaver</a> map of the New Mexico Water Data "
+        "Initiative; no key is needed.</p>"
+        "<p><strong>How the data is integrated</strong>: on a monthly schedule the Data Integration Engine "
+        "gathers sites, water levels and water-quality results from each agency, harmonizes names and units "
+        "into a common shape (keeping each agency's originals), and publishes the results to the Weaver API. "
+        "A site's <em>source</em> is the agency that collected it and its ID is that agency's own; the "
+        "agency's record is authoritative.</p>"
+        "<p><strong>Agencies</strong>: " + ", ".join(html.escape(a) for a in WEAVER_AGENCIES) + ".</p>"
+        "<p><strong>Collections</strong> include <code>nm_waterlevels_summary</code> (NM Unified Water Levels "
+        "Summary), <code>nm_waterlevels_timeseries</code>, <code>nm_tds_summary</code> and "
+        "<code>nm_arsenic_summary</code>; see the <a href=\"" + wv + "/collections\">collections list</a>. "
+        "Query <code>/collections/&lt;collection&gt;/items</code> with <code>f=json</code> or <code>f=csv</code> "
+        "and <code>bbox</code>, or add the landing page to ArcGIS Pro or QGIS as an OGC API connection.</p>"
+        "<p>Contact: <a href=\"mailto:data-services-nmbg@nmt.edu\">data-services-nmbg@nmt.edu</a>.</p>",
+        ["Groundwater", "Water levels", "Water quality", "Arsenic", "Total dissolved solids",
+         "Data integration", "New Mexico Water Data Initiative"],
+        [
+            _rel(wv + "/collections", "isdocumentedby"),
+            _rel("https://weaver.newmexicowaterdata.org", "isreferencedby"),
+            _rel("https://github.com/DataIntegrationGroup/DataIntegrationEngine", "issupplementedby", "software"),
+            _rel("https://github.com/DataIntegrationGroup/NewWeaver", "isreferencedby", "software"),
+        ],
+    )
+    return [ocotillo, weaver]
+
+
+def import_data_services(inv):
+    """Create or refresh the data-service records and file them, and the supplemental
+    datasets, into the Data & Web Services community."""
+    for rec in data_service_records():
+        url = rec["metadata"]["identifiers"][0]["identifier"]
+        existing = inv.find_imported(url)
+        try:
+            if existing:
+                rid = inv.update_metadata(existing, rec)
+                print(f"~ {rec['metadata']['title'][:70]} -> {inv.base}/records/{rid}")
+            else:
+                rid, _ = inv.create(rec, [])
+                print(f"+ {rec['metadata']['title'][:70]} -> {inv.base}/records/{rid}")
+            inv.add_to_communities(rid, [DATA_COMMUNITY["slug"]])
+        except RuntimeError as e:
+            print(f"! {rec['metadata']['title'][:70]}: {e}")
+    for h in inv.search_all('metadata.resource_type.id:dataset AND metadata.identifiers.identifier:"geoinfo.nmt.edu/repository"'):
+        added = inv.add_to_communities(h["id"], [DATA_COMMUNITY["slug"]])
+        print(f"{'+' if added else '='} dataset {h['metadata']['title'][:70]}")
+
+
 # --------------------------------------------------------------------------- supplemental data
 
 REPOSITORY = GEOINFO + "/repository/index.cfml?rid={rid}"
@@ -986,7 +1140,7 @@ def import_supplements(inv, pub, args):
             ds["files"] = files
             rid_new, n = inv.create(dataset_record(ds, pub), files)
             print(f"    + dataset {rid} -> {inv.base}/records/{rid_new}  ({n} files)")
-            inv.add_to_communities(rid_new, [UMBRELLA["slug"]] + topics_for(pub))
+            inv.add_to_communities(rid_new, [UMBRELLA["slug"], DATA_COMMUNITY["slug"]] + topics_for(pub))
             urls.append(f"{inv.base}/records/{rid_new}")
         except Exception as e:  # noqa: BLE001 - the publication still imports
             print(f"    ! dataset {rid}: {e}")
@@ -1644,6 +1798,8 @@ def main():
                     help="also extract PDF text for already-imported records that have none")
     ap.add_argument("--no-fulltext", action="store_true",
                     help="don't extract PDF text for full-text search")
+    ap.add_argument("--data-services", action="store_true",
+                    help="create/refresh the data-service records (Ocotillo, Weaver API) and the Data community")
     ap.add_argument("--no-covers", action="store_true",
                     help="don't render covers from title pages for publications without a cover image")
     ap.add_argument("--no-supplements", action="store_true",
@@ -1671,8 +1827,14 @@ def main():
         inv.check()
         if args.cleanup_drafts:
             print(f"deleted {inv.cleanup_drafts()} leftover drafts")
-        for c in [UMBRELLA] + TOPICS:
+        for c in [UMBRELLA] + TOPICS + [DATA_COMMUNITY]:
             print(f"community {c['slug']}: {inv.ensure_community(c)}")
+
+    if args.data_services:
+        if not inv:
+            sys.exit("--data-services needs INVENIO_URL/INVENIO_TOKEN")
+        import_data_services(inv)
+        return
 
     if args.dedupe:
         if not inv:
