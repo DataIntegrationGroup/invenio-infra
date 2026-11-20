@@ -1,0 +1,46 @@
+{#- Record page sidebar box (APP_RDM_DETAIL_SIDE_BAR_TEMPLATES): the NMBGMR custom fields
+    as a compact label/value list, the print order button and a small region map. These
+    fields are hidden from the main column (hide_from_landing_page in invenio.cfg). -#}
+{%- set custom_fields = record_ui.get("custom_fields") or {} %}
+{%- set cfg_by_name = {} %}
+{%- for section in config.get("RDM_CUSTOM_FIELDS_UI", []) %}
+  {%- for f in section.fields %}{%- set _ = cfg_by_name.update({f.field: f}) %}{%- endfor %}
+{%- endfor %}
+{%- set facts = ["nmbgmr:series", "nmbgmr:scale", "nmbgmr:counties", "nmbgmr:quadrangles",
+                 "nmbgmr:physical_description", "nmbgmr:revision_date"] %}
+{%- set order_url = custom_fields.get("nmbgmr:print_order_url") %}
+{%- set roi = custom_fields.get("nmbgmr:region_of_interest") %}
+{%- set shown = facts | select("in", custom_fields) | list %}
+{%- if shown or order_url or roi %}
+<div class="sidebar-container nmbgmr-facts">
+  <h2 class="ui medium top attached header mt-0">{{ _("NMBGMR publication") }}</h2>
+  <div class="ui segment bottom attached rdm-sidebar">
+    {%- if shown %}
+    <dl class="nmbgmr-facts-list">
+      {%- for name in shown %}
+        {%- set field_cfg = cfg_by_name.get(name) %}
+        {%- set field_value = custom_fields.get(name) %}
+        {%- if field_cfg and field_value not in (none, "", []) %}
+          {%- if field_cfg.template %}
+            {%- include field_cfg.template %}
+          {%- else %}
+            <dt>{{ field_cfg.props.label }}</dt>
+            <dd>{{ field_value | join(", ") if field_value is iterable and field_value is not string else field_value }}</dd>
+          {%- endif %}
+        {%- endif %}
+      {%- endfor %}
+    </dl>
+    {%- endif %}
+    {%- if order_url %}
+      <a class="ui fluid primary labeled icon button nmbgmr-order" href="{{ order_url }}" rel="noopener">
+        <i class="shopping cart icon" aria-hidden="true"></i>{{ _("Order a print or CD/DVD copy") }}
+      </a>
+    {%- endif %}
+    {%- if roi %}
+      {%- set field_cfg = cfg_by_name.get("nmbgmr:region_of_interest") %}
+      {%- set field_value = roi %}
+      <dl class="nmbgmr-roi-block">{%- include "nmbgmr/roi.html" %}</dl>
+    {%- endif %}
+  </div>
+</div>
+{%- endif %}

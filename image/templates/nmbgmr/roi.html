@@ -1,20 +1,19 @@
 {#- Record landing page display of nmbgmr:region_of_interest (WKT polygon).
 
-    Included by invenio_app_rdm's render_custom_field_dt_dd via the field's "template"
-    key (field_cfg and field_value in scope), so it renders on every record that has a
-    region of interest. Shows a read-only Leaflet map on the USGS National Map topo
+    Included by nmbgmr/sidebar_facts.html (field_cfg and field_value in scope), so it
+    renders in the record page sidebar of every record that has a region of interest. Shows a read-only Leaflet map on the USGS National Map topo
     basemap, zoomed to the region, with the New Mexico outline for context. Leaflet is
     served from the image's static files (same origin, as the CSP requires).
 -#}
-<dt class="ui mini header">{{ field_cfg.props.label }}</dt>
+<dt class="ui mini header">{{ _("Region of interest") }}</dt>
 <dd class="nmbgmr-roi">
   <link rel="stylesheet" href="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.css') }}">
   <script src="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.js') }}"></script>
   <div id="nmbgmr-roi-map" role="img" aria-label="{{ _('Map of the region of interest') }}"
-       style="height:320px;border:1px solid #ecd3c7;border-radius:6px;margin:.25rem 0"></div>
-  <div id="nmbgmr-roi-bbox" style="font-size:.9em;color:#3b2a25;margin:.35rem 0"></div>
+       style="height:230px;border:1px solid #ecd3c7;border-radius:6px;margin:.25rem 0"></div>
+  <div id="nmbgmr-roi-bbox" style="font-size:.8em;color:#5c4a44;margin:.3rem 0"></div>
   <details>
-    <summary style="cursor:pointer">{{ _("Show WKT") }}</summary>
+    <summary style="cursor:pointer;font-size:.85em">{{ _("Show WKT") }}</summary>
     <code style="display:block;white-space:pre-wrap;word-break:break-all;font-size:.85em">{{ field_value }}</code>
   </details>
   <script>
@@ -46,7 +45,7 @@
         return L.polygon(latlngs(p), { color: "#1d6f75", weight: 2, fillOpacity: 0.25 });
       })).addTo(map);
       var b = shapes.getBounds();
-      map.fitBounds(b, { maxZoom: 12, padding: [24, 24] });
+      map.fitBounds(b, { maxZoom: 12, padding: [16, 16] });
       // Small regions get a zoom-out link to see them in the context of the state.
       var ctl = L.control({ position: "topright" });
       ctl.onAdd = function () {

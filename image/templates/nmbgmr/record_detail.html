@@ -1,0 +1,30 @@
+{#- Record landing page (APP_RDM_RECORD_LANDING_PAGE_TEMPLATE): the stock RDM page with
+    long descriptions collapsed to a few lines behind a "Show more" button. -#}
+{%- extends "invenio_app_rdm/records/detail.html" %}
+
+{%- block record_content -%}
+  <div id="nmbgmr-description" class="nmbgmr-clamp">
+    {%- include "invenio_app_rdm/records/details/description.html" %}
+  </div>
+  <button type="button" class="ui basic small button nmbgmr-clamp-toggle" hidden
+          aria-controls="nmbgmr-description" aria-expanded="true">{{ _("Show more") }}</button>
+  <script>
+    (function () {
+      var box = document.getElementById("nmbgmr-description");
+      var btn = box && box.nextElementSibling;
+      if (!box || !btn) { return; }
+      box.classList.add("clamped");
+      // Only collapse when it saves real space (more than ~1.4x the collapsed height).
+      if (box.scrollHeight <= box.clientHeight * 1.4) { box.classList.remove("clamped"); return; }
+      var more = {{ _("Show more") | tojson }}, less = {{ _("Show less") | tojson }};
+      btn.hidden = false;
+      btn.setAttribute("aria-expanded", "false");
+      btn.addEventListener("click", function () {
+        var open = box.classList.toggle("clamped") === false;
+        btn.textContent = open ? less : more;
+        btn.setAttribute("aria-expanded", String(open));
+        if (!open) { box.scrollIntoView({ block: "nearest" }); }
+      });
+    })();
+  </script>
+{%- endblock record_content -%}

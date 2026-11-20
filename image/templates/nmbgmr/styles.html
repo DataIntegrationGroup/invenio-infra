@@ -71,19 +71,26 @@
 
   /* Record page "Additional details": custom fields as a compact label/value grid
      (InvenioRDM stacks label, icon and value on separate lines). */
-  div[id="custom-fields-panel"] dl.details-list {
-    display: grid; grid-template-columns: minmax(8.5rem, max-content) 1fr;
-    column-gap: 1.25rem; row-gap: .45rem; margin: 0;
+  /* Record page: NMBGMR publication box in the sidebar */
+  .nmbgmr-facts-list {
+    display: grid; grid-template-columns: minmax(4.5rem, 7.5rem) 1fr;
+    column-gap: .9rem; row-gap: .4rem; margin: 0 0 .9rem;
   }
-  div[id="custom-fields-panel"] dl.details-list > dt {
-    margin: 0 !important; padding: .1rem 0 0; font-size: .9rem; font-weight: 600; color: #5c4a44;
+  .nmbgmr-facts-list > dt { margin: 0; font-size: .85rem; font-weight: 600; color: #5c4a44; line-height: 1.5; }
+  .nmbgmr-facts-list > dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+  .nmbgmr-facts-list > dd a { display: inline; }
+  .nmbgmr-facts .nmbgmr-order { margin-bottom: .9rem; }
+  .nmbgmr-roi-block { margin: 0; }
+  .nmbgmr-roi-block > dt { margin: 0 0 .25rem; }
+  .nmbgmr-roi-block > dd { margin: 0; }
+
+  /* Record page: long descriptions collapsed behind "Show more" (record_detail.html) */
+  .nmbgmr-clamp.clamped { max-height: 13.5em; overflow: hidden; position: relative; }
+  .nmbgmr-clamp.clamped::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3.5em;
+    background: linear-gradient(rgba(255,255,255,0), #fff); pointer-events: none;
   }
-  div[id="custom-fields-panel"] dl.details-list > dd { margin: 0; }
-  div[id="custom-fields-panel"] dl.details-list > dd a { display: inline; }
-  @media (max-width: 600px) {
-    div[id="custom-fields-panel"] dl.details-list { grid-template-columns: 1fr; row-gap: .1rem; }
-    div[id="custom-fields-panel"] dl.details-list > dd { margin-bottom: .5rem; }
-  }
+  .nmbgmr-clamp-toggle { margin-top: .5rem !important; }
 
   /* Footer */
   #rdm-footer-element .footer-top { background: var(--nm-sand) !important; color: var(--nm-ink); border-top: 4px solid var(--nm-terracotta); }
