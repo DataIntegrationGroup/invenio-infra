@@ -4,6 +4,7 @@ UI:   GET /map-search, /series, /series/<slug>, /authors/<name>   (catalog.py)
 API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=intersects&q=...
       GET|PUT /api/nmbgmr/fulltext/<record id>   (PDF text for full-text search; admins)
       GET /api/nmbgmr/snippets?q=...&ids=a,b,c  (where q matched inside each record's PDF text)
+      GET /nmbgmr/goto/<id>?text=...           (UI: open the PDF at the page with that passage)
       GET /api/nmbgmr/cover/<id>.jpg, PUT /api/nmbgmr/cover/<id>  (title-page covers; covers.py)
 
 Both are registered through Invenio entry points (see pyproject.toml).
@@ -51,6 +52,8 @@ def create_ui_blueprint(app):
     bp.add_url_rule("/series", "series_index", catalog.series_index)
     bp.add_url_rule("/series/<slug>", "series", catalog.series_page)
     bp.add_url_rule("/authors/<path:name>", "author", catalog.author_page)
+    # A passage of a record's PDF text -> the PDF previewer at that page (fulltext.py).
+    bp.add_url_rule("/nmbgmr/goto/<recid>", "goto", fulltext.goto)
 
     return bp
 

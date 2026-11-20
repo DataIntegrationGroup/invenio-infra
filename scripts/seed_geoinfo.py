@@ -25,8 +25,9 @@ those counties (from the same portal) as a rough, county-level region of interes
 
 The text of each PDF is extracted (pdftotext if installed, else pypdf) and sent to the
 instance's full-text endpoint (PUT /api/nmbgmr/fulltext/<id>) so searches match words inside
-the publications. --fulltext does the same for already-imported records that have no text
-yet, downloading their PDFs from Invenio.
+the publications, page by page (so search results can open the PDF at the matching page).
+--fulltext does the same for already-imported records that have no text yet, or text stored
+without page numbers by an older import, downloading their PDFs from Invenio.
 
 Standard library only (plus pypdf when pdftotext isn't installed). Polite: one request per second to geoinfo.nmt.edu.
 
@@ -1153,21 +1154,25 @@ FULLTEXT_MAX_CHARS = 2_000_000
 logging.getLogger("pypdf").setLevel(logging.ERROR)
 
 
-def pdf_text(content, budget_s=240):
-    """Text layer of a PDF (scanned pages without OCR have none), or None."""
-    raw = None
+def pdf_pages(content, budget_s=240):
+    """Text layer of a PDF, page by page (cleaned), or None if it has none (scanned pages
+    without OCR)."""
+    raw_pages = None
     if shutil.which("pdftotext"):
         try:
             raw = subprocess.run(["pdftotext", "-q", "-enc", "UTF-8", "-", "-"], input=content,
                                  capture_output=True, timeout=budget_s).stdout.decode("utf-8", "replace")
+            raw_pages = raw.split("\f")  # pdftotext ends every page with a form feed
+            if raw_pages and not raw_pages[-1].strip():
+                raw_pages.pop()
         except (subprocess.TimeoutExpired, OSError):
-            raw = None
-    if raw is None:
+            raw_pages = None
+    if raw_pages is None:
         try:
             import pypdf
         except ImportError:
             return None
-        start, parts, total = time.monotonic(), [], 0
+        start, raw_pages, total = time.monotonic(), [], 0
         try:
             for page in pypdf.PdfReader(io.BytesIO(content)).pages:
                 if time.monotonic() - start > budget_s or total > FULLTEXT_MAX_CHARS:
@@ -1176,20 +1181,39 @@ def pdf_text(content, budget_s=240):
                     t = page.extract_text() or ""
                 except Exception:  # noqa: BLE001 - one bad page shouldn't lose the rest
                     t = ""
-                parts.append(t)
+                raw_pages.append(t)
                 total += len(t)
         except Exception:  # noqa: BLE001
-            if not parts:
+            if not raw_pages:
                 return None
-        raw = "\n".join(parts)
-    return clean_text(raw)
+    pages = [_clean_page(t) for t in raw_pages]
+    joined = "\n\n".join(pages)
+    if len(re.findall(r"[A-Za-z]{3,}", joined[:50000])) < 20:  # no real text layer
+        return None
+    out, total = [], 0
+    for p in pages:  # keep page numbering: cut at the size limit, don't drop pages in between
+        if total > FULLTEXT_MAX_CHARS:
+            break
+        out.append(p)
+        total += len(p) + 2
+    return out
 
 
-def clean_text(raw):
+def pdf_text(content, budget_s=240):
+    """Text layer of a PDF as one string, or None."""
+    pages = pdf_pages(content, budget_s)
+    return "\n\n".join(pages)[:FULLTEXT_MAX_CHARS] if pages else None
+
+
+def _clean_page(raw):
     t = re.sub(r"(\w)-\n(\w)", r"\1\2", raw or "")  # re-join words hyphenated across lines
     t = re.sub(r"([.\-_·])(?:\s?\1){3,}", " ", t)  # table-of-contents leaders
     t = re.sub(r"[ \t\f\r\v]+", " ", t)
-    t = re.sub(r"\n[ \n]*\n", "\n\n", t).strip()
+    return re.sub(r"\n[ \n]*\n", "\n\n", t).strip()
+
+
+def clean_text(raw):
+    t = _clean_page(raw)
     if len(re.findall(r"[A-Za-z]{3,}", t[:50000])) < 20:  # no real text layer
         return None
     return t[:FULLTEXT_MAX_CHARS]
@@ -1498,11 +1522,6 @@ class Invenio:
 
     # ---- full text
 
-    def fulltext_chars(self, rid):
-        """Characters of PDF text stored for a record; None if the endpoint isn't there."""
-        s, p = self.call("GET", f"/nmbgmr/fulltext/{rid}")
-        return p.get("chars", 0) if s == 200 and isinstance(p, dict) else None
-
     def get_fulltext(self, rid):
         """The PDF text stored for a record ("" if none or not available)."""
         s, p = self.call("GET", f"/nmbgmr/fulltext/{rid}?text=1", timeout=300)
@@ -1532,22 +1551,33 @@ class Invenio:
         return "rendered" if s == 200 else "failed"
 
     def put_fulltext(self, rid, texts):
-        text = "\n\n".join(t for t in texts if t)
-        if not text:
+        """Store a record's PDF text: ``texts`` is a list of (file key, pages) from
+        pdf_pages(), sent page by page so search results can open the PDF at a passage."""
+        files = [{"key": k, "pages": pages} for k, pages in texts if pages]
+        if not files:
             return 0
-        s, p = self.call("PUT", f"/nmbgmr/fulltext/{rid}", data=text.encode("utf-8"),
-                         content_type="text/plain; charset=utf-8", timeout=300)
+        s, p = self.call("PUT", f"/nmbgmr/fulltext/{rid}", body={"files": files}, timeout=300)
         if s != 200:
             raise RuntimeError(f"full-text upload failed ({s}): {str(p)[:200]}")
         return p.get("chars", 0)
 
+    def fulltext_status(self, rid):
+        """(characters stored, has page map) for a record; None if the endpoint isn't there."""
+        s, p = self.call("GET", f"/nmbgmr/fulltext/{rid}")
+        if s != 200 or not isinstance(p, dict):
+            return None
+        return p.get("chars", 0), bool(p.get("paged"))
+
     def backfill_fulltext(self, rid, max_mb):
         """Extract text from a published record's PDFs (downloaded from Invenio) if it has
-        none yet. Returns characters stored, 0 if there was nothing to do, None if the
-        instance has no full-text endpoint."""
-        chars = self.fulltext_chars(rid)
-        if chars is None or chars > 0:
-            return None if chars is None else 0
+        none yet, or has text stored without page numbers (older imports). Returns
+        characters stored, 0 if there was nothing to do, None if the instance has no
+        full-text endpoint."""
+        status = self.fulltext_status(rid)
+        if status is None:
+            return None
+        if status[0] > 0 and status[1]:
+            return 0
         s, p = self.call("GET", f"/records/{rid}/files")
         entries = p.get("entries", []) if s == 200 and isinstance(p, dict) else []
         texts = []
@@ -1555,7 +1585,7 @@ class Invenio:
             if not e.get("key", "").lower().endswith(".pdf") or (e.get("size") or 0) > max_mb * 1024 * 1024:
                 continue
             try:
-                texts.append(pdf_text(download(e["links"]["content"])))  # public: no token
+                texts.append((e["key"], pdf_pages(download(e["links"]["content"]))))  # public: no token
             except Exception as ex:  # noqa: BLE001
                 print(f"    ! text of {e.get('key')}: {ex}")
         return self.put_fulltext(rid, texts)
@@ -1647,7 +1677,7 @@ class Invenio:
                 uploaded += 1
                 uploaded_sizes[key] = len(content)
                 if self.fulltext and key.lower().endswith(".pdf"):
-                    texts.append(pdf_text(content))
+                    texts.append((key, pdf_pages(content)))
                 del content
             except Exception as e:  # noqa: BLE001
                 print(f"    ! {f['url'].rsplit('/', 1)[-1]}: {e}")
@@ -1671,7 +1701,7 @@ class Invenio:
         status, pub = self.call("POST", f"/records/{rid}/draft/actions/publish")
         if status not in (200, 202):
             raise RuntimeError(f"publish {rid} failed ({status}): {pub}")
-        if any(texts):
+        if any(pages for _, pages in texts):
             try:
                 print(f"    full text: {self.put_fulltext(rid, texts):,} characters")
             except RuntimeError as e:
@@ -1750,7 +1780,7 @@ def import_one(inv, series_key, number, args):
                     inv.update_metadata({"id": rid, "files": {"enabled": record["files"]["enabled"]}},
                                         to_invenio(pub, record["files"]["enabled"]))
                     print(f"    from PDF text: {'; '.join(filled)}")
-        if existing and args.fulltext:  # a no-op when the record already has text
+        if existing and args.fulltext:  # a no-op when the record already has paged text
             try:
                 chars = inv.backfill_fulltext(rid, args.max_file_mb)
                 if chars is None:
