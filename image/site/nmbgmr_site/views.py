@@ -7,7 +7,7 @@ API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=inter
 Both are registered through Invenio entry points (see pyproject.toml).
 """
 
-from flask import Blueprint, g, jsonify, render_template, request
+from flask import Blueprint, current_app, g, jsonify, render_template, request
 from flask_menu import current_menu
 from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
@@ -69,6 +69,26 @@ def _int_arg(name, default, minimum, maximum):
     except (TypeError, ValueError):
         raise BBoxError(f"{name} must be an integer")
     return max(minimum, min(maximum, value))
+
+
+# Only these fields are fetched from the index (see search_records).
+MAP_FIELDS = [
+    "id",
+    "metadata.title",
+    "metadata.publication_date",
+    "metadata.resource_type.title",
+    "custom_fields.nmbgmr:series",
+    "custom_fields.nmbgmr:number",
+    "custom_fields.nmbgmr:counties",
+    "custom_fields.nmbgmr:region_of_interest",
+    "custom_fields.nmbgmr:region_precision",
+]
+
+
+def _record_links(recid):
+    ui = current_app.config.get("SITE_UI_URL", "").rstrip("/")
+    api = current_app.config.get("SITE_API_URL", "").rstrip("/")
+    return {"self": f"{api}/records/{recid}", "self_html": f"{ui}/records/{recid}"}
 
 
 def _slim(hit):
@@ -135,22 +155,36 @@ def search_records():
     for extra in (precision_filter(precision), series_filter(series), year_filter(year_from, year_to)):
         if extra is not None:
             extra_filter &= extra
-    result = current_rdm_records_service.search(
+    # The records service's own query (permission filter, query parser, sort, paging) but
+    # fetching only MAP_FIELDS from the index: service.search() would build the full API
+    # representation of every hit (links, stats, files, parent), which for a page of 100
+    # records takes seconds.
+    service = current_rdm_records_service
+    search = service._search(
+        "search",
         g.identity,
-        params={"q": q, "sort": sort, "page": page, "size": size},
+        {"q": q, "sort": sort, "page": page, "size": size},
+        None,
         extra_filter=extra_filter,
-    )
-    data = result.to_dict()
+        permission_action="read_deleted",  # as service.search() for published records
+    ).source(includes=MAP_FIELDS)
+    response = search.execute()
+    total = response.hits.total
+    hits = []
+    for h in response.hits:
+        doc = h.to_dict()
+        doc["links"] = _record_links(doc.get("id"))
+        hits.append(doc)
     return jsonify(
         {
-            "total": data["hits"]["total"],
+            "total": total.value if hasattr(total, "value") else total,
             "page": page,
             "size": size,
             "bbox": list(bbox) if bbox else None,
             "relation": relation,
             "precision": precision,
             "field": ROI_FIELD,
-            "hits": [_slim(h) for h in data["hits"]["hits"]],
+            "hits": [_slim(h) for h in hits],
         }
     )
 
