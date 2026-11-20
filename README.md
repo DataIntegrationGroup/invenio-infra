@@ -171,6 +171,17 @@ records search queries it (at lower weight than title/abstract) and leaves it ou
 so a search for a formation, well or place finds reports that only mention it inside. Scanned
 PDFs without a text layer contribute nothing (no OCR).
 
+## DOIs and OAI-PMH
+
+The Bureau registers its own DOIs (10.58799/...) with DataCite. Records carry them as
+externally managed DOIs (`pids.doi`, provider `external`): shown on the record page and in
+citations, exports, OAI-PMH and Google Scholar tags. Nothing is minted here
+(`DATACITE_ENABLED = False`); the DOI field is optional in the upload form.
+
+OAI-PMH: `/oai2d` (e.g. `?verb=Identify`, `?verb=ListRecords&metadataPrefix=oai_dc`). The
+contact shown to harvesters is `contact_email` in `envs/prod/app` (default
+data-services-nmbg@nmt.edu).
+
 ## Related publications
 
 Record pages list other publications covering the same quadrangle(s), then the same

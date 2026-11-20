@@ -12,3 +12,6 @@ invenio_init = true
 #   repository = "demo-inveniordm/demo-inveniordm"
 #   tag        = "14.1.0"
 # }
+
+# Contact shown to OAI-PMH harvesters, e.g. the publications office.
+# contact_email = "data-services-nmbg@nmt.edu"   # the default

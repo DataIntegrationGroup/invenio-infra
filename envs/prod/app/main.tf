@@ -94,10 +94,16 @@ resource "helm_release" "invenio" {
         extraEnvFrom = [
           { secretRef = { name = kubernetes_secret_v1.s3.metadata[0].name } },
         ]
-        extraConfig = {
-          # Default files location, used by scripts/reinit_instance.sh.
-          NMBGMR_FILES_LOCATION = "s3://${local.platform.files_bucket}"
-        }
+        extraConfig = merge(
+          {
+            # Default files location, used by scripts/reinit_instance.sh.
+            NMBGMR_FILES_LOCATION = "s3://${local.platform.files_bucket}"
+          },
+          # OAI-PMH contact (Invenio reads INVENIO_* env vars as Python literals: a list).
+          var.contact_email == "" ? {} : {
+            INVENIO_OAISERVER_ADMIN_EMAILS = jsonencode([var.contact_email])
+          },
+        )
       }
       postgresqlExternal = {
         hostname                  = local.platform.db_host

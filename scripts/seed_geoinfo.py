@@ -832,8 +832,8 @@ def to_invenio(pub, with_files):
         "subjects": [{"subject": "New Mexico"}, {"subject": "Geology"},
                      {"subject": f"NMBGMR {s['name']}"}],
     }
-    if pub["doi"]:
-        meta["identifiers"].append({"identifier": pub["doi"], "scheme": "doi"})
+    # The NMBGMR DOI (10.58799/...) becomes the record's DOI, registered externally (by the
+    # Bureau with DataCite), so Invenio shows it, cites it and exports it; nothing is minted.
     meta["description"] = pub["abstract"] or generated_description(pub)
 
     cf = {
@@ -867,7 +867,9 @@ def to_invenio(pub, with_files):
             cf["nmbgmr:region_of_interest"] = to_wkt(polygons)
             cf["nmbgmr:region_precision"] = "county"
 
+    pids = {"doi": {"identifier": pub["doi"], "provider": "external"}} if pub.get("doi") else {}
     return {
+        "pids": pids,
         "access": {"record": "public", "files": "public"},
         "files": {"enabled": with_files},
         "metadata": meta,
@@ -1235,6 +1237,8 @@ class Invenio:
         if s not in (200, 201):
             raise RuntimeError(f"edit {rid} failed ({s}): {p}")
         record = dict(record, files={"enabled": existing.get("files", {}).get("enabled", False)})
+        # Keep identifiers the record already has (its OAI id) and add/refresh the DOI.
+        record["pids"] = {**((p or {}).get("pids") or {}), **(record.get("pids") or {})}
         s, p = self.call("PUT", f"/records/{rid}/draft", body=record)
         if s != 200:
             self.call("DELETE", f"/records/{rid}/draft")

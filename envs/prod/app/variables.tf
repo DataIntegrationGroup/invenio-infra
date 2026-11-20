@@ -57,3 +57,9 @@ variable "api_docs_path" {
   type        = string
   default     = "/help/api"
 }
+
+variable "contact_email" {
+  description = "Repository contact address shown to OAI-PMH harvesters (Identify/adminEmail). Empty keeps Invenio's placeholder."
+  type        = string
+  default     = "data-services-nmbg@nmt.edu"
+}
