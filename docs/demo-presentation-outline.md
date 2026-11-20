@@ -17,9 +17,10 @@ draft to turn into a deck; the sections before it are context and constraints.
 
 - It is a **proof of concept** on a temporary address (`https://136-81-238-209.sslip.io`),
   not a launched service. Say so; don't call it production.
-- **Re-check the numbers below right before presenting.** The full catalog import and a
-  metadata refresh were still running when this was written (2026-11-20). The live API gives
-  current counts: `/api/records?size=1` (total), `/api/nmbgmr/map-search?size=1&precision=all`.
+- **Re-check the numbers below right before presenting.** They were taken from the live site
+  on 2026-11-20 after the full import and metadata refresh finished, but staff edits or new
+  imports change them. The live API gives current counts: `/api/records?size=1` (total),
+  `/api/nmbgmr/map-search?size=1&precision=all` (on the map).
 - Don't quote costs that aren't in this brief; leave cost as a placeholder for the owner to
   fill in from GCP billing.
 - Photo credit if the home-page photo appears on a slide: "San Ysidro anticline, Sandoval
@@ -31,12 +32,15 @@ draft to turn into a deck; the sections before it are context and constraints.
 | | |
 |---|---|
 | Records | 729 publications imported from GeoInfo; 722 with files (PDFs, plates, map packages) |
-| By series | Open-file Reports 200, Circulars 163, Bulletins 112, Open-file Geologic Maps 197, Memoirs 51, Geologic Maps 6 |
-| On the map | 399 records with a location: 193 mapped footprints (geologic maps) + county-level areas for reports |
-| Full-text search | Text of the PDFs is searchable: "Abo Formation" finds 160 records, "Santa Fe Group" 190, "Ogallala" 66 (most only mention it inside the report) |
-| Communities | 6: NMBGMR Publications (all) + Hydrogeology & Water, Petroleum & Energy, Mining & Minerals, Geologic Mapping & Stratigraphy, Geothermal |
-| DOIs | The Bureau's existing DOIs (10.58799/...) are attached to records; citations, exports and harvesting feeds include them |
+| By series | Open-file Reports 200, Open-file Geologic Maps 198, Circulars 162, Bulletins 112, Memoirs 51, Geologic Maps 6 |
+| On the map | 566 of 729 records (78%): 194 mapped footprints (geologic maps) + county-level areas for reports. Up from 399 before the PDF text was used to locate reports |
+| Full-text search | Text of the PDFs is searchable: "Abo Formation" finds 160 records, "Santa Fe Group" 190, "Ogallala" 66, most only mentioning it inside the report. Results show the matching passage ("In the PDF: ...") |
+| Located from the PDF text | 167 reports got a location from the counties their text keeps naming (e.g. OFR on the Fra Cristobal Range: Sierra County) |
+| Abstracts from the PDF text | 36 records now show the report's own abstract instead of a generated summary |
+| Communities | 6: NMBGMR Publications (all) + Hydrogeology & Water, Petroleum & Energy, Mining & Minerals, Geologic Mapping & Stratigraphy, Geothermal; each with its own logo |
+| DOIs | 690 records carry the Bureau's existing DOIs (10.58799/...); record pages, citations, exports, the harvesting feed and Google Scholar tags include them. The other 39 have no DOI on GeoInfo either |
 | Standards | OAI-PMH harvesting (libraries, catalogs, Google Scholar), DataCite/Dublin Core/BibTeX/CSL exports, REST API |
+| Speed | Map search answers in well under a second (was 3-18 s) |
 
 ## Outline
 
@@ -61,20 +65,30 @@ InvenioRDM, the open-source platform behind CERN's Zenodo."
 Slide is just a title and the URL, then switch to the browser.
 
 ### 5. Finding things: search that reads the reports
-- Screenshot: a search for "Abo Formation" with results that only mention it inside the PDF.
-- Point: a 1974 open-file report is now findable by a formation or place it discusses on page
-  40, not just by its title.
+- Screenshot: a search for "Abo Formation": each result shows the passage from the PDF where it
+  matched, highlighted ("In the PDF: The Abo Formation of Permian age directly overlies...").
+- Points: a 1974 open-file report is now findable by a formation, well or place it discusses on
+  page 40, not just by its title, and the result shows why it matched.
+- Filters down the left: series, county, date, file type.
 
 ### 6. Finding things: the map
-- Screenshot: map search with satellite imagery, colored footprints, the geologic map overlay.
+- Screenshot: map search with satellite imagery, footprints colored by series, the state
+  geologic map overlay.
 - Points: draw an area and see every map and report covering it; geologic maps have exact
   footprints, reports are located by the counties they cover (labeled "approximate").
+- 78% of the catalog is on the map. Many old reports were located by reading their text: a
+  report that keeps mentioning "Sierra County" is placed in Sierra County.
+- Overlays from the Bureau's own map portal: state geologic map, counties, 7.5' quadrangles;
+  filters for series and years; fast (under a second).
 
 ### 7. A publication page
 - Screenshot: Cedar Hill geologic map record: cover, PDF preview, sidebar facts (series,
-  scale, counties, quadrangles), order-a-print button, region map, related publications.
-- Points: everything GeoInfo shows plus a preview, a citation in any style, the DOI, and
+  scale, counties, quadrangles), order-a-print button, satellite region map, related
+  publications.
+- Points: everything GeoInfo shows plus a preview, the DOI, a citation in any style, and
   "other publications covering this quadrangle or county."
+- Where GeoInfo had no abstract, many records now show the report's own abstract, taken from
+  the PDF.
 
 ### 8. Communities and contributing
 - Screenshot: communities page with the topic logos.
@@ -96,8 +110,9 @@ Slide is just a title and the URL, then switch to the browser.
 - **Address:** a real domain, e.g. repository.nmbgmr.nmt.edu (needs DNS from NMT IT).
 - **Sign-in:** NMT accounts (Microsoft) and/or ORCID for staff and authors.
 - **Email:** an outgoing mail service for sign-up and review notifications.
-- **Content review:** staff pass over imported metadata (authors, abstracts, scanned PDFs
-  that need OCR).
+- **Content review:** staff pass over imported metadata: 163 records still without a location
+  (mostly lab analyses and statewide reports) and 129 with a generated summary instead of an
+  abstract; scanned PDFs without a text layer need OCR to become searchable.
 - **Operations:** backups verified, monitoring, ownership (who maintains it).
 - **Scope:** publications only at launch, or datasets too?
 
@@ -110,8 +125,8 @@ Slide is just a title and the URL, then switch to the browser.
 Rehearse once on the day: the import may still be changing counts.
 
 1. **Home page** `/` - hero, "Browse by series" cards, "Explore by topic" buttons.
-2. **Full-text search** - search `"Abo Formation"` (with quotes). Open a result whose title
-   doesn't mention it; point out the match comes from the PDF text.
+2. **Full-text search** - search `"Abo Formation"` (with quotes). Point at the "In the PDF:"
+   passages under each result; open one whose title doesn't mention the formation.
 3. **Filters** - on the results page, filter Series = Bulletin and a County; show the date
    histogram.
 4. **Browse a series in order** - home page, click "Bulletins": sorted by number like GeoInfo.
@@ -119,10 +134,11 @@ Rehearse once on the day: the import may still be changing counts.
    "Counties"; draw a box around Socorro; hover a footprint; type `Mancos` to bring in reports
    located by county.
 6. **A geologic map record** `/records/49893-r7c29` (Cedar Hill 7.5' quadrangle) - preview,
-   sidebar facts, region map, related publications, "Order a print", Cite (choose APA),
-   Export (BibTeX).
-7. **A report record** `/records/9s75v-ckc85` (OFR 401, Kaylor Mountain) - county-level
-   "approximate region" map, related publications by county.
+   sidebar facts, satellite region map (switch to Topo, then "NM" to zoom out), related
+   publications, "Order a print", the DOI, Cite (choose APA), Export (BibTeX).
+7. **A report located from its text** `/records/vh0wf-dzv75` (southern Fra Cristobal Range):
+   GeoInfo gave no county; the report's text did (Sierra County), so it appears on the map
+   with an "approximate region".
 8. **Communities** `/communities` - topic logos; open Geothermal.
 9. Optional, for technical managers: `/oai2d?verb=Identify` and `/help/api`.
 
@@ -132,10 +148,11 @@ Backup plan: if the site or network is down, use the screenshots in slides 5-8.
 
 At 1280x800, device scale 2, from the live site:
 - Home page (hero + series cards).
-- Search results for `"Abo Formation"`, with the filter sidebar visible.
+- Search results for `"Abo Formation"`, with the "In the PDF" passages and the filter
+  sidebar visible.
 - Map search: satellite, overlays on, a drawn area with results listed.
 - Record page `/records/49893-r7c29` (full page).
-- Record page `/records/9s75v-ckc85`, sidebar region map.
+- Record page `/records/vh0wf-dzv75`, sidebar with the county-level region map.
 - Communities page.
 - Cite dialog showing an APA citation with the DOI.
 
