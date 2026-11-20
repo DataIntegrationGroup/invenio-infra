@@ -6,7 +6,7 @@
   <div id="nmbgmr-description" class="nmbgmr-clamp">
     {%- include "invenio_app_rdm/records/details/description.html" %}
   </div>
-  <button type="button" class="ui basic small button nmbgmr-clamp-toggle" hidden
+  <button type="button" class="ui basic small button nmbgmr-clamp-toggle" style="display:none"
           aria-controls="nmbgmr-description" aria-expanded="true">{{ _("Show more") }}</button>
   <script>
     (function () {
@@ -17,7 +17,7 @@
       // Only collapse when it saves real space (more than ~1.4x the collapsed height).
       if (box.scrollHeight <= box.clientHeight * 1.4) { box.classList.remove("clamped"); return; }
       var more = {{ _("Show more") | tojson }}, less = {{ _("Show less") | tojson }};
-      btn.hidden = false;
+      btn.style.display = "";  // (Semantic UI's .button display beats the hidden attribute)
       btn.setAttribute("aria-expanded", "false");
       btn.addEventListener("click", function () {
         var open = box.classList.toggle("clamped") === false;

@@ -52,7 +52,7 @@
 {%- set quads = custom_fields.get("nmbgmr:quadrangles") or [] %}
 {%- set counties = custom_fields.get("nmbgmr:counties") or [] %}
 {%- if quads or counties %}
-<div class="sidebar-container nmbgmr-related" id="nmbgmr-related" hidden>
+<div class="sidebar-container nmbgmr-related" id="nmbgmr-related" style="display:none">
   <h2 class="ui medium top attached header mt-0">{{ _("Related publications") }}</h2>
   <div class="ui segment bottom attached rdm-sidebar" aria-live="polite"></div>
 </div>
@@ -106,7 +106,7 @@
           });
       });
     }, Promise.resolve()).then(function () {
-      if (any) { body.innerHTML = html.join(""); box.hidden = false; }
+      if (any) { body.innerHTML = html.join(""); box.style.display = ""; }
     }).catch(function () {});
   })();
 </script>
