@@ -1,6 +1,9 @@
-{#- Record page sidebar box (APP_RDM_DETAIL_SIDE_BAR_TEMPLATES): the NMBGMR custom fields
-    as a compact label/value list, the print order button and a small region map. These
-    fields are hidden from the main column (hide_from_landing_page in invenio.cfg). -#}
+{#- Record page sidebar boxes (APP_RDM_DETAIL_SIDE_BAR_TEMPLATES):
+    1. "NMBGMR publication": the NMBGMR custom fields as a compact label/value list, the
+       print order button and a small region map. These fields are hidden from the main
+       column (hide_from_landing_page in invenio.cfg).
+    2. "Related publications": other records covering the same quadrangle(s), then the same
+       county(ies), fetched from /api/records in the browser. -#}
 {%- set custom_fields = record_ui.get("custom_fields") or {} %}
 {%- set cfg_by_name = {} %}
 {%- for section in config.get("RDM_CUSTOM_FIELDS_UI", []) %}
@@ -39,8 +42,72 @@
     {%- if roi %}
       {%- set field_cfg = cfg_by_name.get("nmbgmr:region_of_interest") %}
       {%- set field_value = roi %}
+      {%- set roi_is_county = custom_fields.get("nmbgmr:region_precision") == "county" %}
       <dl class="nmbgmr-roi-block">{%- include "nmbgmr/roi.html" %}</dl>
     {%- endif %}
   </div>
 </div>
+{%- endif %}
+
+{%- set quads = custom_fields.get("nmbgmr:quadrangles") or [] %}
+{%- set counties = custom_fields.get("nmbgmr:counties") or [] %}
+{%- if quads or counties %}
+<div class="sidebar-container nmbgmr-related" id="nmbgmr-related" hidden>
+  <h2 class="ui medium top attached header mt-0">{{ _("Related publications") }}</h2>
+  <div class="ui segment bottom attached rdm-sidebar" aria-live="polite"></div>
+</div>
+<script>
+  (function () {
+    var box = document.getElementById("nmbgmr-related");
+    if (!box || !window.fetch) { return; }
+    var body = box.querySelector(".segment");
+    var self = {{ record_ui.get("id") | tojson }};
+    var groups = [
+      { field: "custom_fields.nmbgmr\\:quadrangles", values: {{ quads | tojson }},
+        label: {{ (_("Same quadrangle") if quads | length == 1 else _("Same quadrangles")) | tojson }} },
+      { field: "custom_fields.nmbgmr\\:counties", values: {{ counties | tojson }},
+        label: {{ (_("Same county") if counties | length == 1 else _("Same counties")) | tojson }} }
+    ].filter(function (g) { return g.values.length; });
+    var PER_GROUP = 5, seen = {}, any = false;
+    seen[self] = true;
+
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+    function query(g) {
+      return g.field + ":(" + g.values.map(function (v) { return '"' + v.replace(/"/g, '\\"') + '"'; }).join(" OR ") + ")";
+    }
+    function section(g, hits, total) {
+      var items = hits.map(function (h) {
+        var cf = h.custom_fields || {}, md = h.metadata || {};
+        var meta = [cf["nmbgmr:series"] && (cf["nmbgmr:series"] + (cf["nmbgmr:number"] ? " " + cf["nmbgmr:number"] : "")),
+                    (md.publication_date || "").slice(0, 4)].filter(Boolean).join(" · ");
+        // Imported titles end in "(<series> <number>)"; the meta line already says that.
+        var title = cf["nmbgmr:series"] ? String(md.title || "").replace(/\s*\([^()]*\d[^()]*\)\s*$/, "") : md.title;
+        return '<li><a href="/records/' + esc(h.id) + '">' + esc(title) + '</a>' +
+               (meta ? '<div class="meta">' + esc(meta) + '</div>' : "") + "</li>";
+      }).join("");
+      var more = total > hits.length
+        ? '<a class="more" href="/search?q=' + encodeURIComponent(query(g)) + '&sort=newest">' +
+          {{ _("See all") | tojson }} + " (" + total + ")</a>" : "";
+      return "<h3>" + esc(g.label) + "</h3><ul>" + items + "</ul>" + more;
+    }
+
+    var html = [];
+    groups.reduce(function (chain, g) {
+      return chain.then(function () {
+        var q = query(g) + " NOT id:" + self;
+        return fetch("/api/records?size=" + (PER_GROUP + 6) + "&sort=newest&q=" + encodeURIComponent(q),
+                     { headers: { Accept: "application/json" }, credentials: "same-origin" })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) {
+            if (!d) { return; }
+            var fresh = d.hits.hits.filter(function (h) { return !seen[h.id]; }).slice(0, PER_GROUP);
+            fresh.forEach(function (h) { seen[h.id] = true; });
+            if (fresh.length) { any = true; html.push(section(g, fresh, d.hits.total)); }
+          });
+      });
+    }, Promise.resolve()).then(function () {
+      if (any) { body.innerHTML = html.join(""); box.hidden = false; }
+    }).catch(function () {});
+  })();
+</script>
 {%- endif %}

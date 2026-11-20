@@ -148,9 +148,33 @@ python3 scripts/seed_geoinfo.py --count 20   # repopulate
 `/map-search` (in the main menu) finds records by location: draw an area or search the current
 map view, optionally with keywords; records whose region of interest touches (or lies within) it
 are listed and outlined. It's backed by `GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat`
-(`relation=intersects|within`, `q`, `sort`, `page`, `size` up to 500), which runs the normal
-records search with an OpenSearch `geo_shape` filter, so access permissions apply as usual.
+(`relation=intersects|within`, `q`, `series`, `year_from`, `year_to`,
+`precision=all|footprint`, `sort`, `page`, `size` up to 500), which runs the normal records
+search with an OpenSearch `geo_shape` filter, so access permissions apply as usual.
 Documented for users at `/help/api`.
+
+Footprints are colored by series; the series chips double as legend and filter, next to a
+year range. Overlays from the NMBGMR map portal (state geologic map 1:500,000, counties, 7.5'
+quadrangles) are drawn from its ArcGIS `export` endpoint. Reports, bulletins and circulars
+have no mapped footprint, so the importer gives them a **county-level** region (the outline of
+the counties they name, `nmbgmr:region_precision = county`). Map search lists those with an
+"approximate" label and outlines them only on hover; statewide with no keywords it shows
+mapped footprints only. Record pages draw county-level regions dashed, with a note.
+
+## Full-text search
+
+The importer extracts the text of each PDF (pypdf in the image; pdftotext if installed) and
+sends it to `PUT /api/nmbgmr/fulltext/<id>` (admins only). It's stored gzipped in the files
+bucket (`nmbgmr-fulltext/<id>.txt.gz`), not in the record, and added to the record's search
+document as `custom_fields.nmbgmr:fulltext` when it's indexed (`nmbgmr_site/fulltext.py`). The
+records search queries it (at lower weight than title/abstract) and leaves it out of results,
+so a search for a formation, well or place finds reports that only mention it inside. Scanned
+PDFs without a text layer contribute nothing (no OCR).
+
+## Related publications
+
+Record pages list other publications covering the same quadrangle(s), then the same
+county(ies), in a sidebar box (`image/templates/nmbgmr/sidebar_facts.html`).
 
 ## Static pages and communities
 
@@ -178,6 +202,8 @@ County are search facets.
 | `nmbgmr:quadrangles` | keyword list | USGS quadrangle names |
 | `nmbgmr:scale` | integer | 24000 for 1:24,000 |
 | `nmbgmr:region_of_interest` | **geo_shape** | WKT `POLYGON`/`MULTIPOLYGON`, WGS84 lon lat. Upload form: map widget to draw a rectangle/polygon or pick USGS 7.5' quadrangles / counties. Record page: interactive map |
+| `nmbgmr:region_precision` | keyword | `footprint` (default) or `county` (approximate, from the counties named) |
+| `nmbgmr:fulltext` | text, index only | PDF text for full-text search; never stored on the record (see Full-text search) |
 
 The region of interest is indexed as an OpenSearch `geo_shape`, so it supports spatial
 queries (intersects/within) directly against the index. `scripts/seed_geoinfo.py` fills it
@@ -200,7 +226,9 @@ fields above, the cover or map image (as the record's preview), the bookstore or
 its files (over `--max-file-mb`, default 250, skipped). Maps get footprints, quadrangles and
 counties from the NMBGMR map portal. It also creates the communities (logos, pages, policies).
 
-Re-running never duplicates records; `--update` refreshes metadata of existing ones.
+Re-running never duplicates records; `--update` refreshes metadata of existing ones (which
+also adds county-level regions), and `--fulltext` extracts PDF text for imported records that
+don't have it yet (`--no-fulltext` skips extraction).
 
 ```bash
 python3 scripts/seed_geoinfo.py --count 3 --dry-run         # preview; writes nothing
@@ -216,6 +244,8 @@ files move at datacenter speed:
 ```bash
 INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --count 10000
 kubectl -n invenio logs -f job/geoinfo-import
+# backfill county-level regions and PDF text for records imported earlier:
+INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --update --fulltext --count 10000
 ```
 
 Create the token in Invenio under your user menu, **Applications > Personal access tokens**.

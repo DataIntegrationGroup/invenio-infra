@@ -6,6 +6,7 @@
 # Usage:  INVENIO_TOKEN=... scripts/run_import_job.sh [seed_geoinfo.py args]
 #         e.g. scripts/run_import_job.sh --count 10000            # everything
 #              scripts/run_import_job.sh --series ofgm,gm --count 10000
+#              scripts/run_import_job.sh --update --fulltext --count 10000   # backfill regions + PDF text
 #
 # The token goes into a Kubernetes Secret (not the Job spec). Re-running is safe: the
 # importer skips publications already imported. Follow progress with:
@@ -53,7 +54,16 @@ spec:
       containers:
         - name: import
           image: ${IMAGE}
-          command: ["python3", "-u", "/seed-script/seed_geoinfo.py"]
+          # The image's virtualenv python has pypdf (PDF text for full-text search).
+          command:
+            - bash
+            - -c
+            - |
+              for py in "\${VIRTUAL_ENV:-/nonexistent}/bin/python" /opt/invenio/src/.venv/bin/python python3; do
+                command -v "\$py" >/dev/null 2>&1 && exec "\$py" -u /seed-script/seed_geoinfo.py "\$@"
+              done
+              echo "no python found" >&2; exit 1
+            - seed
           args: ${args_json}
           env:
             - name: INVENIO_URL
@@ -63,9 +73,10 @@ spec:
             - name: NMBGMR_LOGO_DIR
               value: /seed-logos
           resources:
-            # files (up to --max-file-mb, default 250) are held in memory while uploading
-            requests: {cpu: "500m", memory: "2Gi", ephemeral-storage: "1Gi"}
-            limits: {cpu: "500m", memory: "2Gi", ephemeral-storage: "1Gi"}
+            # files (up to --max-file-mb, default 250) are held in memory while uploading,
+            # plus their text extraction
+            requests: {cpu: "1", memory: "3Gi", ephemeral-storage: "1Gi"}
+            limits: {cpu: "1", memory: "3Gi", ephemeral-storage: "1Gi"}
           volumeMounts:
             - {name: script, mountPath: /seed-script}
             - {name: logos, mountPath: /seed-logos}

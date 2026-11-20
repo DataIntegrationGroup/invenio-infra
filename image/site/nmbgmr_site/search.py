@@ -9,7 +9,11 @@ permission filter: callers only ever see records they're allowed to see.
 from invenio_search.engine import dsl
 
 ROI_FIELD = "custom_fields.nmbgmr:region_of_interest"
+PRECISION_FIELD = "custom_fields.nmbgmr:region_precision"
+SERIES_FIELD = "custom_fields.nmbgmr:series"
+DATE_FIELD = "metadata.publication_date_range"
 RELATIONS = ("intersects", "within")
+PRECISIONS = ("all", "footprint")
 
 
 class BBoxError(ValueError):
@@ -52,3 +56,26 @@ def bbox_filter(bbox, relation="intersects"):
 def has_region_filter():
     """Records that have a region of interest at all."""
     return dsl.Q("exists", field=ROI_FIELD)
+
+
+def precision_filter(precision):
+    """"footprint": leave out county-level (approximate) regions. Records without the
+    flag are mapped footprints."""
+    if precision == "footprint":
+        return ~dsl.Q("term", **{PRECISION_FIELD: "county"})
+    return None
+
+
+def series_filter(series):
+    return dsl.Q("terms", **{SERIES_FIELD: list(series)}) if series else None
+
+
+def year_filter(year_from, year_to):
+    if not year_from and not year_to:
+        return None
+    rng = {}
+    if year_from:
+        rng["gte"] = f"{int(year_from):04d}-01-01"
+    if year_to:
+        rng["lte"] = f"{int(year_to):04d}-12-31"
+    return dsl.Q("range", **{DATE_FIELD: rng})

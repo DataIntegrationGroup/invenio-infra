@@ -2,6 +2,7 @@
 
 UI:   GET /map-search
 API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=intersects&q=...
+      GET|PUT /api/nmbgmr/fulltext/<record id>   (PDF text for full-text search; admins)
 
 Both are registered through Invenio entry points (see pyproject.toml).
 """
@@ -11,7 +12,19 @@ from flask_menu import current_menu
 from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 
-from .search import ROI_FIELD, RELATIONS, BBoxError, bbox_filter, has_region_filter, parse_bbox
+from . import fulltext
+from .search import (
+    PRECISIONS,
+    RELATIONS,
+    ROI_FIELD,
+    BBoxError,
+    bbox_filter,
+    has_region_filter,
+    parse_bbox,
+    precision_filter,
+    series_filter,
+    year_filter,
+)
 
 SORTS = ("bestmatch", "newest", "oldest", "mostviewed", "mostdownloaded", "number", "number-desc")
 MAX_SIZE = 500
@@ -33,7 +46,8 @@ def create_ui_blueprint(app):
 
 
 def finalize_app(app):
-    """Add "Map search" to the main menu, after Communities."""
+    """Add "Map search" to the main menu, after Communities; hook in full-text indexing."""
+    fulltext.install()
     current_menu.submenu("main.map_search").register(
         endpoint="nmbgmr_site.map_search",
         text=_("Map search"),
@@ -71,6 +85,8 @@ def _slim(hit):
         "number": custom.get("nmbgmr:number"),
         "counties": custom.get("nmbgmr:counties", []),
         "region_of_interest": custom.get("nmbgmr:region_of_interest"),
+        # "county" = rough region from the counties a report names; else a mapped footprint
+        "region_precision": custom.get("nmbgmr:region_precision") or "footprint",
         "links": {
             "self": hit.get("links", {}).get("self"),
             "self_html": hit.get("links", {}).get("self_html"),
@@ -86,7 +102,10 @@ def search_records():
                 a region of interest.
       relation  "intersects" (default) or "within"
       q         optional full-text query, same syntax as /api/records
-      sort      bestmatch | newest | oldest | mostviewed | mostdownloaded
+      series    series name(s), comma-separated, e.g. "Bulletin,Circular"
+      year_from / year_to   publication year range (inclusive)
+      precision "all" (default) or "footprint" (leave out county-level regions)
+      sort      bestmatch | newest | oldest | mostviewed | mostdownloaded | number | number-desc
       page/size paging; size up to 500
     """
     args = request.args
@@ -103,10 +122,19 @@ def search_records():
         sort = args.get("sort") or ("bestmatch" if q else "newest")
         if sort not in SORTS:
             raise BBoxError(f"sort must be one of: {', '.join(SORTS)}")
+        precision = args.get("precision", "all")
+        if precision not in PRECISIONS:
+            raise BBoxError(f"precision must be one of: {', '.join(PRECISIONS)}")
+        series = [v.strip() for v in args.get("series", "").split(",") if v.strip()]
+        year_from = _int_arg("year_from", 0, 0, 9999) or None
+        year_to = _int_arg("year_to", 0, 0, 9999) or None
     except BBoxError as e:
         return _error(str(e))
 
     extra_filter = bbox_filter(bbox, relation) if bbox else has_region_filter()
+    for extra in (precision_filter(precision), series_filter(series), year_filter(year_from, year_to)):
+        if extra is not None:
+            extra_filter &= extra
     result = current_rdm_records_service.search(
         g.identity,
         params={"q": q, "sort": sort, "page": page, "size": size},
@@ -120,6 +148,7 @@ def search_records():
             "size": size,
             "bbox": list(bbox) if bbox else None,
             "relation": relation,
+            "precision": precision,
             "field": ROI_FIELD,
             "hits": [_slim(h) for h in data["hits"]["hits"]],
         }
@@ -130,4 +159,5 @@ def create_api_blueprint(app):
     """API blueprint (mounted under /api)."""
     bp = Blueprint("nmbgmr_site_api", __name__)
     bp.add_url_rule("/nmbgmr/map-search", "map_search", search_records, methods=["GET"])
+    bp.add_url_rule("/nmbgmr/fulltext/<recid>", "fulltext", fulltext.fulltext_api, methods=["GET", "PUT"])
     return bp

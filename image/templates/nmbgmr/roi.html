@@ -5,12 +5,15 @@
     basemap, zoomed to the region, with the New Mexico outline for context. Leaflet is
     served from the image's static files (same origin, as the CSP requires).
 -#}
-<dt class="ui mini header">{{ _("Region of interest") }}</dt>
+<dt class="ui mini header">{{ _("Approximate region (county-level)") if roi_is_county else _("Region of interest") }}</dt>
 <dd class="nmbgmr-roi">
   <link rel="stylesheet" href="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.css') }}">
   <script src="{{ url_for('static', filename='nmbgmr/leaflet-1.9.4/leaflet.js') }}"></script>
   <div id="nmbgmr-roi-map" role="img" aria-label="{{ _('Map of the region of interest') }}"
        style="height:230px;border:1px solid #ecd3c7;border-radius:6px;margin:.25rem 0"></div>
+  {%- if roi_is_county %}
+  <div style="font-size:.8em;color:#5c4a44;margin:.3rem 0">{{ _("Outline of the counties this publication covers, not a mapped footprint.") }}</div>
+  {%- endif %}
   <div id="nmbgmr-roi-bbox" style="font-size:.8em;color:#5c4a44;margin:.3rem 0"></div>
   <details>
     <summary style="cursor:pointer;font-size:.85em">{{ _("Show WKT") }}</summary>
@@ -19,6 +22,7 @@
   <script>
     (function () {
       var wkt = {{ field_value | tojson }};
+      var county = {{ (roi_is_county or false) | tojson }};
       var NM = [[-109.05,37.0],[-103.002,37.0],[-103.002,36.5],[-103.064,32.0],[-106.619,32.0],
                 [-106.529,31.784],[-108.208,31.784],[-108.208,31.333],[-109.05,31.333],[-109.05,37.0]];
       function parseWKT(w) {
@@ -42,10 +46,12 @@
       }).addTo(map);
       L.polygon(latlngs([NM]), { color: "#a34a36", weight: 1.5, fill: false, interactive: false }).addTo(map);
       var shapes = L.featureGroup(polygons.map(function (p) {
-        return L.polygon(latlngs(p), { color: "#1d6f75", weight: 2, fillOpacity: 0.25 });
+        return L.polygon(latlngs(p), county
+          ? { color: "#1d6f75", weight: 2, dashArray: "6 5", fillOpacity: 0.08 }
+          : { color: "#1d6f75", weight: 2, fillOpacity: 0.25 });
       })).addTo(map);
       var b = shapes.getBounds();
-      map.fitBounds(b, { maxZoom: 12, padding: [16, 16] });
+      map.fitBounds(b, { maxZoom: county ? 9 : 12, padding: [16, 16] });
       // Small regions get a zoom-out link to see them in the context of the state.
       var ctl = L.control({ position: "topright" });
       ctl.onAdd = function () {

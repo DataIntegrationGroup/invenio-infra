@@ -19,9 +19,16 @@ communities chosen by keywords.
 
 Geologic maps get their footprint polygon (region of interest + metadata.locations),
 quadrangle and counties from the NMBGMR map portal (maps.nmt.edu ArcGIS services). Other
-series get counties and quadrangles detected in their title/abstract.
+series get counties and quadrangles detected in their title/abstract, and the outline of
+those counties (from the same portal) as a rough, county-level region of interest
+(nmbgmr:region_precision = "county") so map search covers them too.
 
-Standard library only. Polite: one request per second to geoinfo.nmt.edu.
+The text of each PDF is extracted (pdftotext if installed, else pypdf) and sent to the
+instance's full-text endpoint (PUT /api/nmbgmr/fulltext/<id>) so searches match words inside
+the publications. --fulltext does the same for already-imported records that have no text
+yet, downloading their PDFs from Invenio.
+
+Standard library only (plus pypdf when pdftotext isn't installed). Polite: one request per second to geoinfo.nmt.edu.
 
     # Preview (writes nothing)
     python3 scripts/seed_geoinfo.py --series ofr,bulletin,circular --count 20 --dry-run
@@ -34,6 +41,9 @@ Standard library only. Polite: one request per second to geoinfo.nmt.edu.
     # Only create communities and file already-imported records into them
     python3 scripts/seed_geoinfo.py --communities-only
 
+    # Backfill: county-level regions (metadata refresh) and PDF text for everything imported
+    python3 scripts/seed_geoinfo.py --update --fulltext --count 10000
+
 Re-running is safe: publications already imported (matched on the GeoInfo URL stored as an
 identifier) are not duplicated. Ones imported without files get a new version with files,
 --update refreshes metadata/custom fields of already-imported records in place, and every
@@ -44,9 +54,13 @@ from __future__ import annotations
 
 import argparse
 import html
+import io
 import json
+import logging
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import unicodedata
@@ -551,6 +565,77 @@ def counties_for_rings(rings):
     return sorted(n for n in names if n)
 
 
+_COUNTY_SHAPES = None
+
+
+def county_shapes():
+    """County outlines (WGS84, generalized to ~500 m), by county name. Fetched once."""
+    global _COUNTY_SHAPES
+    if _COUNTY_SHAPES is None:
+        feats = arcgis_query(
+            COUNTIES_LAYER, where="1=1", outFields="NAME", outSR=4326, geometryPrecision=4,
+            maxAllowableOffset=0.005, returnGeometry="true",
+        )
+        shapes = {}
+        for f in feats:
+            name = _COUNTY_BY_KEY.get(fold(f["attributes"].get("NAME") or "").upper())
+            rings = (f.get("geometry") or {}).get("rings")
+            if name and rings:
+                shapes.setdefault(name, []).extend(rings_to_polygons(rings))
+        _COUNTY_SHAPES = shapes
+    return _COUNTY_SHAPES
+
+
+def county_region(counties):
+    """Polygons outlining the named counties: a rough region of interest for publications
+    without a mapped footprint. A county outline that generalization left self-intersecting
+    (the search index would reject it) is replaced by its bounding box."""
+    polygons = []
+    for name in counties or []:
+        for poly in county_shapes().get(name, []):
+            polygons.append(poly if all(_is_simple(r) for r in poly) else [_bbox_ring(poly[0])])
+    return polygons or None
+
+
+def _bbox_ring(ring):
+    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+    w, e, s_, n = min(xs), max(xs), min(ys), max(ys)
+    return [[w, s_], [e, s_], [e, n], [w, n], [w, s_]]
+
+
+def _orient(a, b, c):
+    v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return (v > 0) - (v < 0)
+
+
+def _on_segment(a, b, c):
+    return min(a[0], b[0]) <= c[0] <= max(a[0], b[0]) and min(a[1], b[1]) <= c[1] <= max(a[1], b[1])
+
+
+def _segments_meet(p1, p2, p3, p4):
+    o1, o2, o3, o4 = _orient(p1, p2, p3), _orient(p1, p2, p4), _orient(p3, p4, p1), _orient(p3, p4, p2)
+    if o1 != o2 and o3 != o4:
+        return True
+    return ((o1 == 0 and _on_segment(p1, p2, p3)) or (o2 == 0 and _on_segment(p1, p2, p4))
+            or (o3 == 0 and _on_segment(p3, p4, p1)) or (o4 == 0 and _on_segment(p3, p4, p2)))
+
+
+def _is_simple(ring):
+    """True if a closed ring has no repeated vertices and no crossing/touching edges."""
+    pts = [tuple(p) for p in (ring[:-1] if list(ring[0]) == list(ring[-1]) else ring)]
+    n = len(pts)
+    if n < 3 or len(set(pts)) != n:
+        return False
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue  # adjacent through the closing point
+            if _segments_meet(a, b, pts[j], pts[(j + 1) % n]):
+                return False
+    return True
+
+
 def _signed_area(ring):
     return sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:])) / 2
 
@@ -663,6 +748,18 @@ def to_invenio(pub, with_files):
         # metadata.locations only accepts Polygon (not MultiPolygon): one feature per part.
         meta["locations"] = {"features": [
             {"geometry": {"type": "Polygon", "coordinates": p}, "place": place} for p in polygons]}
+        cf["nmbgmr:region_precision"] = "footprint"
+    elif pub.get("counties"):
+        # No mapped footprint: outline the counties it covers (approximate, flagged as such;
+        # not added to metadata.locations, which readers would take as precise).
+        try:
+            polygons = county_region(pub["counties"])
+        except Exception as e:  # noqa: BLE001
+            print(f"    ! county outline lookup failed: {e}", file=sys.stderr)
+            polygons = None
+        if polygons:
+            cf["nmbgmr:region_of_interest"] = to_wkt(polygons)
+            cf["nmbgmr:region_precision"] = "county"
 
     return {
         "access": {"record": "public", "files": "public"},
@@ -693,14 +790,69 @@ def pick_files(pub, max_mb, max_files):
     return files[:max_files]
 
 
+# --------------------------------------------------------------------------- PDF text
+
+FULLTEXT_MAX_CHARS = 2_000_000
+logging.getLogger("pypdf").setLevel(logging.ERROR)
+
+
+def pdf_text(content, budget_s=240):
+    """Text layer of a PDF (scanned pages without OCR have none), or None."""
+    raw = None
+    if shutil.which("pdftotext"):
+        try:
+            raw = subprocess.run(["pdftotext", "-q", "-enc", "UTF-8", "-", "-"], input=content,
+                                 capture_output=True, timeout=budget_s).stdout.decode("utf-8", "replace")
+        except (subprocess.TimeoutExpired, OSError):
+            raw = None
+    if raw is None:
+        try:
+            import pypdf
+        except ImportError:
+            return None
+        start, parts, total = time.monotonic(), [], 0
+        try:
+            for page in pypdf.PdfReader(io.BytesIO(content)).pages:
+                if time.monotonic() - start > budget_s or total > FULLTEXT_MAX_CHARS:
+                    break
+                try:
+                    t = page.extract_text() or ""
+                except Exception:  # noqa: BLE001 - one bad page shouldn't lose the rest
+                    t = ""
+                parts.append(t)
+                total += len(t)
+        except Exception:  # noqa: BLE001
+            if not parts:
+                return None
+        raw = "\n".join(parts)
+    return clean_text(raw)
+
+
+def clean_text(raw):
+    t = re.sub(r"(\w)-\n(\w)", r"\1\2", raw or "")  # re-join words hyphenated across lines
+    t = re.sub(r"([.\-_·])(?:\s?\1){3,}", " ", t)  # table-of-contents leaders
+    t = re.sub(r"[ \t\f\r\v]+", " ", t)
+    t = re.sub(r"\n[ \n]*\n", "\n\n", t).strip()
+    if len(re.findall(r"[A-Za-z]{3,}", t[:50000])) < 20:  # no real text layer
+        return None
+    return t[:FULLTEXT_MAX_CHARS]
+
+
+def download(url, timeout=600):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
 # --------------------------------------------------------------------------- Invenio
 
 
 class Invenio:
-    def __init__(self, base, token):
+    def __init__(self, base, token, fulltext=True):
         self.base = base.rstrip("/")
         self.token = token
         self.community_ids = {}
+        self.fulltext = fulltext  # extract PDF text and send it to the full-text endpoint
 
     def call(self, method, path, **kw):
         return http(method, f"{self.base}/api{path}", token=self.token, **kw)
@@ -819,9 +971,7 @@ class Invenio:
         key = f.get("key") or urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path))
         qkey = urllib.parse.quote(key)
         try:
-            req = urllib.request.Request(f["url"], headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=600) as resp:
-                content = resp.read()
+            content = download(f["url"])
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(f"download from GeoInfo failed: {e}") from e
         s, p = self.call("POST", f"/records/{rid}/draft/files", body=[{"key": key}])
@@ -837,7 +987,43 @@ class Invenio:
         s, p = self.call("POST", f"/records/{rid}/draft/files/{qkey}/commit")
         if s not in (200, 201):
             raise RuntimeError(f"commit {key} ({s}): {p}")
-        return key
+        return key, content
+
+    # ---- full text
+
+    def fulltext_chars(self, rid):
+        """Characters of PDF text stored for a record; None if the endpoint isn't there."""
+        s, p = self.call("GET", f"/nmbgmr/fulltext/{rid}")
+        return p.get("chars", 0) if s == 200 and isinstance(p, dict) else None
+
+    def put_fulltext(self, rid, texts):
+        text = "\n\n".join(t for t in texts if t)
+        if not text:
+            return 0
+        s, p = self.call("PUT", f"/nmbgmr/fulltext/{rid}", data=text.encode("utf-8"),
+                         content_type="text/plain; charset=utf-8", timeout=300)
+        if s != 200:
+            raise RuntimeError(f"full-text upload failed ({s}): {str(p)[:200]}")
+        return p.get("chars", 0)
+
+    def backfill_fulltext(self, rid, max_mb):
+        """Extract text from a published record's PDFs (downloaded from Invenio) if it has
+        none yet. Returns characters stored, 0 if there was nothing to do, None if the
+        instance has no full-text endpoint."""
+        chars = self.fulltext_chars(rid)
+        if chars is None or chars > 0:
+            return None if chars is None else 0
+        s, p = self.call("GET", f"/records/{rid}/files")
+        entries = p.get("entries", []) if s == 200 and isinstance(p, dict) else []
+        texts = []
+        for e in entries:
+            if not e.get("key", "").lower().endswith(".pdf") or (e.get("size") or 0) > max_mb * 1024 * 1024:
+                continue
+            try:
+                texts.append(pdf_text(download(e["links"]["content"])))  # public: no token
+            except Exception as ex:  # noqa: BLE001
+                print(f"    ! text of {e.get('key')}: {ex}")
+        return self.put_fulltext(rid, texts)
 
     def create(self, record, files, cover=None):
         status, draft = self.call("POST", "/records", body=record)
@@ -899,17 +1085,21 @@ class Invenio:
     def _upload_and_publish(self, rid, record, files, discard_if_no_files=False, cover=None):
         uploaded = 0
         preview = None
+        texts = []
         if cover:  # cover / map image first; it becomes the record's default preview
             try:
-                preview = self.upload(rid, cover)
+                preview, _ = self.upload(rid, cover)
                 print(f"    cover {preview}")
             except Exception as e:  # noqa: BLE001
                 print(f"    ! cover: {e}")
         for f in files:
             try:
-                key = self.upload(rid, f)
+                key, content = self.upload(rid, f)
                 print(f"    file {key} ({f['size'] / 1e6:.1f} MB)")
                 uploaded += 1
+                if self.fulltext and key.lower().endswith(".pdf"):
+                    texts.append(pdf_text(content))
+                del content
             except Exception as e:  # noqa: BLE001
                 print(f"    ! {f['url'].rsplit('/', 1)[-1]}: {e}")
         if discard_if_no_files and uploaded == 0:
@@ -928,6 +1118,13 @@ class Invenio:
         status, pub = self.call("POST", f"/records/{rid}/draft/actions/publish")
         if status not in (200, 202):
             raise RuntimeError(f"publish {rid} failed ({status}): {pub}")
+        if any(texts):
+            try:
+                print(f"    full text: {self.put_fulltext(rid, texts):,} characters")
+            except RuntimeError as e:
+                print(f"    ! {e}")
+        elif texts:
+            print("    full text: none (no text layer in the PDFs)")
         return rid, uploaded
 
 
@@ -984,6 +1181,16 @@ def import_one(inv, series_key, number, args):
             rid, n = inv.create(record, files, cover=cover)
             print(f"+ {label} -> {inv.base}/records/{rid}  ({n} files)")
             result = "created"
+        if existing and args.fulltext:  # a no-op when the record already has text
+            try:
+                chars = inv.backfill_fulltext(rid, args.max_file_mb)
+                if chars is None:
+                    print("    ! this instance has no full-text endpoint; skipping --fulltext")
+                    args.fulltext = False
+                elif chars:
+                    print(f"    full text: {chars:,} characters")
+            except RuntimeError as e:
+                print(f"    ! {e}")
         added = inv.add_to_communities(rid, slugs)
         if added:
             print(f"    communities: +{', +'.join(added)}")
@@ -1008,6 +1215,10 @@ def main():
                     help="first delete unpublished drafts left by earlier failed imports")
     ap.add_argument("--update", action="store_true",
                     help="refresh metadata and custom fields of already-imported records in place")
+    ap.add_argument("--fulltext", action="store_true",
+                    help="also extract PDF text for already-imported records that have none")
+    ap.add_argument("--no-fulltext", action="store_true",
+                    help="don't extract PDF text for full-text search")
     ap.add_argument("--dry-run", action="store_true", help="print what would happen; write nothing")
     args = ap.parse_args()
 
@@ -1023,7 +1234,7 @@ def main():
         base, token = os.environ.get("INVENIO_URL"), os.environ.get("INVENIO_TOKEN")
         if not base or not token:
             sys.exit("Set INVENIO_URL and INVENIO_TOKEN (or use --dry-run).")
-        inv = Invenio(base, token)
+        inv = Invenio(base, token, fulltext=not args.no_fulltext)
         inv.check()
         if args.cleanup_drafts:
             print(f"deleted {inv.cleanup_drafts()} leftover drafts")

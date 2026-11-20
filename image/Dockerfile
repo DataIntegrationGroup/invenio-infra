@@ -20,6 +20,11 @@ COPY ./site/ ./site/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --python .venv/bin/python --no-deps ./site
 
+# NMBGMR: PDF text extraction for full-text search (scripts/seed_geoinfo.py runs in this
+# image as a Job). Pure Python, no dependencies.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python .venv/bin/python --no-deps "pypdf==7.1.1"
+
 COPY ./docker/uwsgi/ ${INVENIO_INSTANCE_PATH}
 COPY ./invenio.cfg ${INVENIO_INSTANCE_PATH}
 COPY ./templates/ ${INVENIO_INSTANCE_PATH}/templates/

@@ -13,8 +13,13 @@ account; creating or editing records needs a personal access token (user menu &r
 <h2>Map search API</h2>
 <p><code>GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat</code> returns records whose region of interest
 touches the box (WGS84 degrees). Options: <code>relation=within</code> for regions entirely inside the box,
-<code>q=</code> for keywords, <code>sort=</code> (bestmatch, newest, oldest, mostviewed, mostdownloaded),
-<code>page=</code> and <code>size=</code> (up to 500). Without <code>bbox</code> it lists every record with a region.</p>
+<code>q=</code> for keywords (also matched inside publications' PDF text),
+<code>series=</code> (comma-separated, e.g. <code>Bulletin,Circular</code>), <code>year_from=</code> /
+<code>year_to=</code>, <code>precision=footprint</code> to leave out county-level (approximate) regions,
+<code>sort=</code> (bestmatch, newest, oldest, mostviewed, mostdownloaded, number, number-desc),
+<code>page=</code> and <code>size=</code> (up to 500). Without <code>bbox</code> it lists every record with a region.
+Each hit's <code>region_precision</code> is <code>footprint</code> (a mapped outline) or <code>county</code>
+(the outline of the counties the publication covers).</p>
 <p>Example: <a href="/api/nmbgmr/map-search?bbox=-107.2,33.8,-106.6,34.4">/api/nmbgmr/map-search?bbox=-107.2,33.8,-106.6,34.4</a></p>
 
 <h2>Export formats</h2>
