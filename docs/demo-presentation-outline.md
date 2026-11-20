@@ -26,20 +26,26 @@ draft to turn into a deck; the sections before it are context and constraints.
 - Photo credit if the home-page photo appears on a slide: "San Ysidro anticline, Sandoval
   County. Photo: Adam Read, NMBGMR".
 - Screenshots: capture from the live site at 2x (list under "Screenshots to capture").
+- Title-page covers for older publications were built but not yet deployed when this was
+  updated. Check `/series/bulletins`: if the older Bulletins show their title pages, describe
+  them as covers; if they show red "NMBGMR Bulletin 29" placeholders, don't mention covers.
 
 ## Key facts (as of 2026-11-20, verify before use)
 
 | | |
 |---|---|
-| Records | 729 publications imported from GeoInfo; 722 with files (PDFs, plates, map packages) |
+| Records | 735: 729 publications imported from GeoInfo (722 with files: PDFs, plates, map packages) + 6 supplemental datasets |
 | By series | Open-file Reports 200, Open-file Geologic Maps 198, Circulars 162, Bulletins 112, Memoirs 51, Geologic Maps 6 |
-| On the map | 566 of 729 records (78%): 194 mapped footprints (geologic maps) + county-level areas for reports. Up from 399 before the PDF text was used to locate reports |
+| On the map | 568 records (78% of publications): 194 mapped footprints (geologic maps) + county-level areas for reports. Up from 399 before the PDF text was used to locate reports |
 | Full-text search | Text of the PDFs is searchable: "Abo Formation" finds 160 records, "Santa Fe Group" 190, "Ogallala" 66, most only mentioning it inside the report. Results show the matching passage ("In the PDF: ...") |
 | Located from the PDF text | 167 reports got a location from the counties their text keeps naming (e.g. OFR on the Fra Cristobal Range: Sierra County) |
 | Abstracts from the PDF text | 36 records now show the report's own abstract instead of a generated summary |
 | Communities | 6: NMBGMR Publications (all) + Hydrogeology & Water, Petroleum & Energy, Mining & Minerals, Geologic Mapping & Stratigraphy, Geothermal; each with its own logo |
 | DOIs | 690 records carry the Bureau's existing DOIs (10.58799/...); record pages, citations, exports, the harvesting feed and Google Scholar tags include them. The other 39 have no DOI on GeoInfo either |
-| Standards | OAI-PMH harvesting (libraries, catalogs, Google Scholar), DataCite/Dublin Core/BibTeX/CSL exports, REST API |
+| Standards | OAI-PMH harvesting (libraries, catalogs, Google Scholar), DataCite/Dublin Core/BibTeX/CSL exports, REST API; Google Scholar tags now include the publication date and report series/number |
+| Browsing | Series pages with covers in number order (e.g. 112 Bulletins, 1949-2024), author pages (publications, years, co-authors), previous/next within a series, "Recently published" on the home page |
+| Supplemental data | 6 datasets from the GeoInfo Data Repository (e.g. Bulletin 162's water-level tables, Bulletin 163's appendices) as their own records, linked both ways to their publication |
+| Covers | Publications with a cover image show it in series pages and search results; for the rest, covers rendered from each PDF's title page (**pending: verify they're live before presenting**; see constraints) |
 | Speed | Map search answers in well under a second (was 3-18 s) |
 
 ## Outline
@@ -57,9 +63,11 @@ Presenter, date. Background: the home-page hero photo.
 ### 3. What we built (one sentence + three pillars)
 "A searchable, map-enabled repository holding the Bureau's publication catalog, built on
 InvenioRDM, the open-source platform behind CERN's Zenodo."
-- **Find:** full-text search inside PDFs, map search, filters by series, county, date.
+- **Find:** full-text search inside PDFs, map search, filters by series, county, date; browse
+  by series (covers in number order) or by author.
 - **Trust and cite:** DOIs, permanent links, standard citations and exports.
-- **Grow:** communities by topic, staff uploads with review, room for datasets.
+- **Grow:** communities by topic, staff uploads with review, supplemental datasets linked to
+  their publications.
 
 ### 4. Live demo (see the demo script below)
 Slide is just a title and the URL, then switch to the browser.
@@ -69,7 +77,15 @@ Slide is just a title and the URL, then switch to the browser.
   matched, highlighted ("In the PDF: The Abo Formation of Permian age directly overlies...").
 - Points: a 1974 open-file report is now findable by a formation, well or place it discusses on
   page 40, not just by its title, and the result shows why it matched.
-- Filters down the left: series, county, date, file type.
+- Results show each publication's cover; filters down the left: series, county, date, file type.
+
+### 5b. Browsing like a catalog: series and authors
+- Screenshot: `/series/bulletins`, the cover grid in number order (112 Bulletins, 1949-2024).
+- Screenshot: an author page, e.g. R. F. Broadhead: their publications, years, series and
+  co-authors.
+- Points: the familiar GeoInfo "by series, by number" view, but with covers; every author
+  name on the site leads to that author's page; record pages step to the previous/next
+  number in the series.
 
 ### 6. Finding things: the map
 - Screenshot: map search with satellite imagery, footprints colored by series, the state
@@ -85,10 +101,19 @@ Slide is just a title and the URL, then switch to the browser.
 - Screenshot: Cedar Hill geologic map record: cover, PDF preview, sidebar facts (series,
   scale, counties, quadrangles), order-a-print button, satellite region map, related
   publications.
-- Points: everything GeoInfo shows plus a preview, the DOI, a citation in any style, and
-  "other publications covering this quadrangle or county."
+- Points: everything GeoInfo shows plus a preview, the DOI, a citation box near the top in any
+  style, and "other publications covering this quadrangle or county."
+- Files are labeled in plain language (Map sheet, Report, Plate 2, ArcGIS Pro map package);
+  maps have "View the map sheet full screen" (zoomable, crisp).
+- Reports open on their PDF; previous/next in the series at the top of the sidebar.
 - Where GeoInfo had no abstract, many records now show the report's own abstract, taken from
   the PDF.
+
+### 7b. Publications and their data
+- Screenshot: Bulletin 162's record with its "Supplemental data" dataset linked, and the
+  dataset record (water-level tables as CSV/XLS) linking back.
+- Points: data that supported a report sits next to it, citable and on the map; this is how
+  the repository grows from publications into data.
 
 ### 8. Communities and contributing
 - Screenshot: communities page with the topic logos.
@@ -110,6 +135,8 @@ Slide is just a title and the URL, then switch to the browser.
 - **Address:** a real domain, e.g. repository.nmbgmr.nmt.edu (needs DNS from NMT IT).
 - **Sign-in:** NMT accounts (Microsoft) and/or ORCID for staff and authors.
 - **Email:** an outgoing mail service for sign-up and review notifications.
+- **More data:** the 6 supplemental datasets came only from links on publication pages; the
+  rest of the GeoInfo Data Repository could follow.
 - **Content review:** staff pass over imported metadata: 163 records still without a location
   (mostly lab analyses and statewide reports) and 129 with a generated summary instead of an
   abstract; scanned PDFs without a text layer need OCR to become searchable.
@@ -124,34 +151,43 @@ Slide is just a title and the URL, then switch to the browser.
 
 Rehearse once on the day: the import may still be changing counts.
 
-1. **Home page** `/` - hero, "Browse by series" cards, "Explore by topic" buttons.
+1. **Home page** `/` - hero, "Browse by series" cards, "Recently published" covers,
+   "Explore by topic" buttons.
 2. **Full-text search** - search `"Abo Formation"` (with quotes). Point at the "In the PDF:"
    passages under each result; open one whose title doesn't mention the formation.
 3. **Filters** - on the results page, filter Series = Bulletin and a County; show the date
    histogram.
-4. **Browse a series in order** - home page, click "Bulletins": sorted by number like GeoInfo.
+4. **Browse a series** - home page, click "Bulletins": `/series/bulletins`, covers in number
+   order. Open one, then use "← Bulletin … · Bulletin … →" in the sidebar to step through the
+   series. Click an author's name to reach their author page.
 5. **Map search** `/map-search` - satellite basemap; toggle "Geologic map (1:500,000)" and
    "Counties"; draw a box around Socorro; hover a footprint; type `Mancos` to bring in reports
    located by county.
 6. **A geologic map record** `/records/49893-r7c29` (Cedar Hill 7.5' quadrangle) - preview,
-   sidebar facts, satellite region map (switch to Topo, then "NM" to zoom out), related
-   publications, "Order a print", the DOI, Cite (choose APA), Export (BibTeX).
+   sidebar facts, the Citation box (choose APA), the file labels, "View the map sheet full
+   screen" and zoom in, satellite region map (switch to Topo, then "NM" to zoom out), related
+   publications, "Order a print", the DOI, Export (BibTeX).
 7. **A report located from its text** `/records/vh0wf-dzv75` (southern Fra Cristobal Range):
    GeoInfo gave no county; the report's text did (Sierra County), so it appears on the map
    with an "approximate region".
-8. **Communities** `/communities` - topic logos; open Geothermal.
-9. Optional, for technical managers: `/oai2d?verb=Identify` and `/help/api`.
+8. **Publication + data** - Bulletin 162 (open from `/series/bulletins`): follow its
+   "Supplemental data" link to the dataset record and back.
+9. **Communities** `/communities` - topic logos; open Geothermal.
+10. Optional, for technical managers: `/oai2d?verb=Identify` and `/help/api`.
 
 Backup plan: if the site or network is down, use the screenshots in slides 5-8.
+Timing: this is now 10 steps; if the slot is short, drop 7 and 10 and keep 4 brief.
 
 ## Screenshots to capture
 
 At 1280x800, device scale 2, from the live site:
 - Home page (hero + series cards).
-- Search results for `"Abo Formation"`, with the "In the PDF" passages and the filter
+- Search results for `"Abo Formation"`, with covers, the "In the PDF" passages and the filter
   sidebar visible.
+- `/series/bulletins` (cover grid) and an author page (e.g. `/authors/Broadhead%2C%20R.%20F.`).
+- Bulletin 162 record and its supplemental dataset record.
 - Map search: satellite, overlays on, a drawn area with results listed.
-- Record page `/records/49893-r7c29` (full page).
+- Record page `/records/49893-r7c29` (full page: citation box, file labels, map button).
 - Record page `/records/vh0wf-dzv75`, sidebar with the county-level region map.
 - Communities page.
 - Cite dialog showing an APA citation with the DOI.
