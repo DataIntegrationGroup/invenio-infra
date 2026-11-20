@@ -173,6 +173,38 @@ records search queries it (at lower weight than title/abstract) and leaves it ou
 so a search for a formation, well or place finds reports that only mention it inside. Scanned
 PDFs without a text layer contribute nothing (no OCR).
 
+Text is sent page by page; a page map (`nmbgmr-fulltext/<id>.pages.json`) records where each
+file and page starts. The "In the PDF:" passages on search results link to
+`/nmbgmr/goto/<id>?text=...`, which finds the passage's page and opens the PDF previewer there
+(`#page=N`). Text imported before page maps existed is re-extracted by
+`scripts/run_import_job.sh --update --fulltext` (until then the passages open the record page).
+
+## Ask the library (Gemini on Vertex AI)
+
+`/ask` answers plain-language questions from the publications (`nmbgmr_site/ask.py`). The
+records search picks the best passages (titles, abstracts, PDF text; same permissions as the
+site), Gemini gets only those, numbered, and must cite them as [n]; each citation opens the PDF
+at its page. The pods call the Vertex AI REST API with their own identity (GKE Workload
+Identity), so there is no API key: `envs/prod/app/ask.tf` enables `aiplatform.googleapis.com`
+and grants the namespace's `default` Kubernetes service account `roles/aiplatform.user`.
+
+- `ask_enabled` (default true), `ask_daily_limit` (default 500 questions/day) in
+  `envs/prod/app/terraform.tfvars`; 30 questions/hour per client address.
+- Models are tried in order (`NMBGMR_ASK_MODELS` in `image/invenio.cfg`, or `ask_models` in
+  tfvars); the first one the project can use is kept. Pin one with
+  `ask_models = ["gemini-2.5-flash"]`.
+- Each question is logged (model, time, passages, cited, token counts):
+  `kubectl -n invenio logs deploy/web | grep "nmbgmr ask"`.
+
+## What do we know about this place?
+
+`/place?lat=..&lon=..` (`nmbgmr_site/place.py`): the geologic unit at the surface, county and
+7.5' quadrangle (NMBGMR map portal), the nearest wells within 10 km with the latest depth to
+water and a hydrograph (Weaver API, `nm_waterlevels_summary` / `nm_waterlevels_timeseries`),
+the maps covering the spot and the reports about the area. Reached by clicking map search,
+from "What else do we know about this place?" under a record's region map, or by clicking the
+place map itself.
+
 ## Publication catalog
 
 - `/series`, `/series/<slug>`: each series as a cover grid in number order (front-page series

@@ -47,6 +47,9 @@ draft to turn into a deck; the sections before it are context and constraints.
 | Supplemental data | 6 datasets from the GeoInfo Data Repository (e.g. Bulletin 162's water-level tables, Bulletin 163's appendices) as their own records, linked both ways to their publication |
 | Covers | Publications with a cover image show it in series pages and search results; for the rest, covers rendered from each PDF's title page (**pending: verify they're live before presenting**; see constraints) |
 | Speed | Map search answers in well under a second (was 3-18 s) |
+| Search lands on the page | "In the PDF:" passages open the PDF at the page where the passage is (**verify after the page re-extraction run**; before it, they open the record page) |
+| Ask the library | `/ask`: plain-language questions answered by Google Gemini (Vertex AI, in the Bureau's Google Cloud project) from passages of the publications, every statement cited and linked to the PDF page. Capped at 500 questions/day (**verify it answers before presenting**) |
+| Place pages | `/place?lat=..&lon=..`: geology at the surface, county/quadrangle, nearest wells with water-level history (NM Water Data Initiative's Weaver API), the maps covering the spot and reports about the area |
 
 ## Outline
 
@@ -87,6 +90,14 @@ Slide is just a title and the URL, then switch to the browser.
   name on the site leads to that author's page; record pages step to the previous/next
   number in the series.
 
+### 5c. Ask the library
+- Screenshot: `/ask` with an answer to "What is the Abo Formation and where is it exposed?",
+  the numbered citations and the Sources list.
+- Points: ask in plain language; the answer comes only from Bureau publications and cites
+  each statement; a citation opens the report at the page it came from. Runs on Google's
+  Gemini inside the Bureau's own Google Cloud project, no outside AI account.
+- *Speaker note:* it's a reading aid, labeled as AI-written; the sources are the authority.
+
 ### 6. Finding things: the map
 - Screenshot: map search with satellite imagery, footprints colored by series, the state
   geologic map overlay.
@@ -96,6 +107,13 @@ Slide is just a title and the URL, then switch to the browser.
   report that keeps mentioning "Sierra County" is placed in Sierra County.
 - Overlays from the Bureau's own map portal: state geologic map, counties, 7.5' quadrangles;
   filters for series and years; fast (under a second).
+
+### 6b. What do we know about this place?
+- Screenshot: `/place?lat=34.06&lon=-106.9` (Socorro): geologic unit, nearest wells with a
+  hydrograph, the geologic maps covering the spot, reports about the area.
+- Points: one click on the map pulls together the Bureau's geologic map, groundwater data
+  from the NM Water Data Initiative and our publications: the kind of answer the public
+  phones in for.
 
 ### 7. A publication page
 - Screenshot: Cedar Hill geologic map record: cover, PDF preview, sidebar facts (series,
@@ -154,7 +172,9 @@ Rehearse once on the day: the import may still be changing counts.
 1. **Home page** `/` - hero, "Browse by series" cards, "Recently published" covers,
    "Explore by topic" buttons.
 2. **Full-text search** - search `"Abo Formation"` (with quotes). Point at the "In the PDF:"
-   passages under each result; open one whose title doesn't mention the formation.
+   passages under each result; click a passage: the PDF opens at that page.
+2b. **Ask the library** `/ask` - click the example "What is the Abo Formation and where is it
+   exposed?"; hover a citation, click one to open the PDF page.
 3. **Filters** - on the results page, filter Series = Bulletin and a County; show the date
    histogram.
 4. **Browse a series** - home page, click "Bulletins": `/series/bulletins`, covers in number
@@ -162,7 +182,8 @@ Rehearse once on the day: the import may still be changing counts.
    series. Click an author's name to reach their author page.
 5. **Map search** `/map-search` - satellite basemap; toggle "Geologic map (1:500,000)" and
    "Counties"; draw a box around Socorro; hover a footprint; type `Mancos` to bring in reports
-   located by county.
+   located by county. Click an empty spot near Socorro, then "What do we know about this
+   place?": geology, wells and hydrograph, maps covering it.
 6. **A geologic map record** `/records/49893-r7c29` (Cedar Hill 7.5' quadrangle) - preview,
    sidebar facts, the Citation box (choose APA), the file labels, "View the map sheet full
    screen" and zoom in, satellite region map (switch to Topo, then "NM" to zoom out), related
