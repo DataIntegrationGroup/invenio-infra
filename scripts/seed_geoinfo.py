@@ -130,7 +130,8 @@ NM_COUNTIES = [
 ]  # must match NM_COUNTIES in envs/prod/app/instance/invenio.cfg
 
 # Community presentation: shared by all communities (see ensure_community).
-LOGO_DIR = Path(__file__).resolve().parent / "community_logos"  # <slug>.png
+LOGO_DIR = Path(os.environ.get("NMBGMR_LOGO_DIR")  # <slug>.png
+                or Path(__file__).resolve().parent / "community_logos")
 COMMUNITY_WEBSITE = "https://geoinfo.nmt.edu/"
 COMMUNITY_ACCESS = {
     "visibility": "public",

@@ -14,7 +14,7 @@ Terraform provisions the GCP platform, then installs InvenioRDM with the upstrea
 | Redis (cache, sessions) | Memorystore for Redis, private service access |
 | OpenSearch | In-cluster (Bitnami subchart) |
 | RabbitMQ | In-cluster (Bitnami subchart) |
-| Uploaded files | Filestore via the GKE CSI driver (`filestore-rwx` class on the project VPC, ReadWriteMany) |
+| Record files | Cloud Storage bucket via its S3-compatible API (invenio-s3, HMAC key); downloads via signed URLs |
 | HTTPS | GKE Gateway → global external Application LB, Certificate Manager managed cert, static IP |
 | Secrets | Secret Manager (DB password) → Kubernetes Secret |
 | Images | Artifact Registry (`<region>-docker.pkg.dev/<project>/invenio`) |
@@ -192,25 +192,30 @@ kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fiel
 
 ## Sample data from GeoInfo
 
-`scripts/seed_geoinfo.py` imports New Mexico Bureau of Geology publications straight from
-[GeoInfo](https://geoinfo.nmt.edu/publications/): Open-file Reports (626), Bulletins (112),
-Circulars (162) and Open-file Geologic Maps, sampled evenly across each series (1930s to
-today), including the custom fields above (`--update` refreshes already-imported records). Each record gets
-title, authors, year, abstract, NMBGMR DOI (`10.58799/...`), a link back to GeoInfo and its
-files (PDFs first; over `--max-file-mb`, default 100, skipped).
+`scripts/seed_geoinfo.py` imports New Mexico Bureau of Geology publications from
+[GeoInfo](https://geoinfo.nmt.edu/publications/): Open-file Reports, Bulletins, Circulars,
+Memoirs, Open-file Geologic Maps and the GM map series. Per publication it records title,
+authors, year, abstract (or a generated description from catalog metadata), DOI, the custom
+fields above, the cover or map image (as the record's preview), the bookstore order link and
+its files (over `--max-file-mb`, default 250, skipped). Maps get footprints, quadrangles and
+counties from the NMBGMR map portal. It also creates the communities (logos, pages, policies).
 
-Records are filed into communities: **NMBGMR Publications** (all) plus topic communities
-picked by keywords in title/abstract: Hydrogeology & Water Resources, Petroleum & Energy,
-Mining & Mineral Resources, Geologic Mapping & Stratigraphy, Geothermal.
-
-Standard library only, 1 request/second to GeoInfo, and re-runs don't duplicate records.
+Re-running never duplicates records; `--update` refreshes metadata of existing ones.
 
 ```bash
-python3 scripts/seed_geoinfo.py --count 20 --dry-run          # preview all series; writes nothing
-export INVENIO_URL=https://<your-host> INVENIO_TOKEN=<personal access token>
-python3 scripts/seed_geoinfo.py --count 20                    # 20 per series
-python3 scripts/seed_geoinfo.py --communities-only            # (re)file existing imports
-python3 scripts/seed_geoinfo.py --series ofr --numbers 48,615 # specific publications
+python3 scripts/seed_geoinfo.py --count 3 --dry-run         # preview; writes nothing
+python3 scripts/seed_geoinfo.py --series ofr --numbers 48,615
+python3 scripts/seed_geoinfo.py --communities-only            # communities only
+```
+
+### Full catalog import (in-cluster)
+
+For the whole catalog (~1,300 publications, many GB) run it inside the cluster as a Job, so
+files move at datacenter speed:
+
+```bash
+INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --count 10000
+kubectl -n invenio logs -f job/geoinfo-import
 ```
 
 Create the token in Invenio under your user menu, **Applications > Personal access tokens**.
@@ -265,9 +270,8 @@ Create the token in Invenio under your user menu, **Applications > Personal acce
 
 ## Known caveats
 
-- **Filestore cost.** `standard-rwx` (Filestore Basic HDD) has a 1 TiB minimum, roughly
-  $200/month. Storing files in GCS through `invenio-s3` (GCS's S3-compatible API with HMAC keys)
-  is cheaper but needs a custom image and config.
+- **HMAC key in state.** The files service account's HMAC secret is in the platform and
+  app Terraform state (and a Kubernetes secret). The state bucket must stay private.
 - **OpenSearch on Autopilot.** Autopilot blocks privileged init containers, so the values
   disable mmap instead of setting `vm.max_map_count`. That's fine at small scale. Elastic
   Cloud or Aiven OpenSearch are the managed alternatives.
