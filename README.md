@@ -33,7 +33,7 @@ envs/prod/
   platform/           GCP resources (state prefix: prod/platform)
   app/                Kubernetes resources and the Helm release (state prefix: prod/app)
 image/                NMBGMR InvenioRDM instance image (config, theme, templates, map search)
-scripts/              build_image.sh, seed_geoinfo.py, reinit_instance.sh
+scripts/              deploy.sh, build_image.sh, seed_geoinfo.py, reinit_instance.sh
 ```
 
 The platform and app layers are separate stacks on purpose: the Kubernetes and Helm
@@ -118,10 +118,12 @@ templates, static pages, logos and the `nmbgmr_site` package (map search). Build
 Build and deploy by tag:
 
 ```bash
-scripts/build_image.sh                       # ~15-25 min; prints image_tag = "..."
-# put image_tag in envs/prod/app/terraform.tfvars, then:
-(cd envs/prod/app && terraform apply)
+scripts/deploy.sh      # build (~15-25 min), set image_tag in terraform.tfvars, terraform apply
 ```
+
+It stops at the first failure, so a failed build leaves `terraform.tfvars` alone. By hand:
+`scripts/build_image.sh` prints `image_tag = "..."`; put that in
+`envs/prod/app/terraform.tfvars` and `terraform apply` in `envs/prod/app`.
 
 After deploying a new image, load content that lives in the database:
 
