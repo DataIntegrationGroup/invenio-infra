@@ -108,7 +108,7 @@ cd envs/prod/app && terraform destroy
 cd ../platform && terraform destroy
 ```
 
-A test stack costs roughly $15-20/day while it runs, mostly the Filestore 1 TiB volume, Cloud SQL and the GKE pods.
+Running costs are mostly Cloud SQL and the GKE pods; record files in Cloud Storage cost a few cents per GB-month (no fixed-size volume).
 
 ## Instance image
 
