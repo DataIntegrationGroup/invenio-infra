@@ -93,9 +93,11 @@
   .nmbgmr-series .ui.card .header { color: var(--nm-terracotta-dark) !important; }
   .nmbgmr-topics { display: flex; flex-wrap: wrap; gap: .6rem; }
   .nmbgmr-topics a.topic {
-    display: inline-block; padding: .55rem .95rem; border-radius: 999px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: .55rem; padding: .3rem .95rem .3rem .3rem;
+    border-radius: 999px; font-weight: 600;
     background: var(--nm-sand); border: 1px solid var(--nm-sand-border); color: var(--nm-ink) !important;
   }
+  .nmbgmr-topics a.topic img { width: 32px; height: 32px; border-radius: 50%; flex: none; background: #fff; box-shadow: 0 0 0 1px var(--nm-sand-border); }
   .nmbgmr-topics a.topic:hover { background: var(--nm-terracotta-dark); color: #fff !important; border-color: var(--nm-terracotta-dark); }
   .nmbgmr-about { background: var(--nm-sand); border: 1px solid var(--nm-sand-border); border-radius: 6px; padding: 1.25rem; }
   .nmbgmr-about h3 { color: var(--nm-terracotta-dark); margin-top: 0; }

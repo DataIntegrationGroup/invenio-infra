@@ -56,10 +56,14 @@
 
     <h2 class="section-title rel-mt-2">{{ _("Explore by topic") }}</h2>
     <div class="nmbgmr-topics">
-      {%- for slug, title in topics %}
-      <a class="topic" href="/communities/{{ slug }}">{{ _(title) }}</a>
+      {#- Icons: 96 px copies of scripts/community_logos (static/images/communities; the
+          umbrella one is just the bureau mark on white, which suits the round crop). #}
+      {%- for slug, title in topics + [("nmbgmr", "All NMBGMR publications")] %}
+      <a class="topic" href="/communities/{{ slug }}">
+        <img src="{{ url_for('static', filename='images/communities/' ~ slug ~ '.png') }}" alt="" width="32" height="32">
+        <span>{{ _(title) }}</span>
+      </a>
       {%- endfor %}
-      <a class="topic" href="/communities/nmbgmr">{{ _("All NMBGMR publications") }}</a>
     </div>
   </div>
 </section>
