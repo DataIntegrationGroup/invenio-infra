@@ -1,0 +1,77 @@
+{#- Search result pages (records search, community records): under each result, the passages
+    of its PDF text where the query matched (from /api/nmbgmr/snippets), and no "Uploaded on"
+    line (for imported publications it's the import date, which reads as a publication date).
+    RDM renders results with React; this watches the results list and decorates it. -#}
+<style>
+  .nmbgmr-snippets { margin: .4rem 0 .2rem; padding: .35rem .6rem; border-left: 3px solid var(--nm-teal, #1d6f75);
+    background: #f6f8f8; font-size: .88rem; color: #3b2a25; }
+  .nmbgmr-snippets .lbl { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #1d6f75; margin-right: .35rem; }
+  .nmbgmr-snippets mark { background: #fbe3a6; color: inherit; padding: 0 .1em; }
+  .nmbgmr-snippets .frag + .frag::before { content: " … "; color: #8a7a74; }
+</style>
+<script>
+  (function () {
+    var LABEL = {{ _("In the PDF:") | tojson }};
+    var pending = null, last = "";
+
+    function query() { return (new URLSearchParams(location.search).get("q") || "").trim(); }
+    function items() {
+      return [].slice.call(document.querySelectorAll(".ui.items > .item")).filter(function (it) {
+        return it.querySelector('h2 a[href*="/records/"]');
+      });
+    }
+    function recid(it) {
+      var m = /\/records\/([a-z0-9]{5}-[a-z0-9]{5})/.exec(it.querySelector('h2 a[href*="/records/"]').getAttribute("href"));
+      return m && m[1];
+    }
+    function hideUploaded(it) {
+      it.querySelectorAll("p, small, span").forEach(function (el) {
+        if (el.children.length === 0 && /^\s*Uploaded on\b/.test(el.textContent)) { el.style.display = "none"; }
+      });
+    }
+
+    function decorate() {
+      pending = null;
+      var its = items(); if (!its.length) { return; }
+      its.forEach(hideUploaded);
+      var q = query();
+      // Drop snippets left on an item React reused for another record or query.
+      its.forEach(function (it) {
+        var box = it.querySelector(".nmbgmr-snippets");
+        if (box && (box.dataset.id !== recid(it) || box.dataset.q !== q)) { box.remove(); }
+      });
+      if (!q) { return; }
+      var todo = its.filter(function (it) { return !it.dataset.nmbgmrSnip || it.dataset.nmbgmrSnip !== q + "|" + recid(it); });
+      if (!todo.length) { return; }
+      var ids = todo.map(recid).filter(Boolean);
+      todo.forEach(function (it) { it.dataset.nmbgmrSnip = q + "|" + recid(it); });
+      var key = q + "|" + ids.join(",");
+      if (key === last) { return; }
+      last = key;
+      fetch("/api/nmbgmr/snippets?" + new URLSearchParams({ q: q, ids: ids.join(",") }),
+            { headers: { Accept: "application/json" }, credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : { snippets: {} }; })
+        .then(function (d) {
+          if (query() !== q) { return; }
+          todo.forEach(function (it) {
+            var id = recid(it), frags = (d.snippets || {})[id];
+            if (!frags || !frags.length || it.querySelector(".nmbgmr-snippets")) { return; }
+            var box = document.createElement("div");
+            box.className = "nmbgmr-snippets"; box.dataset.id = id; box.dataset.q = q;
+            // Fragments are HTML-escaped by the search engine; only <mark> tags are added.
+            box.innerHTML = '<span class="lbl"></span>' + frags.map(function (f) { return '<span class="frag">' + f + "</span>"; }).join("");
+            box.querySelector(".lbl").textContent = LABEL;
+            var after = it.querySelector(".description") || it.querySelector(".creatibutors") || it.querySelector("h2");
+            after.parentNode.insertBefore(box, after.nextSibling);
+          });
+        })
+        .catch(function () {});
+    }
+
+    new MutationObserver(function () { if (!pending) { pending = setTimeout(decorate, 150); } })
+      .observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("popstate", function () { last = ""; setTimeout(decorate, 150); });
+    // Results may already be on the page when this runs.
+    if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", decorate); } else { setTimeout(decorate, 0); }
+  })();
+</script>

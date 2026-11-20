@@ -8,6 +8,10 @@
   {%- if request.endpoint and request.endpoint.rsplit(".", 1)[-1] in ("deposit_create", "deposit_edit", "community_upload") %}
     {%- include "nmbgmr/roi_widget.html" %}
   {%- endif %}
+  {#- PDF-text snippets under search results (records and community record searches). #}
+  {%- if request.endpoint and request.endpoint.rsplit(".", 1)[-1] in ("search", "communities_detail") %}
+    {%- include "nmbgmr/search_snippets.html" %}
+  {%- endif %}
   <a class="logo-link nmbgmr-brand" href="/">
     <img class="nmbgmr-mark" src="{{ url_for('static', filename='images/nmbgmr-mark.png') }}"
          alt="{{ _(config.THEME_SITENAME) }} {{ _('home') }}" />
