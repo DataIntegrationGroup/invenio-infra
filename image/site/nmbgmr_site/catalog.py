@@ -68,10 +68,19 @@ def series_filter(series_value):
     return dsl.Q("term", **{"custom_fields.nmbgmr:series": series_value})
 
 
+def file_keys(files):
+    """File names from a record's "files": the API gives entries as a dict keyed by name,
+    the search index as a list of entries with a "key"."""
+    entries = (files or {}).get("entries") or {}
+    if isinstance(entries, dict):
+        return list(entries.keys())
+    return [e.get("key") for e in entries if isinstance(e, dict) and e.get("key")]
+
+
 def thumb(hit, size="!220,280"):
     """IIIF thumbnail URL of the record's cover / preview image, or None."""
     files = hit.get("files") or {}
-    keys = list((files.get("entries") or {}).keys())
+    keys = file_keys(files)
     key = files.get("default_preview")
     if not key or not _IMAGE.search(key):
         key = next((k for k in keys if k.lower().startswith("cover.") and _IMAGE.search(k)), None)
