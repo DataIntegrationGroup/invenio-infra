@@ -71,7 +71,8 @@
             if (!d || !d.hits.length) { return; }
             box.querySelector(".nmbgmr-recent-grid").innerHTML = d.hits.map(function (c) {
               return '<a class="pub" href="' + esc(c.url) + '"><span class="cover">' +
-                (c.thumb ? '<img src="' + esc(c.thumb) + '" alt="" loading="lazy">' : '<span class="none">' + esc(c.number || "") + "</span>") +
+                (c.thumb ? '<img src="' + esc(c.thumb) + '" alt="" loading="lazy">'
+                         : '<span class="plain"><span class="s">NMBGMR<br>' + esc(c.series || "") + '</span><span class="n">' + esc(c.number || "") + '</span><span class="yr">' + esc(c.year) + "</span></span>") +
                 '</span><span class="num">' + esc((c.series || "") + " " + (c.number || "")) + '</span><span class="t">' + esc(c.title) +
                 '</span><span class="y">' + esc(c.year) + "</span></a>";
             }).join("");

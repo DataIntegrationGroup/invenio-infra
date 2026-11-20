@@ -110,7 +110,11 @@
   .nmbgmr-recent-grid .cover { aspect-ratio: 3 / 4; background: #f3e6df; border: 1px solid var(--nm-sand-border); border-radius: 4px;
     overflow: hidden; display: flex; align-items: center; justify-content: center; }
   .nmbgmr-recent-grid .cover img { width: 100%; height: 100%; object-fit: cover; }
-  .nmbgmr-recent-grid .cover .none { font-weight: 700; font-size: 1.4rem; color: var(--nm-terracotta); }
+  .nmbgmr-recent-grid .cover .plain { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between;
+    padding: .7rem .6rem; background: linear-gradient(160deg, #a34a36 0%, #7a3324 100%); color: #fbe3d9; }
+  .nmbgmr-recent-grid .cover .plain .s { font-size: .62rem; text-transform: uppercase; letter-spacing: .1em; }
+  .nmbgmr-recent-grid .cover .plain .n { font-size: 1.8rem; font-weight: 700; color: #fff; line-height: 1; }
+  .nmbgmr-recent-grid .cover .plain .yr { font-size: .75rem; opacity: .85; }
   .nmbgmr-recent-grid .num { font-weight: 700; color: var(--nm-terracotta-dark); font-size: .8rem; margin-top: .35rem; }
   .nmbgmr-recent-grid .t { font-size: .88rem; line-height: 1.3; color: #1f5c8a; display: -webkit-box; -webkit-line-clamp: 3;
     -webkit-box-orient: vertical; overflow: hidden; }

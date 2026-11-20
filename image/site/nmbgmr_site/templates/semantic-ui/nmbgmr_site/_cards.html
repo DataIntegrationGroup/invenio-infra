@@ -9,7 +9,13 @@
   .nmbgmr-catalog .pub .cover { aspect-ratio: 3 / 4; background: #f3e6df; border: 1px solid #ecd3c7; border-radius: 4px;
     overflow: hidden; display: flex; align-items: center; justify-content: center; }
   .nmbgmr-catalog .pub .cover img { width: 100%; height: 100%; object-fit: cover; }
-  .nmbgmr-catalog .pub .cover .none { font-weight: 700; font-size: 1.6rem; color: #a34a36; text-align: center; padding: .5rem; }
+  /* No cover image: a plain designed cover (series, number, year) instead of an empty box */
+  .nmbgmr-catalog .pub .cover.plain { background: linear-gradient(160deg, #a34a36 0%, #7a3324 100%); border-color: #7a3324;
+    flex-direction: column; justify-content: space-between; align-items: stretch; padding: .8rem .7rem; color: #fbe3d9; }
+  .nmbgmr-catalog .pub .cover.plain .s { font-size: .68rem; text-transform: uppercase; letter-spacing: .1em; }
+  .nmbgmr-catalog .pub .cover.plain .n { font-size: 2.1rem; font-weight: 700; color: #fff; line-height: 1; }
+  .nmbgmr-catalog .pub .cover.plain .yr { font-size: .8rem; opacity: .85; }
+  .nmbgmr-catalog .pub .cover.plain .rule { height: 2px; background: rgba(255,255,255,.35); margin: .4rem 0; }
   .nmbgmr-catalog .pub .num { font-weight: 700; color: #7a3324; font-size: .85rem; margin-top: .4rem; }
   .nmbgmr-catalog .pub .t { font-size: .9rem; line-height: 1.3; color: #1f5c8a; display: -webkit-box; -webkit-line-clamp: 3;
     -webkit-box-orient: vertical; overflow: hidden; }
@@ -22,10 +28,15 @@
 
 {%- macro pub_card(c, show_series=False) %}
 <a class="pub" href="{{ c.url }}">
-  <span class="cover">
-    {%- if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy">
-    {%- else %}<span class="none">{{ c.number or "" }}</span>{% endif %}
+  {%- if c.thumb %}
+  <span class="cover"><img src="{{ c.thumb }}" alt="" loading="lazy"></span>
+  {%- else %}
+  <span class="cover plain" aria-hidden="true">
+    <span class="s">NMBGMR<br>{{ c.series or "" }}</span>
+    <span><span class="rule"></span><span class="n">{{ c.number or "" }}</span></span>
+    <span class="yr">{{ c.year }}</span>
   </span>
+  {%- endif %}
   <span class="num">{{ (c.series ~ " " if show_series and c.series else "") ~ (c.number or "") }}</span>
   <span class="t">{{ c.title }}</span>
   <span class="y">{{ c.year }}{% if c.creators %} · {{ c.creators[0] }}{% if c.creators | length > 1 %} et al.{% endif %}{% endif %}</span>
