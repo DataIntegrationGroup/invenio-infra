@@ -552,6 +552,8 @@ def fetch_publication(series_key, number):
         "year": parsed["year"],
         "abstract": parsed["abstract"],
         "doi": parse_doi(page),
+        # Supplemental data in the GeoInfo Data Repository ("rid" links on the page)
+        "supplements": sorted(set(re.findall(r"repository/index\.cfml\?rid=(\d+)", page))),
         "files": parse_files(page),
         "physical": parsed.get("physical"),
         "revised": parsed.get("revised"),
@@ -829,7 +831,9 @@ def to_invenio(pub, with_files):
         "publisher": PUBLISHER,
         "identifiers": [{"identifier": pub["url"], "scheme": "url"}],
         "related_identifiers": [
-            {"identifier": pub["url"], "scheme": "url", "relation_type": {"id": "isvariantformof"}}],
+            {"identifier": pub["url"], "scheme": "url", "relation_type": {"id": "isvariantformof"}}]
+        + [{"identifier": u, "scheme": "url", "relation_type": {"id": "issupplementedby"},
+            "resource_type": {"id": "dataset"}} for u in pub.get("supplement_urls") or []],
         "subjects": [{"subject": "New Mexico"}, {"subject": "Geology"},
                      {"subject": f"NMBGMR {s['name']}"}],
     }
@@ -897,6 +901,96 @@ def pick_files(pub, max_mb, max_files):
             seen.add(key); unique.append(f)
     files = unique
     return files[:max_files]
+
+
+# --------------------------------------------------------------------------- supplemental data
+
+REPOSITORY = GEOINFO + "/repository/index.cfml?rid={rid}"
+MAX_DATASET_FILES = 25
+
+
+def fetch_dataset(rid):
+    """A GeoInfo Data Repository entry: year, description (HTML) and data files."""
+    url = REPOSITORY.format(rid=rid)
+    page = fetch_page(url)
+    i = page.find("Pub-Info")
+    seg = page[i:] if i >= 0 else page
+    year_m = re.search(r"</strong>\s*,\s*((?:1[89]|20)\d\d)\s*,", seg)
+    desc_m = re.search(r'(?s)Data Description:\s*</h3>\s*<div class="smallertext">(.*?)</div>\s*</div>', seg)
+    files, seen = [], set()
+    for href, size, unit in re.findall(
+            r'(?s)<a href="(/repository/data/[^"]+)">[^<]*</a>\s*</td>\s*<td[^>]*>\s*([\d.,]+)\s*<span[^>]*>\s*([KMG]?B)', seg):
+        key = urllib.parse.unquote(href.rsplit("/", 1)[-1])
+        if key.lower() in seen:
+            continue
+        seen.add(key.lower())
+        files.append({"url": GEOINFO + href, "key": key, "size": parse_size(size.replace(",", ""), unit)})
+    return {
+        "rid": rid,
+        "url": url,
+        "year": year_m.group(1) if year_m else None,
+        "description": desc_m.group(1).strip() if desc_m else None,
+        "files": files[:MAX_DATASET_FILES],
+    }
+
+
+def dataset_record(ds, pub):
+    """Invenio record for a supplemental dataset: the publication's authors and geography,
+    linked to the publication (its DOI, else its GeoInfo page)."""
+    s = SERIES[pub["series"]]
+    label = f"{s['name']} {pub['number']}"
+    creators = parse_authors(pub["authors"]) or [
+        {"person_or_org": {"type": "organizational", "name": PUBLISHER}}]
+    pub_rel = ({"identifier": pub["doi"], "scheme": "doi"} if pub.get("doi")
+               else {"identifier": pub["url"], "scheme": "url"})
+    meta = {
+        "resource_type": {"id": "dataset"},
+        "title": f"Supplemental data: {pub['title']} ({label})",
+        "publication_date": ds["year"] or pub["year"] or UNKNOWN_YEAR,
+        "creators": creators,
+        "publisher": PUBLISHER,
+        "description": (ds["description"] or "")
+        + f"<p>Supplemental data for {html.escape(label)}, from the NMBGMR Data Repository (entry {ds['rid']}).</p>",
+        "identifiers": [{"identifier": ds["url"], "scheme": "url"}],
+        "related_identifiers": [
+            {**pub_rel, "relation_type": {"id": "issupplementto"}, "resource_type": {"id": s["resource_type"]}},
+            {"identifier": ds["url"], "scheme": "url", "relation_type": {"id": "isvariantformof"}},
+        ],
+        "subjects": [{"subject": "New Mexico"}, {"subject": "Geology"}, {"subject": "NMBGMR Data Repository"}],
+    }
+    # Same place as the publication, so the data shows up in map search too.
+    pub_cf = to_invenio(pub, False)["custom_fields"]
+    cf = {k: v for k, v in pub_cf.items()
+          if k in ("nmbgmr:counties", "nmbgmr:quadrangles", "nmbgmr:region_of_interest", "nmbgmr:region_precision")}
+    return {
+        "access": {"record": "public", "files": "public"},
+        "files": {"enabled": bool(ds["files"])},
+        "metadata": meta,
+        "custom_fields": cf,
+    }
+
+
+def import_supplements(inv, pub, args):
+    """Create (or find) the dataset records for a publication's supplemental data. Returns
+    their record URLs, for the publication's "is supplemented by" links."""
+    urls = []
+    for rid in pub.get("supplements") or []:
+        repo_url = REPOSITORY.format(rid=rid)
+        try:
+            existing = inv.find_imported(repo_url)
+            if existing:
+                urls.append(f"{inv.base}/records/{existing['id']}")
+                continue
+            ds = fetch_dataset(rid)
+            files = [f for f in ds["files"] if not f["size"] or f["size"] <= args.max_file_mb * 1024 * 1024]
+            ds["files"] = files
+            rid_new, n = inv.create(dataset_record(ds, pub), files)
+            print(f"    + dataset {rid} -> {inv.base}/records/{rid_new}  ({n} files)")
+            inv.add_to_communities(rid_new, [UMBRELLA["slug"]] + topics_for(pub))
+            urls.append(f"{inv.base}/records/{rid_new}")
+        except Exception as e:  # noqa: BLE001 - the publication still imports
+            print(f"    ! dataset {rid}: {e}")
+    return urls
 
 
 # --------------------------------------------------------------------------- PDF text
@@ -1408,6 +1502,9 @@ def import_one(inv, series_key, number, args):
     enriched = []
     if existing and args.update and inv and (not pub.get("abstract") or not pub.get("counties")):
         enriched = enrich_from_text(pub, inv.get_fulltext(existing["id"]))
+    # Supplemental datasets (after the PDF text filled in counties, which they copy).
+    if inv and not args.dry_run and not args.no_supplements and pub.get("supplements"):
+        pub["supplement_urls"] = import_supplements(inv, pub, args)
     files = [] if args.no_files else pick_files(pub, args.max_file_mb, args.max_files)
     cover = None
     if pub.get("cover") and not args.no_files:
@@ -1427,6 +1524,8 @@ def import_one(inv, series_key, number, args):
         if "nmbgmr:region_of_interest" in cf:
             cf["nmbgmr:region_of_interest"] = cf["nmbgmr:region_of_interest"][:60] + "..."
         print(f"    custom_fields: {cf}")
+        if pub.get("supplements"):
+            print(f"    supplemental data: {', '.join(REPOSITORY.format(rid=r) for r in pub['supplements'])}")
         print(f"    cover: {pub.get('cover')} | description: "
               f"{'GeoInfo abstract' if pub['abstract'] else 'generated: ' + text(record['metadata']['description'])[:110]}")
         return "created"
@@ -1493,6 +1592,8 @@ def main():
                     help="also extract PDF text for already-imported records that have none")
     ap.add_argument("--no-fulltext", action="store_true",
                     help="don't extract PDF text for full-text search")
+    ap.add_argument("--no-supplements", action="store_true",
+                    help="don't import supplemental datasets from the GeoInfo Data Repository")
     ap.add_argument("--refresh-undated", action="store_true",
                     help="re-read and update only imported records without a real publication year")
     ap.add_argument("--dedupe", action="store_true",

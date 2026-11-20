@@ -173,6 +173,21 @@ records search queries it (at lower weight than title/abstract) and leaves it ou
 so a search for a formation, well or place finds reports that only mention it inside. Scanned
 PDFs without a text layer contribute nothing (no OCR).
 
+## Publication catalog
+
+- `/series`, `/series/<slug>`: each series as a cover grid in number order (front-page series
+  cards link here); record pages show previous/next in the series.
+- `/authors/<name>`: an author's publications, years, series and co-authors; author names
+  across the site link here.
+- Search results show cover thumbnails and the matching PDF passages; record pages label
+  files (map sheet, report, plate, ArcGIS package), put the citation box near the top, and
+  for maps offer "View the map sheet full screen" (pdf.js zooms vector maps crisply).
+- Front page: "Recently published" by publication date.
+- Supplemental data: datasets that GeoInfo publication pages link in the NMBGMR Data
+  Repository become dataset records (files, description, the publication's authors and
+  location), linked both ways (`issupplementto` / `issupplementedby`). The importer does this
+  by default (`--no-supplements` skips it).
+
 ## DOIs and OAI-PMH
 
 The Bureau registers its own DOIs (10.58799/...) with DataCite. Records carry them as
