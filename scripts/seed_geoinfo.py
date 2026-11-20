@@ -264,6 +264,7 @@ def text(fragment):
 
 
 _INDEX_YEARS = {}  # series key -> {number: year} from the series index pages
+_INDEX_AUTHORS = {}  # series key -> {number: "A; B; C"} from the same pages
 
 
 def _index_years_from(series_key, page):
@@ -275,6 +276,10 @@ def _index_years_from(series_key, page):
         y = re.search(r",\s*((?:1[89]|20)\d\d)\s*(?:[,.]|$)", chunk)
         if y and _plausible_year(y.group(1)):
             years.setdefault(m.group(1), y.group(1))
+            # "<title> , <authors>, 1989, 340 pages": authors sit between " , " and the year
+            head = chunk[:y.start()]
+            if " , " in head:
+                _INDEX_AUTHORS.setdefault(series_key, {}).setdefault(m.group(1), head.split(" , ", 1)[1].strip())
 
 
 def index_year(series_key, number):
@@ -285,6 +290,11 @@ def index_year(series_key, number):
         except Exception:  # noqa: BLE001
             _INDEX_YEARS.setdefault(series_key, {})
     return _INDEX_YEARS.get(series_key, {}).get(str(number))
+
+
+def index_authors(series_key, number):
+    index_year(series_key, number)  # crawls the index once
+    return _INDEX_AUTHORS.get(series_key, {}).get(str(number))
 
 
 def list_numbers(series_key, quiet=False):
@@ -468,7 +478,7 @@ def parse_monograph(number, page):
     # Bylines: "By A, B, 1949, 79 pp." (Bulletins/Circulars), "Compiled by ...",
     # "<strong>By: </strong><strong>A; B, 2026, scale 1:24,000</strong>" (GM maps), or no
     # prefix at all: "A, B, and C [eds], 2017" (Memoirs).
-    by_m = re.search(r"(?s)<p>\s*(?:<strong>\s*By:?\s*</strong>\s*)?<strong>\s*"
+    by_m = re.search(r"(?s)<p(?:\s[^>]*)?>\s*(?:<strong>\s*By:?\s*</strong>\s*)?<strong>\s*"
                      r"(?:(?:Compiled|Edited)\s+)?(?:by:?\b)?(.*?)</strong>", content, re.I)
     authors, year, physical = "", None, None
     if by_m:
@@ -481,7 +491,7 @@ def parse_monograph(number, page):
             if physical and re.fullmatch(r"(?i)scale\s*1\s*:\s*[\d,]+", physical):
                 physical = None  # GM bylines end in the map scale, captured separately
         else:
-            authors = byline.split(",")[0]
+            authors = byline.strip(" ,.")  # "By A, B, C, D." (no year in the byline)
     if not year:
         # Year in a later bold block: "<strong>By A</strong>, <strong>2018, 52 pages</strong>",
         # or Memoir-style "<p><strong>by A</strong></p> ... <p><strong>1970, 82 pp., ...</strong>"
@@ -549,6 +559,10 @@ def fetch_publication(series_key, number):
         "cover": cover,
         "order_url": parse_order_url(page),
     }
+    # A bold note mistaken for the byline ("Bulletin 131 and Memoirs 46 and 47 are a set"):
+    # take the authors from the series index instead.
+    if re.search(r"(?i)\b(?:bulletins?|memoirs?|circulars?)\s+\d|\bare a set\b|\bcompanion\b", pub["authors"] or ""):
+        pub["authors"] = index_authors(series_key, number) or ""
     if not pub["year"]:
         content = page[page.find('<div id="PageContent">'):]
         pub["year"] = (index_year(series_key, number) or year_in_description(content)

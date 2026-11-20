@@ -104,6 +104,44 @@
 
   /* Record page "Additional details": custom fields as a compact label/value grid
      (InvenioRDM stacks label, icon and value on separate lines). */
+  /* Search pages: filter sidebar as compact panels in the site's colors */
+  aside[aria-label="Search filters"] { display: flex !important; flex-direction: column; gap: .75rem; }
+  aside[aria-label="Search filters"].mobile.only { display: none !important; }  /* phones: Semantic's overlay */
+  aside[aria-label="Search filters"] > .ui.card.facet:not(.mt-0) { order: 98; }  /* versions toggle last */
+  aside[aria-label="Search filters"] > .ui.card.facet.mt-0 { order: 99; }        /* help */
+  aside[aria-label="Search filters"] .ui.card.facet {
+    width: 100%; margin: 0 !important; background: #fff !important; box-shadow: none !important;
+    border: 1px solid var(--nm-sand-border) !important; border-radius: 8px !important;
+  }
+  aside[aria-label="Search filters"] .ui.card.facet > .content { padding: .75rem .85rem !important; border-top: 0 !important; }
+  aside[aria-label="Search filters"] .ui.card.facet > .content + .content { padding-top: 0 !important; }
+  .ui.card.facet > .content { margin-bottom: 0 !important; }
+  .ui.card.facet h2.header {
+    font-size: .78rem !important; font-weight: 700 !important; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--nm-terracotta-dark) !important; margin: 0 0 .45rem !important; padding-bottom: .45rem;
+    border-bottom: 1px solid var(--nm-sand-border);
+  }
+  .ui.card.facet .ui.list { margin: 0 !important; max-height: 19.5rem; overflow-y: auto; }
+  .ui.card.facet .ui.list > .item { padding: 0 !important; }
+  .ui.card.facet .facet-wrapper {
+    display: flex !important; align-items: center; justify-content: space-between; gap: .5rem;
+    padding: .28rem .35rem !important; border-radius: 4px;
+  }
+  .ui.card.facet .facet-wrapper:hover { background: var(--nm-sand); }
+  .ui.card.facet .ui.checkbox label { font-size: .92rem; color: var(--nm-ink) !important; }
+  .ui.card.facet .ui.checkbox input:checked ~ label:before { background: var(--nm-teal) !important; border-color: var(--nm-teal) !important; }
+  .ui.card.facet .ui.checkbox input:checked ~ label:after { color: #fff !important; }
+  .ui.card.facet .ui.label.facet-count {
+    background: transparent !important; color: #8a7a74 !important; font-size: .78rem !important;
+    font-weight: 600; padding: 0 !important; min-width: 0 !important; min-height: 0 !important;
+  }
+  .searchkit-daterange-histogram-bar { fill: var(--nm-teal) !important; }
+  .searchkit-daterange-slider-range, [class*="searchkit-daterange-slider-handle"] { background: var(--nm-teal) !important; border-color: var(--nm-teal) !important; }
+  .ui.card.facet .ui.primary.button { background: var(--nm-teal) !important; }
+  .ui.toggle.checkbox input:checked ~ label:before { background: var(--nm-teal) !important; }
+  /* Result cards: the resource type badge was link-blue on grey */
+  .ui.label.neutral { background: #f3e6df !important; color: #5c4a44 !important; }
+
   /* Record page: NMBGMR publication box in the sidebar */
   .nmbgmr-facts-list {
     display: grid; grid-template-columns: minmax(4.5rem, 7.5rem) 1fr;
