@@ -5,34 +5,30 @@
 
 {%- block navbar %}
 {{ super() }}
+{#- Hero: San Ysidro anticline photo (static/images/hero-san-ysidro-*), text on the left over
+    a dark fade, the folded strata on the right. Background and fade are in styles.html. #}
 <div id="frontpage-search-bar" class="ui container fluid frontpage-header nmbgmr-hero">
-  <div class="ui container grid rel-mt-2">
-    <div class="row">
-      <div class="sixteen wide column center aligned">
-        <p class="eyebrow">{{ _("New Mexico Bureau of Geology & Mineral Resources") }}</p>
-        <h1 class="ui center aligned header inverted">{{ _(config.THEME_FRONTPAGE_TITLE) }}</h1>
-        <p class="subtitle">
-          {{ _("Reports, bulletins, maps and data on the geology, water and mineral resources of New Mexico.") }}
-        </p>
+  <div class="ui container nmbgmr-hero-inner">
+    <p class="eyebrow">{{ _("New Mexico Bureau of Geology & Mineral Resources") }}</p>
+    <h1 class="ui header inverted">{{ _(config.THEME_FRONTPAGE_TITLE) }}</h1>
+    <p class="subtitle">
+      {{ _("Reports, bulletins, maps and data on the geology, water and mineral resources of New Mexico.") }}
+    </p>
+    <form action="{{ url_for('invenio_search_ui.search') }}" class="ui form" role="search">
+      <div class="ui fluid big action input">
+        <input type="text" name="q" class="form-control" aria-label="{{ _('Search') }}"
+               placeholder="{{ _('Search publications, authors, places…') }}">
+        <button type="submit" class="ui icon search button" aria-label="{{ _('Search') }}">
+          <i class="search icon"></i>
+        </button>
       </div>
-    </div>
-    <div class="row">
-      <div class="sixteen wide mobile three wide computer column"></div>
-      <div class="sixteen wide mobile ten wide computer column center aligned">
-        <form action="{{ url_for('invenio_search_ui.search') }}" class="ui form" role="search">
-          <div class="ui fluid big action input">
-            <input type="text" name="q" class="form-control" aria-label="{{ _('Search') }}"
-                   placeholder="{{ _('Search publications, authors, places…') }}">
-            <button type="submit" class="ui icon search button" aria-label="{{ _('Search') }}">
-              <i class="search icon"></i>
-            </button>
-          </div>
-        </form>
-        <p class="map-search-link">
-          <a href="/map-search"><i class="map outline icon"></i>{{ _("or find publications on a map") }} &rarr;</a>
-        </p>
-      </div>
-    </div>
+    </form>
+    <p class="map-search-link">
+      <a href="/map-search"><i class="map outline icon"></i>{{ _("or find publications on a map") }} &rarr;</a>
+    </p>
   </div>
+  <a class="nmbgmr-hero-credit" href="https://geoinfo.nmt.edu/gallery/home.cfml?ID=169">
+    {{ _("San Ysidro anticline, Sandoval County · Photo: Adam Read, NMBGMR") }}
+  </a>
 </div>
 {%- endblock navbar %}

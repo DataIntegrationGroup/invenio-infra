@@ -29,19 +29,50 @@
   .nmbgmr-brand .nmbgmr-wordmark .l1 { font-weight: 700; font-size: 1.25rem; letter-spacing: .04em; }
   .nmbgmr-brand .nmbgmr-wordmark .l2 { font-size: .85rem; opacity: .92; }
 
-  #frontpage-search-bar.nmbgmr-hero { padding-top: 1.5rem; padding-bottom: 3rem; }
+  /* Hero: photo with a dark fade under the text (left), folded strata showing on the right */
+  #frontpage-search-bar.nmbgmr-hero {
+    position: relative; padding: 4rem 0 4.5rem;
+    background-color: #3a1810;
+    background-image:
+      linear-gradient(90deg, rgba(58,24,16,.9) 0%, rgba(58,24,16,.72) 42%, rgba(58,24,16,.1) 78%),
+      url("/static/images/hero-san-ysidro-1506.jpg");
+    background-image:
+      linear-gradient(90deg, rgba(58,24,16,.9) 0%, rgba(58,24,16,.72) 42%, rgba(58,24,16,.1) 78%),
+      image-set(url("/static/images/hero-san-ysidro-1506.webp") type("image/webp"),
+                url("/static/images/hero-san-ysidro-1506.jpg") type("image/jpeg"));
+    background-size: cover; background-position: right 40%; background-repeat: no-repeat;
+  }
+  #frontpage-search-bar.nmbgmr-hero { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
+  .nmbgmr-hero-inner { text-align: left; }
+  .nmbgmr-hero-inner > *, .nmbgmr-hero-inner > form.ui.form { max-width: 46rem; }
   .nmbgmr-hero .eyebrow { color: #fbe3d9; text-transform: uppercase; letter-spacing: .12em; font-size: .85rem; margin-bottom: .4rem; }
-  .nmbgmr-hero h1.ui.header { font-size: 2.4rem; margin: 0 0 .5rem; }
-  .nmbgmr-hero .subtitle { color: #fff; opacity: .95; font-size: 1.1rem; max-width: 46rem; margin: 0 auto 1.25rem; }
+  .nmbgmr-hero h1.ui.header { font-size: 2.8rem; margin: 0 0 .6rem; text-align: left; }
+  .nmbgmr-hero .subtitle { color: #fff; opacity: .95; font-size: 1.15rem; max-width: 36rem; margin: 0 0 1.75rem; }
   .nmbgmr-hero form { margin-bottom: 1rem; }
   .nmbgmr-hero .map-search-link { margin-top: .75rem; }
   .nmbgmr-hero .map-search-link a { color: #fff !important; text-decoration: underline; }
+  .nmbgmr-hero-credit {
+    position: absolute; right: .9rem; bottom: .5rem; font-size: .72rem;
+    color: rgba(255,255,255,.82) !important; text-decoration: none;
+  }
+  .nmbgmr-hero-credit:hover { color: #fff !important; text-decoration: underline; }
   .nmbgmr-mapsearch-card { margin-top: 1rem !important; border-left: 4px solid var(--nm-teal) !important; }
   .nmbgmr-mapsearch-card .header { color: var(--nm-teal) !important; }
   .nmbgmr-hero .ui.search.button { background: var(--nm-teal) !important; color: #fff !important; }
 
   @media (max-width: 767px) {
-    #frontpage-search-bar.nmbgmr-hero { padding-top: 1rem; padding-bottom: 2rem; }
+    /* Phones: smaller photo, even fade so the text stays readable across the width */
+    #frontpage-search-bar.nmbgmr-hero {
+      padding: 2rem 0 2.75rem;
+      background-image:
+        linear-gradient(180deg, rgba(58,24,16,.78) 0%, rgba(58,24,16,.85) 100%),
+        url("/static/images/hero-san-ysidro-800.jpg");
+      background-image:
+        linear-gradient(180deg, rgba(58,24,16,.78) 0%, rgba(58,24,16,.85) 100%),
+        image-set(url("/static/images/hero-san-ysidro-800.webp") type("image/webp"),
+                  url("/static/images/hero-san-ysidro-800.jpg") type("image/jpeg"));
+      background-position: 70% center;
+    }
     .nmbgmr-hero h1.ui.header { font-size: 1.75rem; }
     .nmbgmr-hero .subtitle { font-size: 1rem; }
     .nmbgmr-hero .eyebrow { font-size: .75rem; }
