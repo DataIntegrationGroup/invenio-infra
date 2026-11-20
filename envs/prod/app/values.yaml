@@ -5,6 +5,11 @@
 global:
   timezone: "America/Denver"
 
+# nginx sidecar in the web pods (chart 0.15.0 default: nginx:1.31.1). Pinned to the latest
+# 1.31 patch release; bump deliberately after checking the nginx changelog.
+nginx:
+  image: "nginx:1.31.9"
+
 # TLS and routing are handled by the GKE Gateway in gateway.tf.
 ingress:
   enabled: false
