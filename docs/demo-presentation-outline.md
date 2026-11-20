@@ -1,0 +1,147 @@
+# Demo presentation: NMBGMR Data Repository (proof of concept)
+
+Handoff brief for the agent building the slides. Everything below the "Outline" heading is a
+draft to turn into a deck; the sections before it are context and constraints.
+
+## Purpose and audience
+
+- **Audience:** Bureau managers, mostly non-technical. They know GeoInfo and the publications
+  program, not InvenioRDM, Kubernetes or Terraform.
+- **Goal:** show that a modern repository can replace GeoInfo's publications pages (and grow
+  into a data repository), get feedback, and get decisions on next steps.
+- **Format:** about 15-20 minutes: ~10 slides plus a 6-8 minute live demo, then discussion.
+- **Tone:** plain language, outcomes over technology. Lead with what staff and the public can
+  do; keep the stack to one slide at the end (or an appendix).
+
+## Constraints for the deck
+
+- It is a **proof of concept** on a temporary address (`https://136-81-238-209.sslip.io`),
+  not a launched service. Say so; don't call it production.
+- **Re-check the numbers below right before presenting.** The full catalog import and a
+  metadata refresh were still running when this was written (2026-11-20). The live API gives
+  current counts: `/api/records?size=1` (total), `/api/nmbgmr/map-search?size=1&precision=all`.
+- Don't quote costs that aren't in this brief; leave cost as a placeholder for the owner to
+  fill in from GCP billing.
+- Photo credit if the home-page photo appears on a slide: "San Ysidro anticline, Sandoval
+  County. Photo: Adam Read, NMBGMR".
+- Screenshots: capture from the live site at 2x (list under "Screenshots to capture").
+
+## Key facts (as of 2026-11-20, verify before use)
+
+| | |
+|---|---|
+| Records | 729 publications imported from GeoInfo; 722 with files (PDFs, plates, map packages) |
+| By series | Open-file Reports 200, Circulars 163, Bulletins 112, Open-file Geologic Maps 197, Memoirs 51, Geologic Maps 6 |
+| On the map | 399 records with a location: 193 mapped footprints (geologic maps) + county-level areas for reports |
+| Full-text search | Text of the PDFs is searchable: "Abo Formation" finds 160 records, "Santa Fe Group" 190, "Ogallala" 66 (most only mention it inside the report) |
+| Communities | 6: NMBGMR Publications (all) + Hydrogeology & Water, Petroleum & Energy, Mining & Minerals, Geologic Mapping & Stratigraphy, Geothermal |
+| DOIs | The Bureau's existing DOIs (10.58799/...) are attached to records; citations, exports and harvesting feeds include them |
+| Standards | OAI-PMH harvesting (libraries, catalogs, Google Scholar), DataCite/Dublin Core/BibTeX/CSL exports, REST API |
+
+## Outline
+
+### 1. Title
+"A modern home for Bureau publications and data" - NMBGMR Data Repository, proof of concept.
+Presenter, date. Background: the home-page hero photo.
+
+### 2. Why look at this now
+- GeoInfo's publications pages are hand-built; search is limited to titles and catalog fields.
+- Users want to find publications by place and by content, and cite them reliably.
+- Data (not just reports) needs a home with DOIs and open access.
+- *Speaker note:* keep it to the problem; no technology yet.
+
+### 3. What we built (one sentence + three pillars)
+"A searchable, map-enabled repository holding the Bureau's publication catalog, built on
+InvenioRDM, the open-source platform behind CERN's Zenodo."
+- **Find:** full-text search inside PDFs, map search, filters by series, county, date.
+- **Trust and cite:** DOIs, permanent links, standard citations and exports.
+- **Grow:** communities by topic, staff uploads with review, room for datasets.
+
+### 4. Live demo (see the demo script below)
+Slide is just a title and the URL, then switch to the browser.
+
+### 5. Finding things: search that reads the reports
+- Screenshot: a search for "Abo Formation" with results that only mention it inside the PDF.
+- Point: a 1974 open-file report is now findable by a formation or place it discusses on page
+  40, not just by its title.
+
+### 6. Finding things: the map
+- Screenshot: map search with satellite imagery, colored footprints, the geologic map overlay.
+- Points: draw an area and see every map and report covering it; geologic maps have exact
+  footprints, reports are located by the counties they cover (labeled "approximate").
+
+### 7. A publication page
+- Screenshot: Cedar Hill geologic map record: cover, PDF preview, sidebar facts (series,
+  scale, counties, quadrangles), order-a-print button, region map, related publications.
+- Points: everything GeoInfo shows plus a preview, a citation in any style, the DOI, and
+  "other publications covering this quadrangle or county."
+
+### 8. Communities and contributing
+- Screenshot: communities page with the topic logos.
+- Points: topic collections curated by staff; authors can upload new work, curators review
+  before publishing; records can belong to several communities.
+
+### 9. Standards and reach
+- DOIs on every record that has one; citations in APA/BibTeX/etc.
+- OAI-PMH feed for library catalogs and Google Scholar; open API for partners.
+- Exports in DataCite, Dublin Core, JSON.
+- *Speaker note:* this is what makes the content discoverable outside our own site.
+
+### 10. How it runs (one slide, light)
+- Google Cloud, in the Bureau's project; everything defined as code (repeatable, reviewable).
+- Database and files in managed Google services; backup settings still to be verified (slide 11).
+- Open-source software; no license fees. Cost: **[owner to fill in from GCP billing]**.
+
+### 11. What's left before launch (decisions needed)
+- **Address:** a real domain, e.g. repository.nmbgmr.nmt.edu (needs DNS from NMT IT).
+- **Sign-in:** NMT accounts (Microsoft) and/or ORCID for staff and authors.
+- **Email:** an outgoing mail service for sign-up and review notifications.
+- **Content review:** staff pass over imported metadata (authors, abstracts, scanned PDFs
+  that need OCR).
+- **Operations:** backups verified, monitoring, ownership (who maintains it).
+- **Scope:** publications only at launch, or datasets too?
+
+### 12. Ask / discussion
+- Feedback on what managers want to see.
+- Decisions: go ahead toward launch? owner? timeline? domain and sign-in approvals.
+
+## Demo script (6-8 minutes)
+
+Rehearse once on the day: the import may still be changing counts.
+
+1. **Home page** `/` - hero, "Browse by series" cards, "Explore by topic" buttons.
+2. **Full-text search** - search `"Abo Formation"` (with quotes). Open a result whose title
+   doesn't mention it; point out the match comes from the PDF text.
+3. **Filters** - on the results page, filter Series = Bulletin and a County; show the date
+   histogram.
+4. **Browse a series in order** - home page, click "Bulletins": sorted by number like GeoInfo.
+5. **Map search** `/map-search` - satellite basemap; toggle "Geologic map (1:500,000)" and
+   "Counties"; draw a box around Socorro; hover a footprint; type `Mancos` to bring in reports
+   located by county.
+6. **A geologic map record** `/records/49893-r7c29` (Cedar Hill 7.5' quadrangle) - preview,
+   sidebar facts, region map, related publications, "Order a print", Cite (choose APA),
+   Export (BibTeX).
+7. **A report record** `/records/9s75v-ckc85` (OFR 401, Kaylor Mountain) - county-level
+   "approximate region" map, related publications by county.
+8. **Communities** `/communities` - topic logos; open Geothermal.
+9. Optional, for technical managers: `/oai2d?verb=Identify` and `/help/api`.
+
+Backup plan: if the site or network is down, use the screenshots in slides 5-8.
+
+## Screenshots to capture
+
+At 1280x800, device scale 2, from the live site:
+- Home page (hero + series cards).
+- Search results for `"Abo Formation"`, with the filter sidebar visible.
+- Map search: satellite, overlays on, a drawn area with results listed.
+- Record page `/records/49893-r7c29` (full page).
+- Record page `/records/9s75v-ckc85`, sidebar region map.
+- Communities page.
+- Cite dialog showing an APA citation with the DOI.
+
+## Open questions for the owner
+
+- Who presents, and how long is the slot?
+- Cost figure for slide 10.
+- Should slide 11 name a target launch date?
+- Any manager-specific interests (e.g. data products, bookstore sales, partner agencies)?
