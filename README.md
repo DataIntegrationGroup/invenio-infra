@@ -19,6 +19,7 @@ Terraform provisions the GCP platform, then installs InvenioRDM with the upstrea
 | Secrets | Secret Manager (DB password) → Kubernetes Secret |
 | Images | Artifact Registry (`<region>-docker.pkg.dev/<project>/invenio`) |
 | Egress | Cloud NAT |
+| AI answers ("Ask the library") | Vertex AI (Gemini), called by the web pods with their own identity (Workload Identity, no key) |
 
 ## Layout
 
@@ -32,8 +33,18 @@ modules/
 envs/prod/
   platform/           GCP resources (state prefix: prod/platform)
   app/                Kubernetes resources and the Helm release (state prefix: prod/app)
-image/                NMBGMR InvenioRDM instance image (config, theme, templates, map search)
-scripts/              deploy.sh, build_image.sh, seed_geoinfo.py, reinit_instance.sh
+image/                NMBGMR InvenioRDM instance image (config, theme, templates, static pages,
+                      and the nmbgmr_site package: map search, full text, catalog, Ask, place pages)
+scripts/
+  deploy.sh           build the image, set image_tag, terraform apply
+  build_image.sh      Cloud Build image build (prints the tag)
+  seed_geoinfo.py     GeoInfo importer and maintenance modes (see Sample data from GeoInfo)
+  run_import_job.sh   run seed_geoinfo.py in the cluster as a Kubernetes Job
+  parity_check.py     GeoInfo vs Invenio comparison as an interactive HTML report
+  stats_check.sh      where view/download counts stop; --fix pushes them through
+  reinit_instance.sh  wipe and re-initialize a test instance
+  filestore_cleanup.sh  remove the old Filestore volume (one-off)
+  community_logos/    community logo sources and PNGs
 ```
 
 The platform and app layers are separate stacks on purpose: the Kubernetes and Helm
@@ -181,10 +192,19 @@ file and page starts. The "In the PDF:" passages on search results link to
 
 ## Ask the library (Gemini on Vertex AI)
 
-`/ask` answers plain-language questions from the publications (`nmbgmr_site/ask.py`). The
-records search picks the best passages (titles, abstracts, PDF text; same permissions as the
-site), Gemini gets only those, numbered, and must cite them as [n]; each citation opens the PDF
-at its page. The pods call the Vertex AI REST API with their own identity (GKE Workload
+`/ask` answers plain-language questions from the publications (`nmbgmr_site/ask.py`):
+
+1. Gemini turns the question into a search plan: names that must appear ("Socorro", "Abo
+   Formation") and concepts in the words reports use ("depth to water" for "how deep").
+2. The records search (same permissions as the site) runs it over titles, abstracts and PDF
+   text, ranking publications *about* a named place above ones that only mention it; if that
+   finds too little it falls back to the question's own words. If the planned query is
+   rejected, the reason is logged and the word search is used.
+3. Gemini gets only the best passages, numbered, and must cite them as [n]; each citation
+   opens the PDF at its page. It says so when the passages don't answer the question.
+
+Both Gemini calls run at a low thinking level; a typical answer takes 6-15 s, and the load
+balancer allows the web service 120 s (`GCPBackendPolicy` in `envs/prod/app/gateway.tf`). The pods call the Vertex AI REST API with their own identity (GKE Workload
 Identity), so there is no API key: `envs/prod/app/ask.tf` enables `aiplatform.googleapis.com`
 and grants the namespace's `default` Kubernetes service account `roles/aiplatform.user`.
 
@@ -193,7 +213,8 @@ and grants the namespace's `default` Kubernetes service account `roles/aiplatfor
 - Models are tried in order (`NMBGMR_ASK_MODELS` in `image/invenio.cfg`, or `ask_models` in
   tfvars); the first one the project can use is kept. Pin one with
   `ask_models = ["gemini-2.5-flash"]`.
-- Each question is logged (model, time, passages, cited, token counts):
+- Each question is logged (model, time split into plan/search/answer, passages, cited, token
+  counts, the search plan), without the user's identity; the privacy policy says so:
   `kubectl -n invenio logs -l app.kubernetes.io/component=web --tail=-1 --prefix | grep "nmbgmr ask"`
   (all web pods), or `kubectl -n invenio logs deploy/invenio-web | grep "nmbgmr ask"` (one pod).
 
@@ -264,9 +285,11 @@ county(ies), in a sidebar box (`image/templates/nmbgmr/sidebar_facts.html`).
 
 ## Static pages and communities
 
-Static pages (`image/app_data/pages.yaml`): About, Deposit policy, Terms of use (both drafts for
-NMBGMR review), How to cite, and API & data access. They're linked from the footer, and the bare
-`/api` URL redirects to `/help/api`.
+Static pages (`image/app_data/pages.yaml`): About, Deposit policy, Terms of use, Privacy policy
+(the last three drafts for NMBGMR review; terms and privacy are adapted from GeoInfo's own
+pages), How to cite, and API & data access. They're linked from the footer, and the bare `/api`
+URL redirects to `/help/api`. Adding a page there plus `invenio rdm pages create --force` is
+all it takes (routes come from the same file).
 
 Communities (`scripts/seed_geoinfo.py`): NMBGMR Publications plus five topic communities, each
 with a logo (`scripts/community_logos/`), description, about page, curation policy and website,
@@ -312,14 +335,28 @@ fields above, the cover or map image (as the record's preview), the bookstore or
 its files (over `--max-file-mb`, default 250, skipped). Maps get footprints, quadrangles and
 counties from the NMBGMR map portal. It also creates the communities (logos, pages, policies).
 
-Re-running never duplicates records; `--update` refreshes metadata of existing ones (which
-also adds county-level regions), and `--fulltext` extracts PDF text for imported records that
-don't have it yet (`--no-fulltext` skips extraction).
+`--count N` takes an evenly spaced sample of N publications per series (default 20); use
+`--count 10000` for everything. Re-running never duplicates records.
+
+| Option | What it does |
+|---|---|
+| `--series ofr,bulletin,...` / `--numbers 48,615` | limit to series / specific numbers |
+| `--update` | refresh metadata of already-imported records (regions, abstracts, rights, DOIs) |
+| `--fulltext` | extract PDF text, page by page, for records that have none or have it without page numbers (`--no-fulltext` skips extraction on import) |
+| `--refresh-undated` | re-read only records stored with a placeholder date range |
+| `--set-rights` | add the rights statement to imported records that have none (in place, no GeoInfo crawl; retries dropped connections, safe to re-run) |
+| `--dedupe` | delete records imported twice from the same GeoInfo page (keeps the oldest) |
+| `--data-services` | create/refresh the Data & Web Services community and service records |
+| `--communities-only` | create/update communities and file records into them |
+| `--cleanup-drafts` | delete leftover unpublished drafts |
+| `--no-files`, `--no-covers`, `--no-supplements` | metadata only / skip title-page covers / skip supplemental datasets |
+| `--max-file-mb 250`, `--max-files 5` | skip larger files / cap files per publication |
+| `--dry-run` | print what would happen; write nothing |
 
 ```bash
 python3 scripts/seed_geoinfo.py --count 3 --dry-run         # preview; writes nothing
 python3 scripts/seed_geoinfo.py --series ofr --numbers 48,615
-python3 scripts/seed_geoinfo.py --communities-only            # communities only
+python3 scripts/seed_geoinfo.py --set-rights --dry-run      # what would get a rights statement
 ```
 
 ### Full catalog import (in-cluster)
@@ -335,6 +372,34 @@ INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --update --fullt
 ```
 
 Create the token in Invenio under your user menu, **Applications > Personal access tokens**.
+
+The Job asks Autopilot not to evict it and retries (up to 4 times) if its pod is lost anyway;
+each retry skips what's already done. A new Pending pod can take a few minutes (node
+provisioning and the image pull) before `logs -f` shows anything. Starting the script again
+**deletes the running Job** first, so run other API-only modes (such as `--set-rights`) from
+your machine while an import is running.
+
+## Parity check (GeoInfo vs Invenio)
+
+`scripts/parity_check.py` lists every publication in the GeoInfo series indexes, reads all
+Invenio records, matches them (GeoInfo URL identifier, else series + number) and writes an
+interactive HTML report (`parity-report.html`, git-ignored):
+
+- per-series coverage and issue counts: missing, duplicate, not on GeoInfo, title / year /
+  author differences, no files, not on the map (`--deep` adds DOIs and file lists);
+- a **reason for every difference**, worked out from the GeoInfo publication page and the
+  importer's own rules (outside the `--count` sample vs a failed import, GeoInfo's index and
+  page disagreeing, reprint years, misread bylines, spelling variants, files over the size
+  limit, ...), with a "Why the differences" summary that filters the table;
+- filters, search, sortable columns, a side-by-side comparison per row, and CSV export.
+
+```bash
+python3 scripts/parity_check.py                  # ~2-4 min (index pages + pages of differing rows)
+python3 scripts/parity_check.py --deep           # every publication page (~25 min first time; cached)
+python3 scripts/parity_check.py --series ofr --out /tmp/ofr.html
+```
+
+GeoInfo pages are fetched at one per second and cached in `.parity-cache.json`.
 
 ## Prerequisites
 
@@ -395,6 +460,13 @@ Create the token in Invenio under your user menu, **Applications > Personal acce
   reachable only inside the VPC.
 - **Secrets in state.** The DB password ends up in both stacks' state. The state bucket must
   stay private.
+- **OpenSearch has no snapshots.** A single in-cluster node; the index can be rebuilt from the
+  database (`invenio rdm rebuild-all-indices`) but that takes time, and the PDF-text index
+  re-reads the text from the files bucket. Configure snapshots before relying on it.
+- **Record views were not being counted** on the live site (downloads were); run
+  `scripts/stats_check.sh` to see where they stop.
+- **Ask costs money per question.** Capped by `ask_daily_limit` and 30 questions/hour per
+  client; set a GCP budget alert.
 - **Bitnami images.** The chart pins `bitnamilegacy/*` images for its subcharts. Upstream
   plans to move off Bitnami, so check chart release notes when upgrading.
 
