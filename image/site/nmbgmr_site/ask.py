@@ -118,6 +118,15 @@ def _plan_query(plan):
         dsl.Q("term", **{"custom_fields.nmbgmr:quadrangles": name}),
     ], minimum_should_match=1) for name in plan["required"]]
     should = [dsl.Q("multi_match", query=c, type="phrase", slop=1, fields=_PHRASE_FIELDS) for c in plan["concepts"]]
+    # A name in the title, abstract or the record's counties/quadrangles means the
+    # publication is about that place, not just mentioning it somewhere in the text.
+    for name in plan["required"]:
+        should += [
+            dsl.Q("multi_match", query=name, type="phrase", boost=3,
+                  fields=["metadata.title^2", "metadata.description", "metadata.subjects.subject"]),
+            dsl.Q("terms", boost=3, **{"custom_fields.nmbgmr:counties": [name, name.replace(" County", "")]}),
+            dsl.Q("term", boost=3, **{"custom_fields.nmbgmr:quadrangles": name}),
+        ]
     if plan["concepts"]:
         should.append(dsl.Q("multi_match", query=" ".join(plan["concepts"]), type="best_fields",
                             operator="or", fields=_PHRASE_FIELDS))
