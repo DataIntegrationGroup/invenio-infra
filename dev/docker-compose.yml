@@ -14,6 +14,9 @@ x-app: &app
   build:
     context: ../image
   image: nmbgmr-invenio:dev
+  # The Invenio base image (ghcr.io/inveniosoftware/invenio) is published for amd64 only.
+  # On Apple Silicon this runs under emulation: start Colima with --vz-rosetta (dev/README.md).
+  platform: linux/amd64
   restart: unless-stopped
   environment: &app-env
     INVENIO_SECRET_KEY: dev-only-not-secret

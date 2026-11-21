@@ -17,6 +17,19 @@ It does not reproduce the GKE deployment:
 
 Needs Docker with Compose v2 and ~6 GB of free memory (OpenSearch takes 1 GB of heap).
 
+The app image is amd64 only (the upstream Invenio base image is). On an Apple Silicon Mac,
+run it under Rosetta. With Colima:
+
+```bash
+colima start --cpu 4 --memory 8 --vm-type vz --vz-rosetta
+```
+
+With the Homebrew `docker` CLI, register Compose as a plugin so `docker compose` works:
+
+```bash
+mkdir -p ~/.docker/cli-plugins && ln -sfn "$(brew --prefix)/opt/docker-compose/bin/docker-compose" ~/.docker/cli-plugins/docker-compose
+```
+
 ## First run
 
 ```bash
