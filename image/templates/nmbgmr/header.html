@@ -1,5 +1,6 @@
-{#- Site header: stock InvenioRDM header with NMBGMR brand block and styles.
-    Selected via INVENIO_THEME_HEADER_TEMPLATE = "nmbgmr/header.html". -#}
+{#- Site header: stock InvenioRDM header (white, see styles.html) with the NMBGMR brand, our
+    menu, and nmbgmr/header_login.html for "Log in" / "Deposit".
+    Selected via THEME_HEADER_TEMPLATE = "nmbgmr/header.html". -#}
 {%- extends "invenio_app_rdm/header.html" %}
 
 {%- block brand %}
@@ -22,3 +23,18 @@
     </span>
   </a>
 {%- endblock brand %}
+
+{#- Main menu (Search, Map search, Series, Communities, Ask; order set in nmbgmr_site.views).
+    "My dashboard" (the 'actions' menu) only for signed-in users. -#}
+{%- block navbar_nav %}
+  {%- for item in current_menu.submenu('main').children|sort(attribute='order') if item.visible %}
+    <div class="{{ 'item active' if item.active else 'item' }}">
+      <a href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.text|safe }}</a>
+    </div>
+  {%- endfor %}
+  {%- if current_user.is_authenticated %}
+    {%- for item in current_menu.submenu('actions').children|sort(attribute='order') if item.visible %}
+      <div class="{{ 'item active' if item.active else 'item' }}"><a href="{{ item.url }}">{{ item.text|safe }}</a></div>
+    {%- endfor %}
+  {%- endif %}
+{%- endblock navbar_nav %}

@@ -1,0 +1,11 @@
+{#- Header account area (THEME_HEADER_LOGIN_TEMPLATE). Signed out: a "Log in" link and one
+    "Deposit" button (it leads through login to the upload form). Signed in: the stock RDM
+    menus (quick-create "+", account dropdown, mobile menus). -#}
+{%- if config.ACCOUNTS and not current_user.is_authenticated %}
+  <div class="nmbgmr-account">
+    <a class="nmbgmr-login" href="{{ url_for_security('login', next=request.path) }}">{{ _("Log in") }}</a>
+    <a class="nmbgmr-deposit" href="{{ url_for_security('login', next='/uploads/new') }}">{{ _("Deposit") }}</a>
+  </div>
+{%- else %}
+  {%- include "invenio_app_rdm/header_login.html" %}
+{%- endif %}
