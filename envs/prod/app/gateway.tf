@@ -129,3 +129,28 @@ resource "kubernetes_manifest" "healthcheck" {
 
   depends_on = [helm_release.invenio]
 }
+
+# The load balancer gives a request 30 s by default; "Ask the library" (two Gemini calls
+# plus the search) can take longer, so allow 120 s.
+resource "kubernetes_manifest" "backend_timeout" {
+  manifest = {
+    apiVersion = "networking.gke.io/v1"
+    kind       = "GCPBackendPolicy"
+    metadata = {
+      name      = "invenio-web"
+      namespace = kubernetes_namespace_v1.invenio.metadata[0].name
+    }
+    spec = {
+      default = {
+        timeoutSec = 120
+      }
+      targetRef = {
+        group = ""
+        kind  = "Service"
+        name  = "invenio-web"
+      }
+    }
+  }
+
+  depends_on = [helm_release.invenio]
+}

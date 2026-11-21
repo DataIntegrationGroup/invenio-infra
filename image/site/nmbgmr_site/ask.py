@@ -30,6 +30,7 @@ Kubernetes service account needs roles/aiplatform.user (envs/prod/app). Settings
 
 import datetime
 import html
+import json
 import logging
 import sys
 import re
@@ -262,10 +263,20 @@ def _generate(model, body):
     return requests.post(url, json=body, timeout=60, headers={"Authorization": f"Bearer {_access_token()}"})
 
 
+def _thinking(model, quick):
+    """Keep "thinking" short: answers come from passages we hand over, and the search plan
+    is a small JSON. Gemini 3 takes a thinking level, 2.5 a token budget."""
+    if model.startswith("gemini-3"):
+        return {"thinkingLevel": "low"}
+    if model.startswith("gemini-2.5"):
+        return {"thinkingBudget": 0 if quick and "flash" in model else 512}
+    return None
+
+
 def _call(system, text, temperature=0.2, json_out=False):
     """One generateContent call, trying the configured models in order. Returns
     (model, text, usage)."""
-    body = {
+    base = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": text}]}],
         "generationConfig": {"temperature": temperature, "maxOutputTokens": 4096,
@@ -278,7 +289,17 @@ def _call(system, text, temperature=0.2, json_out=False):
         models = [_state["model"]] + [m for m in models if m != _state["model"]]
     last = None
     for model in models:
+        body = json.loads(json.dumps(base))
+        thinking = None if _state.get("no_thinking_config") else _thinking(model, quick=json_out)
+        if thinking:
+            body["generationConfig"]["thinkingConfig"] = thinking
         r = _generate(model, body)
+        if thinking and r.status_code == 400 and "think" in r.text.lower():
+            # This model doesn't take that setting: ask without it from now on.
+            log.info("nmbgmr ask: %s rejected thinkingConfig %s", model, thinking)
+            _state["no_thinking_config"] = True
+            del body["generationConfig"]["thinkingConfig"]
+            r = _generate(model, body)
         if r.status_code in (400, 404) and "not found" in r.text.lower() or r.status_code == 404:
             log.info("nmbgmr ask: model %s not available (%s)", model, r.status_code)
             last = f"{model}: {r.status_code}"
@@ -314,8 +335,6 @@ Reply with JSON only: {"required": [...], "concepts": [...]}
 
 def plan_search(question):
     """{"required": [...], "concepts": [...]} from Gemini, or None."""
-    import json
-
     try:
         _, out, _ = _call(PLAN, question, temperature=0, json_out=True)
         d = json.loads(out[out.find("{"): out.rfind("}") + 1])
@@ -366,6 +385,7 @@ def ask_api():
         return jsonify({"status": 429, "message": limited}), 429
     started = time.monotonic()
     plan = plan_search(question)
+    planned = time.monotonic()
     try:
         passages = retrieve(question, plan) if plan else []
         if len({p["id"] for p in passages}) < 3:
@@ -378,6 +398,7 @@ def ask_api():
         log.exception("nmbgmr ask: search failed: %s | q=%r", _search_error(e), question)
         return jsonify({"status": 502, "message": "Couldn't search the library just now; please try again."}), 502
     passages = passages[:TOP_RECORDS * PASSAGES_PER_RECORD]
+    searched = time.monotonic()
     if not passages:
         return jsonify({"answer": "", "sources": [], "model": None,
                         "message": "Nothing in the repository matched that question. Try other words."})
@@ -390,8 +411,9 @@ def ask_api():
     cited = sorted({int(n) for group in re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", answer)
                     for n in re.split(r"\s*,\s*", group) if 0 < int(n) <= len(passages)})
     log.info(
-        "nmbgmr ask: model=%s secs=%.1f passages=%d cited=%s tokens_in=%s tokens_out=%s plan=%s q=%r",
-        model, time.monotonic() - started, len(passages), cited,
+        "nmbgmr ask: model=%s secs=%.1f (plan %.1f, search %.1f, answer %.1f) passages=%d cited=%s tokens_in=%s tokens_out=%s plan=%s q=%r",
+        model, time.monotonic() - started, planned - started, searched - planned, time.monotonic() - searched,
+        len(passages), cited,
         usage.get("promptTokenCount"), usage.get("candidatesTokenCount"), plan, question)
     return jsonify({"answer": answer, "sources": passages, "cited": cited, "model": model})
 
