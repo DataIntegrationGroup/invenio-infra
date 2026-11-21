@@ -1,34 +1,82 @@
-{#- Footer (top part). Selected via INVENIO_THEME_FOOTER_TEMPLATE = "nmbgmr/footer.html".
-    The bottom bar ("Powered by InvenioRDM", language selector) is the stock site_footer.html. -#}
+{#- Footer (option B, "strata"). Selected via THEME_FOOTER_TEMPLATE = "nmbgmr/footer.html".
+    The stock bottom bar ("Powered by InvenioRDM", language selector) follows it, restyled
+    dark in styles.html. The numbers are filled in from the API (cached for an hour per
+    browser); until then the strip shows only labels and links. -#}
 <div class="footer-top">
-  <div class="ui container">
-    <div class="ui stackable grid rel-pt-2 rel-pb-2">
-      <div class="five wide column">
-        <img class="nmbgmr-footer-logo" src="{{ url_for('static', filename='images/nmbgmr-logo.png') }}"
-             alt="{{ _('New Mexico Bureau of Geology and Mineral Resources') }}" />
-      </div>
-      <div class="four wide column">
-        <h2 class="ui small header">{{ _("Contact") }}</h2>
-        <p><strong>{{ _("New Mexico Bureau of Geology & Mineral Resources") }}</strong></p>
-        <p>{{ _("New Mexico Institute of Mining & Technology") }}</p>
-        <p>801 Leroy Place<br>Socorro, NM 87801-4796</p>
-        <p>575-835-5490</p>
-      </div>
-      <div class="three wide column">
-        <h2 class="ui small header">{{ _("The Bureau") }}</h2>
-        <p><a href="https://geoinfo.nmt.edu/">GeoInfo</a></p>
-        <p><a href="https://geoinfo.nmt.edu/publications/">{{ _("Publications") }}</a></p>
-        <p><a href="https://www.nmt.edu/">New Mexico Tech</a></p>
-      </div>
-      <div class="four wide column">
-        <h2 class="ui small header">{{ _("This repository") }}</h2>
-        <p><a href="/about">{{ _("About") }}</a></p>
-        <p><a href="/search">{{ _("Search all records") }}</a> · <a href="/map-search">{{ _("Map search") }}</a></p>
-        <p><a href="/communities">{{ _("Communities") }}</a></p>
-        <p><a href="/help/cite">{{ _("How to cite") }}</a> · <a href="/help/api">{{ _("API & data access") }}</a></p>
-        <p><a href="/policies/deposit">{{ _("Deposit policy") }}</a> · <a href="/policies/terms">{{ _("Terms of use") }}</a>
-          · <a href="/policies/privacy">{{ _("Privacy") }}</a></p>
+  <div class="nmbgmr-strata" aria-hidden="true"></div>
+  <div class="nmbgmr-cta">
+    <div class="ui container">
+      <ul class="nmbgmr-stats" id="nmbgmr-stats" aria-label="{{ _('What the repository holds') }}">
+        <li><b data-stat="records">&nbsp;</b><span>{{ _("records") }}</span></li>
+        <li><b>6</b><span>{{ _("publication series") }}</span></li>
+        <li><b data-stat="mapped">&nbsp;</b><span>{{ _("on the map") }}</span></li>
+        <li><b>{{ _("Since 1946") }}</b><span>{{ _("publishing on New Mexico") }}</span></li>
+      </ul>
+      <div class="nmbgmr-cta-btns">
+        <a href="/map-search">{{ _("Map search") }}</a>
+        {%- if config.get("NMBGMR_ASK_ENABLED") %}
+        <a class="alt" href="/ask">{{ _("Ask the library") }}</a>
+        {%- else %}
+        <a class="alt" href="/series">{{ _("Browse by series") }}</a>
+        {%- endif %}
       </div>
     </div>
   </div>
+  <div class="ui container">
+    <div class="nmbgmr-cols">
+      <div class="nmbgmr-addr">
+        <b>{{ _("New Mexico Bureau of Geology & Mineral Resources") }}</b><br>
+        {{ _("New Mexico Tech") }} · 801 Leroy Place<br>
+        Socorro, NM 87801-4796 · 575-835-5490
+      </div>
+      <nav aria-label="{{ _('Explore') }}">
+        <h2>{{ _("Explore") }}</h2>
+        <a href="/search">{{ _("Search") }}</a>
+        <a href="/series">{{ _("Browse by series") }}</a>
+        <a href="/communities">{{ _("Communities") }}</a>
+        <a href="/communities/nmbgmr-data">{{ _("Data & web services") }}</a>
+        <a href="/about">{{ _("About this repository") }}</a>
+      </nav>
+      <nav aria-label="{{ _('Use & cite') }}">
+        <h2>{{ _("Use & cite") }}</h2>
+        <a href="/help/cite">{{ _("How to cite") }}</a>
+        <a href="/help/api">{{ _("API & data access") }}</a>
+        <a href="/policies/terms">{{ _("Terms of use") }}</a>
+        <a href="/policies/privacy">{{ _("Privacy") }}</a>
+      </nav>
+      <nav aria-label="{{ _('The Bureau') }}">
+        <h2>{{ _("The Bureau") }}</h2>
+        <a href="https://geoinfo.nmt.edu/">GeoInfo</a>
+        <a href="https://geoinfo.nmt.edu/publications/">{{ _("Publications store") }}</a>
+        <a href="/policies/deposit">{{ _("Deposit policy") }}</a>
+        <a href="https://www.nmt.edu/">{{ _("New Mexico Tech") }}</a>
+      </nav>
+    </div>
+    <div class="nmbgmr-copy">
+      © {{ _("New Mexico Bureau of Geology & Mineral Resources or as specified") }} ·
+      {{ _("a research and service division of New Mexico Tech") }}
+    </div>
+  </div>
 </div>
+<script>
+  (function () {
+    var box = document.getElementById("nmbgmr-stats");
+    if (!box || !window.fetch) { return; }
+    var KEY = "nmbgmr-footer-stats", TTL = 3600 * 1000;
+    function show(d) {
+      var r = box.querySelector('[data-stat="records"]'), m = box.querySelector('[data-stat="mapped"]');
+      if (d.records) { r.textContent = Number(d.records).toLocaleString(); }
+      if (d.records && d.mapped) { m.textContent = Math.round(100 * d.mapped / d.records) + "%"; }
+    }
+    try {
+      var cached = JSON.parse(sessionStorage.getItem(KEY) || "null");
+      if (cached && Date.now() - cached.at < TTL) { show(cached); return; }
+    } catch (e) {}
+    var get = function (u) { return fetch(u, { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }); };
+    Promise.all([get("/api/records?size=1"), get("/api/nmbgmr/map-search?size=1&precision=all")]).then(function (res) {
+      var d = { at: Date.now(), records: res[0] && res[0].hits && res[0].hits.total, mapped: res[1] && res[1].total };
+      show(d);
+      try { sessionStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
+    }).catch(function () {});
+  })();
+</script>

@@ -15,19 +15,74 @@
   body { font-family: "Open Sans", "Segoe UI", Helvetica, Arial, sans-serif; }
   .invenio-page-body a:not(.ui.button), #rdm-footer-element a { color: var(--nm-link); }
 
-  /* Header + hero */
+  /* Header (option A, "light & quiet"): white, a terracotta rule on top, the logo straight on
+     white, menu items underlined when active, search as a pill (inner pages), "Log in" +
+     "Deposit". Overrides the stock inverted (dark) Semantic UI menu. */
   .outer-navbar {
-    background-color: var(--nm-header-from) !important;
-    background-image: linear-gradient(115deg, var(--nm-header-from) 0%, var(--nm-header-to) 100%) !important;
+    background: #fff !important; background-image: none !important;
+    border-top: 4px solid var(--nm-terracotta-dark); border-bottom: 1px solid #ece2dc;
   }
-  .nmbgmr-brand { display: flex; align-items: center; gap: .75rem; text-decoration: none; }
-  .nmbgmr-brand .nmbgmr-mark {
-    background: #fff; border-radius: 6px; padding: 4px 6px; height: 44px; width: auto;
-    box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  .outer-navbar #invenio-nav.ui.inverted.menu { background: transparent !important; min-height: 64px; }
+  .outer-navbar .ui.inverted.menu .item, .outer-navbar .ui.inverted.menu .item > a,
+  .outer-navbar #invenio-menu .item > a { color: var(--nm-ink) !important; font-weight: 500; }
+  .outer-navbar #invenio-nav > .item.logo { flex: none; width: auto !important; margin-right: 1rem !important; }
+  .outer-navbar #invenio-menu > .item:not(.right):not(.search-bar) {
+    padding: 0 .6rem !important; margin: 0 !important; align-self: stretch; display: flex; align-items: center;
   }
-  .nmbgmr-brand .nmbgmr-wordmark { display: flex; flex-direction: column; line-height: 1.1; color: #fff; }
-  .nmbgmr-brand .nmbgmr-wordmark .l1 { font-weight: 700; font-size: 1.25rem; letter-spacing: .04em; }
-  .nmbgmr-brand .nmbgmr-wordmark .l2 { font-size: .85rem; opacity: .92; }
+  .outer-navbar #invenio-menu > .item:not(.right):not(.search-bar) > a {
+    padding: 1.3rem 0 1.15rem !important; margin: 0 !important; border-bottom: 2px solid transparent; white-space: nowrap;
+  }
+  .outer-navbar #invenio-menu > .item.active,
+  .outer-navbar .ui.inverted.menu .active.item { background: transparent !important; }
+  .outer-navbar #invenio-menu > .item.active > a,
+  .outer-navbar #invenio-menu > .item:not(.right):not(.search-bar) > a:hover { color: var(--nm-terracotta-dark) !important; border-bottom-color: var(--nm-terracotta-dark); }
+  .outer-navbar .ui.inverted.menu .item:hover { background: transparent !important; }
+  .nmbgmr-brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; white-space: nowrap; margin-right: .8rem; }
+  .nmbgmr-brand .nmbgmr-mark { height: 36px; width: auto; }
+  .nmbgmr-brand .nmbgmr-wordmark { display: flex; align-items: baseline; gap: .35rem; line-height: 1.1; }
+  .nmbgmr-brand .nmbgmr-wordmark .l1 { font-weight: 700; font-size: 1.2rem; letter-spacing: .02em; color: #7a3324; }
+  .nmbgmr-brand .nmbgmr-wordmark .l2 { font-size: 1rem; color: #7a6a64; font-weight: 500; }
+  /* Header search (inner pages): after the menu, as a pill */
+  .outer-navbar #invenio-menu > .item.search-bar { order: 50; margin-left: auto !important; padding: 0 .5rem !important; }
+  .outer-navbar #header-search-bar .ui.input, .outer-navbar #header-search-bar .ui.action.input { width: 13rem; }
+  .outer-navbar #header-search-bar input {
+    border: 1px solid #ddd0c9 !important; border-radius: 999px !important; background: #fff !important;
+    padding: .5rem 2.4rem .5rem .95rem !important; font-size: .95rem;
+  }
+  .outer-navbar #header-search-bar .ui.button, .outer-navbar #header-search-bar button {
+    background: transparent !important; color: #7a6a64 !important; position: absolute; right: .2rem; top: 50%;
+    transform: translateY(-50%); box-shadow: none !important; padding: .4rem .55rem !important; z-index: 2;
+  }
+  .outer-navbar #header-search-bar .ui.dropdown { border-radius: 999px 0 0 999px !important; }
+  .outer-navbar #invenio-menu > .right.menu.item { order: 60; align-self: center; padding-top: 0 !important; padding-bottom: 0 !important; }
+  /* no search bar (home page): the account area still goes to the right */
+  .outer-navbar #invenio-menu > .right.menu.item { margin-left: auto !important; }
+  .outer-navbar #invenio-menu > .item.search-bar ~ .right.menu.item { margin-left: 0 !important; }
+  .nmbgmr-account { display: flex; align-items: center; gap: 1rem; white-space: nowrap; }
+  .nmbgmr-account .nmbgmr-login { color: var(--nm-ink) !important; font-weight: 500; }
+  .nmbgmr-account .nmbgmr-login:hover { color: var(--nm-terracotta-dark) !important; }
+  .nmbgmr-account .nmbgmr-deposit {
+    display: inline-block; height: auto !important; line-height: 1.3 !important;
+    border: 1.5px solid var(--nm-teal); color: var(--nm-teal) !important; border-radius: 6px;
+    padding: .45rem .95rem !important; font-weight: 600;
+  }
+  .nmbgmr-account .nmbgmr-deposit:hover { background: var(--nm-teal); color: #fff !important; }
+  /* signed-in menus and icons were white on the old dark bar */
+  .outer-navbar .inverted.icon, .outer-navbar #user-profile-dropdown-btn { color: var(--nm-ink) !important; }
+  .outer-navbar #user-profile-dropdown-btn { background: transparent !important; }
+  /* mobile burger icon: dark lines on white */
+  .outer-navbar .navicon, .outer-navbar .navicon::before, .outer-navbar .navicon::after { background: var(--nm-ink) !important; }
+  @media (min-width: 992px) and (max-width: 1239px) {
+    .nmbgmr-brand .nmbgmr-wordmark .l2 { display: none; }  /* room for the menu */
+    .outer-navbar #header-search-bar .ui.input { width: 10rem; }
+  }
+  @media (max-width: 991px) {
+    .outer-navbar #invenio-menu > .item:not(.right):not(.search-bar) > a { padding: .6rem 0 !important; }
+    .outer-navbar #invenio-menu > .item.search-bar { margin-left: 0 !important; order: 0; }
+    .outer-navbar #invenio-menu > .right.menu.item { margin-left: 0 !important; }
+    .outer-navbar #header-search-bar .ui.input { width: 100%; }
+    .nmbgmr-account { padding: .5rem .55rem; }
+  }
 
   /* Hero: photo with a dark fade under the text (left), folded strata showing on the right */
   #frontpage-search-bar.nmbgmr-hero {
@@ -194,11 +249,33 @@
   }
   .nmbgmr-clamp-toggle { margin-top: .5rem !important; }
 
-  /* Footer */
-  #rdm-footer-element .footer-top { background: var(--nm-sand) !important; color: var(--nm-ink); border-top: 4px solid var(--nm-terracotta); }
-  #rdm-footer-element .footer-top .header, #rdm-footer-element .footer-top h2 { color: var(--nm-terracotta-dark) !important; }
-  #rdm-footer-element .footer-top p { margin: 0 0 .35rem; }
-  #rdm-footer-element .footer-bottom { background: var(--nm-header-from) !important; color: #fff; }
-  #rdm-footer-element .footer-bottom a { color: #fff !important; text-decoration: underline; }
-  .nmbgmr-footer-logo { max-width: 220px; height: auto; }
+  /* Footer (option B, "strata"): rock-layer band, sand strip with what's in the repository and
+     the two standout tools, dark link columns; the stock "Powered by" bar continues the dark. */
+  .nmbgmr-strata { height: 8px; background: linear-gradient(to bottom, #e3b23c 0 2px, #c96f4a 2px 4px, #8c3b2a 4px 6px, #5a6b4f 6px 8px); }
+  #rdm-footer-element { background: #231915; }
+  #rdm-footer-element .footer-top { background: #231915 !important; color: #cdbab0; border: 0; padding: 0 !important; }
+  #rdm-footer-element .nmbgmr-cta { background: #f7efe9; color: var(--nm-ink); }
+  #rdm-footer-element .nmbgmr-cta .ui.container { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; padding: 1.5rem 0; }
+  #rdm-footer-element .nmbgmr-stats { display: flex; gap: 2rem; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+  #rdm-footer-element .nmbgmr-stats b { display: block; font-size: 1.55rem; line-height: 1.2; color: #7a3324; font-variant-numeric: tabular-nums; }
+  #rdm-footer-element .nmbgmr-stats span { font-size: .85rem; color: #5c4a44; }
+  #rdm-footer-element .nmbgmr-cta-btns { display: flex; gap: .6rem; flex-wrap: wrap; }
+  #rdm-footer-element .nmbgmr-cta-btns a {
+    padding: .55rem 1rem; border-radius: 6px; font-weight: 600; background: var(--nm-teal); color: #fff !important;
+    border: 1.5px solid var(--nm-teal); text-decoration: none;
+  }
+  #rdm-footer-element .nmbgmr-cta-btns a.alt { background: #fff; color: var(--nm-teal) !important; }
+  #rdm-footer-element .nmbgmr-cols { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 2rem; padding: 2.2rem 0 1.6rem; }
+  #rdm-footer-element .nmbgmr-cols h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: #e3b23c !important; margin: 0 0 .7rem; }
+  #rdm-footer-element .nmbgmr-cols a { display: block; padding: .2rem 0; color: #e7d6cd !important; text-decoration: none; }
+  #rdm-footer-element .nmbgmr-cols a:hover { color: #fff !important; text-decoration: underline; }
+  #rdm-footer-element .nmbgmr-addr { font-size: .95rem; line-height: 1.65; }
+  #rdm-footer-element .nmbgmr-addr b { color: #fff; }
+  #rdm-footer-element .nmbgmr-copy { border-top: 1px solid #3d2d27; padding: .9rem 0 .2rem; font-size: .85rem; color: #9c867c; }
+  #rdm-footer-element .footer-bottom { background: #231915 !important; color: #9c867c; padding-top: .2rem !important; }
+  #rdm-footer-element .footer-bottom a { color: #cdbab0 !important; text-decoration: underline; }
+  @media (max-width: 767px) {
+    #rdm-footer-element .nmbgmr-cols { grid-template-columns: 1fr 1fr; }
+    #rdm-footer-element .nmbgmr-addr { grid-column: 1 / -1; }
+  }
 </style>
