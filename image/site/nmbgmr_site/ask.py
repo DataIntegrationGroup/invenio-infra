@@ -125,7 +125,8 @@ def _plan_query(plan):
             dsl.Q("multi_match", query=name, type="phrase", boost=3,
                   fields=["metadata.title^2", "metadata.description", "metadata.subjects.subject"]),
             dsl.Q("terms", boost=3, **{"custom_fields.nmbgmr:counties": [name, name.replace(" County", "")]}),
-            dsl.Q("term", boost=3, **{"custom_fields.nmbgmr:quadrangles": name}),
+            # term takes its boost inside the field ({"field": {"value", "boost"}}), unlike terms
+            dsl.Q("term", **{"custom_fields.nmbgmr:quadrangles": {"value": name, "boost": 3}}),
         ]
     if plan["concepts"]:
         should.append(dsl.Q("multi_match", query=" ".join(plan["concepts"]), type="best_fields",

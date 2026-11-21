@@ -199,7 +199,8 @@ def execute_highlighted(search, highlight, options):
                 _offset_option["ok"] = True
             return response
         except Exception as e:  # noqa: BLE001
-            if extra:
+            if extra and "max_analyzed_offset" in str(e):
+                # Only the option's own rejection counts: a bad query fails both ways.
                 _offset_option["ok"] = False
             current_app.logger.warning("nmbgmr: highlight failed (%s): %s", extra or "plain", str(e)[:500])
     return None
