@@ -44,11 +44,16 @@ metadata:
   name: ${JOB}
   labels: {app: geoinfo-import}
 spec:
-  backoffLimit: 0
+  # Re-running is safe (done records are skipped), so an interrupted pod just starts over.
+  backoffLimit: 4
   ttlSecondsAfterFinished: 604800
   template:
     metadata:
       labels: {app: geoinfo-import}
+      annotations:
+        # Autopilot otherwise moves pods off nodes it scales down or upgrades, which
+        # deletes this pod mid-import (no logs, no error).
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
     spec:
       restartPolicy: Never
       containers:
