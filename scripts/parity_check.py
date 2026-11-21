@@ -130,7 +130,7 @@ def deep_details(series_key, pub, cache, refresh, cache_path):
             "year": parsed.get("year"),
             "authors": parsed.get("authors"),
             "doi": geo.parse_doi(page),
-            "files": [{"name": urllib.parse.unquote(f["url"].rsplit("/", 1)[-1]), "size": f["size"]}
+            "files": [{"name": urllib.parse.unquote(f["url"].rsplit("/", 1)[-1]), "size": f["size"], "url": f["url"]}
                       for f in geo.parse_files(page)],
             "fetched": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         }
@@ -288,6 +288,195 @@ def compare(series_key, gi, recs, deep):
     return issues
 
 
+
+# ---------------------------------------------------------------------------- reasons
+
+# Issues whose reason needs the publication page (read even in quick mode, cached).
+NEEDS_PAGE = {"title", "year", "authors", "no_files", "files", "doi"}
+IMPORT_MAX_MB, IMPORT_MAX_FILES = 250, 5  # seed_geoinfo.py defaults (--max-file-mb, --max-files)
+
+CAUSES = {
+    "not_sampled": "Not imported yet (outside the --count sample)",
+    "import_failed": "In the import sample but not imported",
+    "imported_twice": "Imported twice",
+    "not_in_index": "Number no longer in the GeoInfo index",
+    "index_vs_page": "GeoInfo index and publication page disagree",
+    "changed_since_import": "Differs from GeoInfo's page (edited or changed since import)",
+    "title_cleaned": "Importer shortened or cleaned the title",
+    "reprint_year": "Index lists a different (reprint/revision) year",
+    "year_elsewhere": "Importer found the year elsewhere",
+    "undated": "No year found at import",
+    "byline_misread": "Importer misread the byline",
+    "org_credited": "Organisation credited instead of the authors",
+    "spelling": "Name spelled differently",
+    "fewer_authors": "Publication page lists fewer authors than the index",
+    "more_authors": "Invenio lists authors the index omits",
+    "too_large": "Files over the import size limit",
+    "no_file_table": "No file table on the publication page",
+    "upload_failed": "Files on GeoInfo but upload failed",
+    "selection_rule": "Importer's file rules (size limit, 5-file cap, bundles)",
+    "doi_not_imported": "DOI not in Invenio",
+    "doi_differs": "Different DOI",
+    "no_footprint": "No footprint in the map portal",
+    "no_place": "No county or quadrangle found to place it",
+    "not_geoinfo": "Created in Invenio (not a GeoInfo series)",
+    "page_unread": "GeoInfo page couldn't be read",
+}
+
+
+def _words(t):
+    return re.findall(r"[a-z0-9]+", geo.fold(html.unescape(_SUFFIX.sub("", t or ""))).lower())
+
+
+def _diff_words(a, b):
+    """(words only in a, words only in b), in order, for a readable 'adds ...' note."""
+    wa, wb = _words(a), _words(b)
+    sa, sb = set(wa), set(wb)
+    only_a = " ".join(w for w in wa if w not in sb)
+    only_b = " ".join(w for w in wb if w not in sa)
+    return only_a, only_b
+
+
+def _similar(a, b):
+    return difflib.SequenceMatcher(None, norm_title(a), norm_title(b)).ratio()
+
+
+def _mb(n):
+    return f"{(n or 0) / 1e6:,.0f} MB"
+
+
+def explain(issue, ctx):
+    """Set issue["cause"] (a key of CAUSES) and issue["why"] (one or two sentences)."""
+    code, gi, page, r = issue["code"], ctx["gi"] or {}, ctx["page"] or {}, ctx["rec"] or {}
+    has_page = bool(page) and not page.get("error")
+
+    def put(cause, why):
+        issue["cause"], issue["why"] = cause, why
+
+    if code == "missing":
+        if ctx["number"] not in ctx["sample200"] and ctx["series_size"] > 200:
+            put("not_sampled", f"Earlier imports used --count 200, which takes an evenly spaced 200 of the "
+                f"{ctx['series_size']} {ctx['series']}s; this one wasn't among them. "
+                "scripts/run_import_job.sh --count 10000 imports it.")
+        else:
+            put("import_failed", "It was in the import sample, so the import of this publication failed or was "
+                "interrupted (the import job's log has the error). Re-running the import retries it.")
+    elif code == "duplicate":
+        put("imported_twice", "A later import run didn't find the first record by its GeoInfo URL (e.g. it was "
+            "still being indexed) and created another. seed_geoinfo.py --dedupe keeps the oldest.")
+    elif code == "extra":
+        put("not_in_index", "GeoInfo's series index doesn't list this number (renumbered, withdrawn or superseded), "
+            "or its series/number was edited in Invenio.")
+    elif code == "invenio_only":
+        put("not_geoinfo", "Created directly in Invenio (datasets, web services or staff uploads), not imported from "
+            "a GeoInfo series; nothing to compare.")
+    elif code == "fetch":
+        put("page_unread", "The GeoInfo publication page couldn't be read during this check; run it again.")
+    elif code == "title":
+        page_t, idx_t, inv_t = page.get("title") or "", gi.get("title") or "", r.get("title") or ""
+        g_only, i_only = _diff_words(page_t or idx_t, inv_t)
+        detail = "; ".join(x for x in [f"GeoInfo has “{g_only}”" if g_only else "",
+                                       f"Invenio has “{i_only}”" if i_only else ""] if x)
+        if has_page and idx_t and _similar(page_t, inv_t) >= 0.9 and _similar(idx_t, inv_t) < 0.9:
+            g_only, _ = _diff_words(idx_t, page_t)
+            put("index_vs_page", "GeoInfo's series index and the publication page give different titles; the importer "
+                "uses the publication page, which matches Invenio." + (f" The index adds “{g_only}”." if g_only else ""))
+        elif inv_t and (page_t or idx_t) and norm_title(inv_t) in norm_title(page_t or idx_t):
+            put("title_cleaned", "The importer kept only part of GeoInfo's title (it drops series labels such as "
+                "“Bulletin 29:” and edition notes)." + (f" {detail}." if detail else ""))
+        else:
+            put("changed_since_import", "Invenio's title differs from GeoInfo's publication page: edited in one place "
+                "after the import (seed_geoinfo.py --update refreshes Invenio from GeoInfo)." + (f" {detail}." if detail else ""))
+    elif code == "year":
+        inv_y, idx_y, page_y = (r.get("date") or "")[:4], gi.get("year"), page.get("year") if has_page else None
+        if "/" in (r.get("date") or ""):
+            put("undated", "No year was found on the GeoInfo page, its description or the DOI when it was imported, so "
+                f"Invenio has a date range ({r.get('date')})."
+                + (f" The series index says {idx_y}: seed_geoinfo.py --update --refresh-undated picks it up." if idx_y else ""))
+        elif page_y and str(page_y) == inv_y:
+            put("reprint_year", f"The series index lists {idx_y}, probably a reprint or revised edition; the publication "
+                f"page says {page_y}, which the importer used.")
+        elif has_page and not page_y:
+            put("year_elsewhere", f"The publication page shows no year; the importer took {inv_y} from the description or "
+                f"the DOI's DataCite record, while the index lists {idx_y}.")
+        else:
+            put("changed_since_import", f"Invenio ({inv_y}) differs from the publication page ({page_y or 'not read'}): "
+                "edited in one place after import, or the year was taken from the description; --update refreshes it.")
+    elif code == "authors":
+        inv = r.get("authors") or []
+        page_a = page.get("authors") if has_page else None
+        miss, extra = author_gaps(gi.get("authors") or page_a or "", inv)
+        joined = "; ".join(inv)
+        if any(re.search(r":|^\W|\b(contributing|authors?|edited|by)\b", n, re.I) for n in inv) or not inv:
+            put("byline_misread", f"The importer misread the publication page's byline and stored “{joined}”. "
+                f"GeoInfo lists: {gi.get('authors') or page_a}. Fix the record's creators in Invenio.")
+        elif inv and all(_surname(n) is None for n in inv):
+            put("org_credited", f"Invenio credits “{joined}” because the page's byline was missing or a note; GeoInfo "
+                f"names {gi.get('authors') or page_a}. Fix the record's creators in Invenio.")
+        elif miss and extra and any(difflib.SequenceMatcher(None, a, b).ratio() >= 0.75 for a in miss for b in extra):
+            pairs = [(a, b) for a in miss for b in extra if difflib.SequenceMatcher(None, a, b).ratio() >= 0.75]
+            src = ""
+            if page_a:
+                in_page = all(f" {b} " in f" {_fold(page_a)} " for _, b in pairs)
+                src = (" The publication page spells it as Invenio does, so the index has the variant."
+                       if in_page else " The publication page agrees with the index, so Invenio was edited or imported "
+                       "from an older page.")
+            put("spelling", "Spelled differently: " + ", ".join(f"GeoInfo “{a}”, Invenio “{b}”" for a, b in pairs)
+                + "." + src)
+        elif miss and not extra:
+            src = ""
+            if page_a is not None:
+                on_page = [m for m in miss if f" {m} " in f" {_fold(page_a)} "]
+                src = (" The publication page lists them too, so the import dropped them (a byline cut at “and”/“with”)."
+                       if on_page else " The publication page doesn't list them; the importer uses the page.")
+            put("fewer_authors", f"Invenio lacks {', '.join(miss)}, which the series index lists." + src)
+        else:
+            put("more_authors", f"Invenio lists {', '.join(extra or miss)}, which the series index omits (the index "
+                "abbreviates long author lists; the importer uses the publication page's byline).")
+    elif code == "no_files":
+        files = page.get("files") if has_page else None
+        if files is None:
+            put("upload_failed", "GeoInfo offers a download but Invenio has no files; the page wasn't read to say why.")
+        elif not files:
+            put("no_file_table", "The index says “free download”, but the publication page has no file table the "
+                "importer can read (the download is hosted elsewhere or linked differently).")
+        elif all((f.get("size") or 0) > IMPORT_MAX_MB * 1024 * 1024 for f in files):
+            put("too_large", f"All {len(files)} file(s) exceed the importer's {IMPORT_MAX_MB} MB limit (largest "
+                f"{_mb(max(f.get('size') or 0 for f in files))}). Import with a higher --max-file-mb.")
+        else:
+            put("upload_failed", f"GeoInfo lists {len(files)} file(s) ({_mb(sum(f.get('size') or 0 for f in files))}) "
+                "within the size limit, but none reached Invenio: the upload failed or the record was imported "
+                "metadata-only. Re-run the import for this number.")
+    elif code == "files":
+        files = page.get("files") or []
+        expected = geo.pick_files({"files": [{"url": f.get("url") or f["name"], "size": f.get("size")} for f in files]},
+                                  IMPORT_MAX_MB, IMPORT_MAX_FILES)
+        expected = [f for f in expected if not is_cover(f["url"].rsplit("/", 1)[-1])]
+        inv_n = len([f for f in r.get("files") or [] if not is_cover(f["name"])])
+        if len(expected) == inv_n:
+            big = sum(1 for f in files if (f.get("size") or 0) > IMPORT_MAX_MB * 1024 * 1024)
+            notes = [f"{big} over {IMPORT_MAX_MB} MB" if big else "",
+                     f"a {IMPORT_MAX_FILES}-file cap" if len(files) - big > IMPORT_MAX_FILES else "",
+                     "zip bundles that repeat the PDFs" if any(f["name"].lower().endswith(".zip") for f in files) else ""]
+            put("selection_rule", "Expected: the importer's file rules leave out " + (", ".join(n for n in notes if n)
+                or "duplicate listings") + ".")
+        else:
+            put("upload_failed", f"By the importer's rules {len(expected)} file(s) should have been uploaded; Invenio "
+                f"has {inv_n}. Some uploads failed; re-run the import for this number.")
+    elif code == "doi":
+        if not r.get("doi"):
+            put("doi_not_imported", "GeoInfo shows a DOI but Invenio has none: added on GeoInfo after the import, or "
+                "the import predates DOI support. seed_geoinfo.py --update adds it.")
+        else:
+            put("doi_differs", "Both have a DOI but they differ; check which one resolves to this publication.")
+    elif code == "no_region":
+        if ctx["key"] in geo.MAP_SERIES:
+            put("no_footprint", "The NMBGMR map portal has no footprint for this map number, so it has no region.")
+        else:
+            put("no_place", "No county or quadrangle is named in its title or abstract, or often enough in the PDF "
+                "text, to place it (statewide reports, lab data and scanned PDFs without text often can't be).")
+
+
 # ---------------------------------------------------------------------------- main
 
 
@@ -323,12 +512,14 @@ def main():
         if key and r["number"]:
             by_num.setdefault((key, str(r["number"]).upper()), []).append(r)
 
-    cache = load_cache(args.cache) if args.deep else {}
+    cache = load_cache(args.cache)  # publication pages: all with --deep, else only to explain differences
+    pages_read = []
     rows, matched_ids, series_summary = [], set(), []
     for key in series:
         name = geo.SERIES[key]["name"]
         print(f"GeoInfo: {name}s", file=sys.stderr)
         index = crawl_index(key)
+        sample200 = set(geo.sample(list(index), 200))  # what an earlier --count 200 import took
         for i, (number, gi) in enumerate(index.items(), 1):
             hits = by_url.get(gi["url"].rstrip("/").lower()) or by_num.get((key, number.upper())) or []
             # Same publication under both keys: keep each record once.
@@ -340,8 +531,16 @@ def main():
                     print(f"    {name} {number} ({i}/{len(index)})", file=sys.stderr)
                 deep = deep_details(key, gi, cache, args.refresh, args.cache)
             issues = compare(key, gi, hits, deep)
+            page = deep
+            if not page and any(x["code"] in NEEDS_PAGE for x in issues):
+                page = deep_details(key, gi, cache, args.refresh, args.cache)  # cached
+                pages_read.append(number)
+            ctx = {"gi": gi, "page": page, "rec": hits[0] if hits else None, "number": number, "key": key,
+                   "series": name, "series_size": len(index), "sample200": sample200}
+            for x in issues:
+                explain(x, ctx)
             rows.append({"series": name, "key": key, "number": number, "geoinfo": gi, "deep": deep,
-                         "invenio": hits, "issues": issues})
+                         "page": page if not deep else None, "invenio": hits, "issues": issues})
         # Invenio records of this series that the index doesn't list
         for (k, num), rs in by_num.items():
             if k != key:
@@ -352,6 +551,8 @@ def main():
                     rows.append({"series": name, "key": key, "number": r["number"], "geoinfo": None, "deep": None,
                                  "invenio": [r], "issues": [{"code": "extra", "level": "warn",
                                                              "msg": "In Invenio, not in the GeoInfo index"}]})
+                    explain(rows[-1]["issues"][0], {"gi": None, "page": None, "rec": r, "number": num, "key": key,
+                                                    "series": name, "series_size": len(index), "sample200": sample200})
         srows = [r for r in rows if r["key"] == key]
         series_summary.append({
             "key": key, "name": name,
@@ -361,8 +562,7 @@ def main():
             **{c: sum(1 for r in srows if any(i["code"] == c for i in r["issues"]))
                for c in ("missing", "duplicate", "extra", "title", "year", "authors", "no_files", "doi", "files", "no_region")},
         })
-    if args.deep:
-        save_cache(args.cache, cache)
+    save_cache(args.cache, cache)
 
     others = [r for r in recs if r["id"] not in matched_ids]
     for r in others:  # datasets, web services, staff uploads: not GeoInfo publications
@@ -370,10 +570,12 @@ def main():
                      "deep": None, "invenio": [r],
                      "issues": [{"code": "invenio_only", "level": "info",
                                  "msg": f"Not a GeoInfo series publication ({r['resource_type'] or 'record'})"}]})
+        explain(rows[-1]["issues"][0], {"gi": None, "page": None, "rec": r, "number": None, "key": None,
+                                        "series": None, "series_size": 0, "sample200": set()})
 
     data = {
         "generated": datetime.datetime.now().astimezone().isoformat(timespec="minutes"),
-        "invenio": base, "geoinfo": geo.GEOINFO, "deep": args.deep, "series": series_summary,
+        "invenio": base, "geoinfo": geo.GEOINFO, "deep": args.deep, "series": series_summary, "causes": CAUSES,
         "seconds": round(time.monotonic() - started), "invenio_total": len(recs), "rows": rows,
     }
     with open(args.out, "w") as fp:
@@ -456,6 +658,17 @@ TEMPLATE = r"""<!doctype html>
   .issues-list { margin: 0 0 .6rem; padding-left: 1.1rem; }
   .muted { color: var(--muted); }
   footer { color: var(--muted); font-size: .8rem; margin-top: 1rem; }
+  .why { display: block; color: #5c4a44; font-size: .8rem; margin: .1rem 0 .35rem; max-width: 34rem; }
+  .why b { font-weight: 600; color: var(--ink); }
+  .hide-why .why { display: none; }
+  .causes { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem .7rem; margin-bottom: 1.1rem; }
+  .causes h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 .45rem; }
+  .causes ul { list-style: none; margin: 0; padding: 0; columns: 2 24rem; column-gap: 1.5rem; }
+  .causes li { break-inside: avoid; padding: .15rem 0; }
+  .causes button { all: unset; cursor: pointer; color: var(--blue); }
+  .causes button:hover, .causes button:focus-visible { text-decoration: underline; }
+  .causes button[aria-pressed="true"] { font-weight: 700; color: var(--ink); }
+  .causes .n { display: inline-block; min-width: 2.6rem; text-align: right; margin-right: .5rem; font-variant-numeric: tabular-nums; color: var(--muted); }
   @media (max-width: 800px) { main { padding: .8rem; } td.title { max-width: none; } }
 </style></head>
 <body>
@@ -466,9 +679,11 @@ TEMPLATE = r"""<!doctype html>
 <main>
   <div class="tiles" id="tiles" role="group" aria-label="Filter by status"></div>
   <table class="series-table" id="series"></table>
+  <section class="causes" id="causes"><h2>Why the differences</h2><ul></ul></section>
   <div class="controls">
     <input type="search" id="q" placeholder="Filter: title, number, author, record id…" aria-label="Filter rows">
     <select id="series-filter" aria-label="Series"></select>
+    <label><input type="checkbox" id="show-why" checked> Show reasons</label>
     <button type="button" id="csv">Download CSV</button>
     <span class="count" id="count" role="status" aria-live="polite"></span>
   </div>
@@ -505,10 +720,12 @@ TEMPLATE = r"""<!doctype html>
     r.codes = r.issues.length ? r.issues.map((x) => x.code) : ["ok"];
     r.sev = Math.max(0, ...r.issues.map((x) => SEV[x.level] || 0));
     r.hay = [r.series, r.number, r.title, inv && inv.title, inv && inv.id, r.geoinfo && r.geoinfo.authors, inv && inv.authors.join(" "),
-             r.issues.map((x) => x.msg).join(" ")].join(" ").toLowerCase();
+             r.issues.map((x) => x.msg + " " + (x.why || "")).join(" ")].join(" ").toLowerCase();
+    r.page = r.deep || r.page || null;
   });
 
-  const state = { tile: null, codes: new Set(), series: "", q: "", sort: { k: "sev", dir: -1 }, open: new Set() };
+  const state = { tile: null, codes: new Set(), cause: null, series: "", q: "", sort: { k: "sev", dir: -1 }, open: new Set() };
+  const CAUSES = D.causes || {};
 
   // ---- header
   const gi = D.rows.filter((r) => r.geoinfo).length;
@@ -595,10 +812,12 @@ TEMPLATE = r"""<!doctype html>
   // ---- rows
   function filtered() {
     return D.rows.filter((r) => (!state.tile || state.tile.pred(r)) && (!state.series || r.series === state.series) &&
-      (!state.codes.size || r.codes.some((c) => state.codes.has(c))) && (!state.q || r.hay.includes(state.q)));
+      (!state.codes.size || r.codes.some((c) => state.codes.has(c))) && (!state.q || r.hay.includes(state.q)) &&
+      (!state.cause || r.issues.some((x) => x.cause === state.cause)));
   }
   const badges = (r) => r.issues.length
-    ? r.issues.map((x) => `<span class="badge ${x.level}" title="${esc(x.msg)}">${esc(LABEL[x.code] || x.code)}</span>`).join("")
+    ? r.issues.map((x) => `<span class="badge ${x.level}" title="${esc(x.msg + (x.why ? "\nWhy: " + x.why : ""))}">${esc(LABEL[x.code] || x.code)}</span>` +
+        (x.why && x.level !== "info" ? `<span class="why"><b>${esc(CAUSES[x.cause] || "")}.</b> ${esc(x.why)}</span>` : "")).join("")
     : `<span class="badge ok">OK</span>`;
   function row(r) {
     const inv = r.invenio[0];
@@ -615,18 +834,21 @@ TEMPLATE = r"""<!doctype html>
     return `<ul class="files">` + files.map((f) => `<li>${esc(f.name)}${f.size ? " · " + (f.size / 1e6).toFixed(1) + " MB" : ""}</li>`).join("") + "</ul>";
   }
   function detail(r) {
-    const g = r.geoinfo || {}, d = r.deep || {};
+    const g = r.geoinfo || {}, d = r.page || {};
     const inv = r.invenio[0] || null;
     const line = (label, a, b, diff) => `<tr class="${diff ? "diff" : ""}"><th>${label}</th><td>${a}</td><td>${b}</td></tr>`;
-    const issues = r.issues.length ? `<ul class="issues-list">${r.issues.map((x) => `<li><span class="badge ${x.level}">${esc(LABEL[x.code] || x.code)}</span>${esc(x.msg)}</li>`).join("")}</ul>` : "";
+    const issues = r.issues.length ? `<ul class="issues-list">${r.issues.map((x) => `<li><span class="badge ${x.level}">${esc(LABEL[x.code] || x.code)}</span>${esc(x.msg)}` +
+      (x.why ? `<span class="why" style="display:block"><b>Why: ${esc(CAUSES[x.cause] || "")}.</b> ${esc(x.why)}</span>` : "") + "</li>").join("")}</ul>` : "";
     if (!inv && !r.geoinfo) { return issues; }
     const has = (c) => r.codes.includes(c);
     return issues + `<table class="cmp"><thead><tr><th></th><th>GeoInfo</th><th>Invenio${inv ? ` (${esc(inv.id)})` : ""}</th></tr></thead><tbody>` +
+      (r.page && g.title && d.title && d.title !== g.title ? line("Title (index)", esc(g.title), "", false) : "") +
       line("Title", esc(d.title || g.title || ""), esc(inv ? inv.title : ""), has("title")) +
+      (r.page && g.year && d.year && String(d.year) !== String(g.year) ? line("Year (index)", esc(g.year), "", false) : "") +
       line("Year / date", esc(d.year || g.year || ""), esc(inv ? inv.date : ""), has("year")) +
       line("Authors", esc(d.authors || g.authors || ""), esc(inv ? inv.authors.join("; ") : ""), has("authors")) +
-      line("DOI", esc(d.doi || (r.deep ? "none" : "(--deep)")), esc(inv ? inv.doi || "none" : ""), has("doi")) +
-      line("Files", r.deep ? fileList(d.files) : (g.free ? "free download (--deep for the list)" : `<span class="muted">${r.geoinfo ? "no free download" : ""}</span>`),
+      line("DOI", esc(d.doi || (r.page ? "none" : "(--deep)")), esc(inv ? inv.doi || "none" : ""), has("doi")) +
+      line("Files", r.page ? fileList(d.files) : (g.free ? "free download (--deep for the list)" : `<span class="muted">${r.geoinfo ? "no free download" : ""}</span>`),
            inv ? fileList(inv.files) : "", has("files") || has("no_files")) +
       line("On the map", "", inv ? (inv.region ? esc(inv.precision === "county" ? "yes, county-level" : "yes, footprint") : "no") : "", false) +
       (r.invenio.length > 1 ? line("Duplicates", "", r.invenio.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.id)}</a> (${esc(x.date)})`).join("<br>"), true) : "") +
@@ -652,13 +874,31 @@ TEMPLATE = r"""<!doctype html>
   // ---- CSV of the filtered rows
   document.getElementById("csv").addEventListener("click", () => {
     const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
-    const lines = [["series", "number", "title", "geoinfo_year", "invenio_year", "issues", "details", "geoinfo_url", "invenio_ids"].join(",")];
+    const lines = [["series", "number", "title", "geoinfo_year", "invenio_year", "issues", "details", "causes", "why", "geoinfo_url", "invenio_ids"].join(",")];
     shown.forEach((r) => lines.push([r.series, r.number, r.title, r.gy, r.iy, r.codes.join(" "), r.issues.map((x) => x.msg).join("; "),
+      r.issues.map((x) => CAUSES[x.cause] || "").join("; "), r.issues.map((x) => x.why || "").join(" | "),
       r.geoinfo ? r.geoinfo.url : "", r.invenio.map((x) => x.id).join(" ")].map(q).join(",")));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
     a.download = "parity.csv"; a.click(); URL.revokeObjectURL(a.href);
   });
+
+  // ---- why: counts per cause (click to filter)
+  const causeCount = {};
+  D.rows.forEach((r) => new Set(r.issues.map((x) => x.cause).filter(Boolean)).forEach((c) => { causeCount[c] = (causeCount[c] || 0) + 1; }));
+  const causesUl = document.querySelector("#causes ul");
+  Object.keys(causeCount).sort((a, b) => causeCount[b] - causeCount[a]).forEach((c) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="n">${causeCount[c]}</span><button type="button" aria-pressed="false" data-cause="${esc(c)}">${esc(CAUSES[c] || c)}</button>`;
+    causesUl.appendChild(li);
+  });
+  causesUl.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-cause]"); if (!b) { return; }
+    state.cause = state.cause === b.dataset.cause ? null : b.dataset.cause;
+    causesUl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.cause === state.cause)));
+    draw(); document.getElementById("rows").scrollIntoView({ behavior: "smooth" });
+  });
+  document.getElementById("show-why").addEventListener("change", (e) => document.getElementById("rows").classList.toggle("hide-why", !e.target.checked));
 
   document.getElementById("foot").textContent = "Click a row for a field-by-field comparison. Matching: the GeoInfo page URL stored as an identifier on the Invenio record, else series and number.";
   draw();
