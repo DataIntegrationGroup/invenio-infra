@@ -472,6 +472,9 @@ GeoInfo pages are fetched at one per second and cached in `.parity-cache.json`.
 
 ## Development
 
+To work on the site (templates, theme, map search, ...) locally without GCP, run the
+docker-compose stack in [`dev/`](dev/README.md).
+
 ```bash
 pre-commit install
 terraform fmt -recursive

@@ -1,0 +1,141 @@
+# Local development stack for the NMBGMR InvenioRDM site (front end work).
+#
+#   cd dev
+#   docker compose up -d --build        # first build ~15-25 min (webpack)
+#   ./setup.sh you@example.edu          # once: tables, indices, vocabularies, admin user
+#   open http://localhost:5000
+#
+# Not a copy of the GKE deployment: one Flask dev server (UI + /api) instead of uWSGI +
+# nginx, record files on a local volume instead of Cloud Storage, no TLS. See dev/README.md.
+
+name: nmbgmr-invenio-dev
+
+x-app: &app
+  build:
+    context: ../image
+  image: nmbgmr-invenio:dev
+  restart: unless-stopped
+  environment: &app-env
+    INVENIO_SECRET_KEY: dev-only-not-secret
+    INVENIO_SQLALCHEMY_DATABASE_URI: postgresql+psycopg2://invenio:invenio@db/invenio
+    INVENIO_BROKER_URL: amqp://guest:guest@mq:5672/
+    INVENIO_CELERY_BROKER_URL: amqp://guest:guest@mq:5672/
+    INVENIO_CELERY_RESULT_BACKEND: redis://cache:6379/2
+    INVENIO_CACHE_REDIS_URL: redis://cache:6379/0
+    INVENIO_ACCOUNTS_SESSION_REDIS_URL: redis://cache:6379/1
+    INVENIO_RATELIMIT_STORAGE_URI: redis://cache:6379/3
+    INVENIO_COMMUNITIES_IDENTITIES_CACHE_REDIS_URL: redis://cache:6379/4
+    INVENIO_SEARCH_HOSTS: "[{'host': 'search', 'port': 9200}]"
+    INVENIO_SITE_UI_URL: http://localhost:5000
+    INVENIO_SITE_API_URL: http://localhost:5000/api
+    INVENIO_TRUSTED_HOSTS: "['localhost', '127.0.0.1', 'web']"
+    INVENIO_OAISERVER_ADMIN_EMAILS: "['dev@localhost']"
+    # Edited source shadows the copy installed in the image (see volumes below).
+    PYTHONPATH: /opt/invenio/src/site-dev
+  volumes:
+    # Deployed config underneath, dev overrides on top (dev/invenio.dev.cfg).
+    - ../image/invenio.cfg:/opt/invenio/var/instance/invenio.base.cfg:ro
+    - ./invenio.dev.cfg:/opt/invenio/var/instance/invenio.cfg:ro
+    # Live-edited: Jinja templates, static pages, the nmbgmr_site package.
+    - ../image/templates:/opt/invenio/var/instance/templates:ro
+    - ../image/app_data:/opt/invenio/var/instance/app_data:ro
+    - ../image/site/nmbgmr_site:/opt/invenio/src/site-dev/nmbgmr_site:ro
+    # Copied into the instance on start (static) or by assets.sh (LESS theme).
+    - ../image/static:/opt/invenio/src/static-dev:ro
+    - ../image/assets:/opt/invenio/src/assets-dev:ro
+    - ../scripts:/opt/invenio/src/scripts:ro
+    - files:/opt/invenio/var/instance/data
+  depends_on:
+    db:
+      condition: service_healthy
+    cache:
+      condition: service_healthy
+    search:
+      condition: service_healthy
+    mq:
+      condition: service_healthy
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      <<: *app-env
+      FLASK_DEBUG: "1"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:5000/ping"]
+      interval: 5s
+      start_period: 120s
+      retries: 3
+    command:
+      - >-
+        cp -r /opt/invenio/src/static-dev/. "$$INVENIO_INSTANCE_PATH/static/" &&
+        exec invenio run --host 0.0.0.0 --port 5000
+        --extra-files "$$INVENIO_INSTANCE_PATH/invenio.base.cfg:$$INVENIO_INSTANCE_PATH/invenio.cfg"
+
+  worker:
+    <<: *app
+    build: !reset null   # web builds the shared image
+    # Background tasks (indexing queues, stats, file processing) with beat embedded.
+    command:
+      - exec celery -A invenio_app.celery worker --beat --loglevel=INFO --concurrency=2 --schedule=/tmp/celerybeat-schedule
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: invenio
+      POSTGRES_PASSWORD: invenio
+      POSTGRES_DB: invenio
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invenio"]
+      interval: 5s
+      retries: 20
+
+  cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  search:
+    image: opensearchproject/opensearch:2.19.2
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      # Same as the GKE values: no vm.max_map_count tuning needed on the host.
+      node.store.allow_mmap: "false"
+      OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - search:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"]
+      interval: 10s
+      retries: 30
+
+  mq:
+    # 3.x: Celery declares transient non-exclusive queues, which RabbitMQ 4 rejects.
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 20
+
+volumes:
+  db:
+  search:
+  files:
