@@ -409,10 +409,10 @@ def explain(issue, ctx):
         joined = "; ".join(inv)
         if any(re.search(r":|^\W|\b(contributing|authors?|edited|by)\b", n, re.I) for n in inv) or not inv:
             put("byline_misread", f"The importer misread the publication page's byline and stored “{joined}”. "
-                f"GeoInfo lists: {gi.get('authors') or page_a}. Fix the record's creators in Invenio.")
+                f"GeoInfo lists: {(gi.get('authors') or page_a or '').rstrip('.')}. Fix the record's creators in Invenio.")
         elif inv and all(_surname(n) is None for n in inv):
             put("org_credited", f"Invenio credits “{joined}” because the page's byline was missing or a note; GeoInfo "
-                f"names {gi.get('authors') or page_a}. Fix the record's creators in Invenio.")
+                f"names {(gi.get('authors') or page_a or '').rstrip('.')}. Fix the record's creators in Invenio.")
         elif miss and extra and any(difflib.SequenceMatcher(None, a, b).ratio() >= 0.75 for a in miss for b in extra):
             pairs = [(a, b) for a in miss for b in extra if difflib.SequenceMatcher(None, a, b).ratio() >= 0.75]
             src = ""
@@ -421,7 +421,7 @@ def explain(issue, ctx):
                 src = (" The publication page spells it as Invenio does, so the index has the variant."
                        if in_page else " The publication page agrees with the index, so Invenio was edited or imported "
                        "from an older page.")
-            put("spelling", "Spelled differently: " + ", ".join(f"GeoInfo “{a}”, Invenio “{b}”" for a, b in pairs)
+            put("spelling", ", ".join(f"GeoInfo “{a}”, Invenio “{b}”" for a, b in pairs)
                 + "." + src)
         elif miss and not extra:
             src = ""
