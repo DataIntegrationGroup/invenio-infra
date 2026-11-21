@@ -13,6 +13,10 @@
   title: Terms of use
   description: Terms for using the repository and its content.
   template: terms.html
+- url: /policies/privacy
+  title: Privacy policy
+  description: What the repository collects, including usage statistics, accounts and Ask the library.
+  template: privacy.html
 - url: /help/cite
   title: How to cite
   description: Citing publications and data from the repository.

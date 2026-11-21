@@ -53,6 +53,8 @@
     <button type="button">{{ _("How has groundwater in the Estancia Basin changed?") }}</button>
     <button type="button">{{ _("What minerals were mined in the Magdalena district?") }}</button>
   </div>
+  <p class="note">{{ _("Questions are sent to Google Gemini to write the answer and are logged without your name; please don't include personal information.") }}
+    <a href="/policies/privacy">{{ _("Privacy") }}</a> · <a href="/policies/terms">{{ _("Terms") }}</a></p>
   <div id="ask-status" class="status" role="status" aria-live="polite"></div>
   <div id="ask-out"></div>
   {%- endif %}

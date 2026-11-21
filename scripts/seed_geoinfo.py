@@ -74,6 +74,20 @@ from pathlib import Path
 
 GEOINFO = "https://geoinfo.nmt.edu"
 PUBLISHER = "New Mexico Bureau of Geology and Mineral Resources"
+# Rights for Bureau publications and GeoInfo datasets, from GeoInfo's copyright and
+# permissions pages (publications/about/copyright.html, permissions.html): copyrighted, all
+# rights reserved, unlimited educational copies allowed. rightsstatements.org's
+# "In Copyright - Educational Use Permitted" says exactly that, in a form harvesters know.
+BUREAU_RIGHTS = {
+    "title": {"en": "In Copyright - Educational Use Permitted"},
+    "description": {"en": "© New Mexico Bureau of Geology and Mineral Resources or the listed copyright holder; "
+                          "all rights reserved. Unlimited copies may be made for educational use without prior "
+                          "permission. If properly cited, small portions may be reproduced for non-commercial "
+                          "scholarship or research (fair use). All other uses, including commercial use, need "
+                          "prior permission from the Bureau: see "
+                          "https://geoinfo.nmt.edu/publications/about/permissions.html"},
+    "link": "https://rightsstatements.org/vocab/InC-EDU/1.0/",
+}
 USER_AGENT = "invenio-infra-seed/0.3 (InvenioRDM test import)"
 CRAWL_DELAY = 1.0
 
@@ -857,6 +871,7 @@ def to_invenio(pub, with_files):
             "resource_type": {"id": "dataset"}} for u in pub.get("supplement_urls") or []],
         "subjects": [{"subject": "New Mexico"}, {"subject": "Geology"},
                      {"subject": f"NMBGMR {s['name']}"}],
+        "rights": [BUREAU_RIGHTS],
     }
     # The NMBGMR DOI (10.58799/...) becomes the record's DOI, registered externally (by the
     # Bureau with DataCite), so Invenio shows it, cites it and exports it; nothing is minted.
@@ -1112,6 +1127,7 @@ def dataset_record(ds, pub):
             {"identifier": ds["url"], "scheme": "url", "relation_type": {"id": "isvariantformof"}},
         ],
         "subjects": [{"subject": "New Mexico"}, {"subject": "Geology"}, {"subject": "NMBGMR Data Repository"}],
+        "rights": [BUREAU_RIGHTS],
     }
     # Same place as the publication, so the data shows up in map search too.
     pub_cf = to_invenio(pub, False)["custom_fields"]
@@ -1431,15 +1447,16 @@ class Invenio:
     def all_imported(self):
         """Every published record that came from GeoInfo (for --communities-only)."""
         q = urllib.parse.quote('metadata.identifiers.identifier:"geoinfo.nmt.edu"')
-        page, out = 1, []
+        page, out = 1, {}
         while True:
-            s, p = self.call("GET", f"/records?q={q}&size=100&page={page}")
+            # A fixed sort: without one, pages can overlap and skip records.
+            s, p = self.call("GET", f"/records?q={q}&size=100&page={page}&sort=oldest")
             if s != 200:
                 raise RuntimeError(f"search failed ({s}): {p}")
             hits = p["hits"]["hits"]
-            out += hits
+            out.update((h["id"], h) for h in hits)
             if len(hits) < 100:
-                return out
+                return list(out.values())
             page += 1
 
     def search_all(self, q):
@@ -1657,6 +1674,41 @@ class Invenio:
             raise RuntimeError(f"publish {rid} failed ({s}): {p}")
         return rid
 
+    def set_rights(self, dry_run=False):
+        """Add BUREAU_RIGHTS to every record imported from GeoInfo (publications and Data
+        Repository datasets) that has no rights statement yet. Edits in place, no new
+        version; other records (web services, staff uploads) are left alone."""
+        done = skipped = failed = 0
+        for hit in self.all_imported():
+            rid = hit["id"]
+            if (hit.get("metadata") or {}).get("rights"):
+                skipped += 1
+                continue
+            if dry_run:
+                print(f"  would set rights on {rid}: {hit['metadata'].get('title', '')[:70]}")
+                done += 1
+                continue
+            s, draft = self.call("POST", f"/records/{rid}/draft")
+            if s not in (200, 201):
+                print(f"  ! {rid}: edit failed ({s}): {str(draft)[:200]}")
+                failed += 1
+                continue
+            draft["metadata"]["rights"] = [BUREAU_RIGHTS]
+            body = {k: draft[k] for k in ("access", "files", "metadata", "custom_fields", "pids") if k in draft}
+            body["files"] = {k: v for k, v in (draft.get("files") or {}).items() if k in ("enabled", "default_preview")}
+            s, p = self.call("PUT", f"/records/{rid}/draft", body=body)
+            if s == 200:
+                s, p = self.call("POST", f"/records/{rid}/draft/actions/publish")
+            if s not in (200, 202):
+                self.call("DELETE", f"/records/{rid}/draft")
+                print(f"  ! {rid}: {s}: {str(p)[:300]}")
+                failed += 1
+                continue
+            done += 1
+            if done % 50 == 0:
+                print(f"  rights set on {done} records ...")
+        print(f"rights: {done} {'to set' if dry_run else 'set'}, {skipped} already had rights, {failed} failed")
+
     def _upload_and_publish(self, rid, record, files, discard_if_no_files=False, cover=None):
         """Upload the cover and files, choose the default preview (default_preview()) and
         publish."""
@@ -1836,6 +1888,8 @@ def main():
                     help="don't import supplemental datasets from the GeoInfo Data Repository")
     ap.add_argument("--refresh-undated", action="store_true",
                     help="re-read and update only imported records without a real publication year")
+    ap.add_argument("--set-rights", action="store_true",
+                    help="add the Bureau's rights statement to imported records that have none (no GeoInfo crawl)")
     ap.add_argument("--dedupe", action="store_true",
                     help="delete records imported twice from the same GeoInfo page (keeps the oldest)")
     ap.add_argument("--dry-run", action="store_true", help="print what would happen; write nothing")
@@ -1847,6 +1901,13 @@ def main():
         sys.exit(f"Unknown series {unknown}; choose from {list(SERIES)}")
     if args.numbers and len(series) != 1:
         sys.exit("--numbers needs exactly one --series")
+
+    if args.set_rights:
+        base, token = os.environ.get("INVENIO_URL"), os.environ.get("INVENIO_TOKEN")
+        if not base or (not token and not args.dry_run):
+            sys.exit("--set-rights needs INVENIO_URL and INVENIO_TOKEN (INVENIO_URL alone with --dry-run)")
+        Invenio(base, token).set_rights(dry_run=args.dry_run)
+        return
 
     inv = None
     if not args.dry_run:

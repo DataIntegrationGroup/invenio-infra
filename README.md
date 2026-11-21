@@ -206,6 +206,18 @@ the maps covering the spot and the reports about the area. Reached by clicking m
 from "What else do we know about this place?" under a record's region map, or by clicking the
 place map itself.
 
+## Usage statistics, rights, policies
+
+- **Views and downloads** go RabbitMQ queue -> event index -> daily aggregates -> the record's
+  search document, driven by celery beat. `scripts/stats_check.sh` shows where they stop;
+  `scripts/stats_check.sh --fix` makes a test view and runs every step at once.
+- **Rights:** Bureau publications and GeoInfo datasets carry "In Copyright - Educational Use
+  Permitted" (rightsstatements.org), worded from GeoInfo's copyright and permissions pages.
+  New imports get it; for existing records: `python3 scripts/seed_geoinfo.py --set-rights`
+  (`--dry-run` first).
+- **Policies:** `/policies/terms` and `/policies/privacy` (image/app_data/pages; drafts for the
+  Bureau to review). After deploying: `invenio rdm pages create --force`.
+
 ## Publication catalog
 
 - `/series`, `/series/<slug>`: each series as a cover grid in number order (front-page series
