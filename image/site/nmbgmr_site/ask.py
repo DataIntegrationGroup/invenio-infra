@@ -5,9 +5,11 @@ written by Gemini on Vertex AI and citing the passages they come from.
       -> {"answer": "... [1] ... [3]", "sources": [{n, id, title, ..., page, url}], "model": "..."}
     GET  /ask              the page (templates/nmbgmr_site/ask.html)
 
-1. Retrieval is ours: the records search (same permission filter as the site) scores the
-   question against titles, descriptions and the PDF text, and the search engine highlights
-   the best passages of the top records.
+1. Retrieval is ours. Gemini first turns the question into a search plan (names that must
+   appear, e.g. "Socorro"; concepts with the words reports use, e.g. "depth to water" for
+   "how deep"); the records search (same permission filter as the site) runs it over titles,
+   descriptions and PDF text, falling back to the question's own words, and the search
+   engine highlights the best passages of the top records.
 2. Each passage is numbered; full-text passages are located in their PDF (fulltext.locate)
    so a citation opens the right page.
 3. Gemini gets only those passages and must cite them as [n]; it is told to say when they
@@ -87,15 +89,11 @@ def _terms(question):
     return [w.strip(".'-") for w in words if w.strip(".'-") and w.strip(".'-") not in _STOP]
 
 
-def retrieve(question):
-    """The question's best passages: [{n, id, title, series, number, year, text, key, page}]."""
-    terms = _terms(question)
-    if not terms:
-        return []
-    text = " ".join(terms)
+def _words_query(text):
+    """The question's own words (no plan)."""
     fields = ["metadata.title^3", "metadata.description^2", "metadata.subjects.subject^2",
               f"{fulltext.SOURCE_PATH}^1"]
-    query = dsl.Q("bool", should=[
+    return dsl.Q("bool", should=[
         # Records where every word of the question appears somewhere (title, abstract or
         # PDF text) rank first: "Abo Formation" must find the Abo, not any formation.
         dsl.Q("multi_match", query=text, type="cross_fields", operator="and", boost=4, fields=fields),
@@ -106,6 +104,37 @@ def retrieve(question):
         dsl.Q("multi_match", query=text, type="best_fields", operator="or", minimum_should_match="2<75%",
               fields=fields + ["custom_fields.nmbgmr:counties^2", "custom_fields.nmbgmr:quadrangles^2"]),
     ], minimum_should_match=1)
+
+
+_PHRASE_FIELDS = ["metadata.title^3", "metadata.description^2", "metadata.subjects.subject^2",
+                  f"{fulltext.SOURCE_PATH}^1"]
+
+
+def _plan_query(plan):
+    """From plan_search(): every named place/unit must appear; concepts (with synonyms) rank."""
+    must = [dsl.Q("bool", should=[
+        dsl.Q("multi_match", query=name, type="phrase", fields=_PHRASE_FIELDS),
+        dsl.Q("terms", **{"custom_fields.nmbgmr:counties": [name, name.replace(" County", "")]}),
+        dsl.Q("term", **{"custom_fields.nmbgmr:quadrangles": name}),
+    ], minimum_should_match=1) for name in plan["required"]]
+    should = [dsl.Q("multi_match", query=c, type="phrase", slop=1, fields=_PHRASE_FIELDS) for c in plan["concepts"]]
+    if plan["concepts"]:
+        should.append(dsl.Q("multi_match", query=" ".join(plan["concepts"]), type="best_fields",
+                            operator="or", fields=_PHRASE_FIELDS))
+    return dsl.Q("bool", must=must, should=should, minimum_should_match=0 if must else 1)
+
+
+def retrieve(question, plan=None):
+    """The question's best passages: [{n, id, title, series, number, year, text, key, page}].
+    With a plan (plan_search) the search uses its names and concepts; without, the
+    question's words."""
+    if plan and (plan["required"] or plan["concepts"]):
+        query = _plan_query(plan)
+    else:
+        terms = _terms(question)
+        if not terms:
+            return []
+        query = _words_query(" ".join(terms))
     s = current_rdm_records_service._search(
         "search", g.identity, {"q": "", "sort": "bestmatch", "page": 1, "size": TOP_RECORDS}, None,
         permission_action="read_deleted",
@@ -204,11 +233,14 @@ def _generate(model, body):
     return requests.post(url, json=body, timeout=60, headers={"Authorization": f"Bearer {_access_token()}"})
 
 
-def gemini(question, passages):
+def _call(system, text, temperature=0.2, json_out=False):
+    """One generateContent call, trying the configured models in order. Returns
+    (model, text, usage)."""
     body = {
-        "systemInstruction": {"parts": [{"text": SYSTEM}]},
-        "contents": [{"role": "user", "parts": [{"text": _prompt(question, passages)}]}],
-        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 4096},
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": text}]}],
+        "generationConfig": {"temperature": temperature, "maxOutputTokens": 4096,
+                             **({"responseMimeType": "application/json"} if json_out else {})},
     }
     models = current_app.config.get("NMBGMR_ASK_MODELS") or DEFAULT_MODELS
     if isinstance(models, str):
@@ -227,16 +259,43 @@ def gemini(question, passages):
         if r.status_code == 429:
             raise AskError("the AI service is busy; try again in a minute", 503)
         if not r.ok:
-            raise AskError(f"the AI service failed ({r.status_code})")
+            raise AskError(f"the AI service failed ({r.status_code}): {r.text[:300]}")
         _state["model"] = model
         d = r.json()
         cand = (d.get("candidates") or [{}])[0]
-        text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", [])
-                       if not p.get("thought"))
-        if not text.strip():
+        out = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", [])
+                      if not p.get("thought"))
+        if not out.strip():
             raise AskError(f"no answer (finish reason: {cand.get('finishReason', 'unknown')})")
-        return model, text.strip(), d.get("usageMetadata") or {}
+        return model, out.strip(), d.get("usageMetadata") or {}
     raise AskError(f"none of the configured Gemini models is available to this project ({last})", 503)
+
+
+def gemini(question, passages):
+    return _call(SYSTEM, _prompt(question, passages))
+
+
+PLAN = """You turn questions about New Mexico geology, water and mineral resources into a search of the NMBGMR publications library (titles, abstracts and the full text of reports and maps).
+
+Reply with JSON only: {"required": [...], "concepts": [...]}
+- "required": specific names the publications must mention, exactly as they'd be written: places (towns, counties as "X County", basins, mountains, quadrangles, mining districts) and named geologic units ("Abo Formation", "Santa Fe Group"). At most 3. Empty if the question names none.
+- "concepts": 3 to 8 short search phrases for what is asked, using the words geologists write in reports, with synonyms: e.g. "how deep is the water" -> "depth to water", "water level", "water table", "groundwater". No generic words like "information" or "New Mexico".
+"""
+
+
+def plan_search(question):
+    """{"required": [...], "concepts": [...]} from Gemini, or None."""
+    import json
+
+    try:
+        _, out, _ = _call(PLAN, question, temperature=0, json_out=True)
+        d = json.loads(out[out.find("{"): out.rfind("}") + 1])
+    except Exception as e:  # noqa: BLE001 - the plain word search still works
+        log.warning("nmbgmr ask: search plan failed: %s", str(e)[:300])
+        return None
+    clean = lambda xs, n: [str(x).strip()[:80] for x in (xs or []) if str(x).strip()][:n]  # noqa: E731
+    plan = {"required": clean(d.get("required"), 3), "concepts": clean(d.get("concepts"), 8)}
+    return plan if plan["required"] or plan["concepts"] else None
 
 
 # ---------------------------------------------------------------------------- limits
@@ -277,7 +336,15 @@ def ask_api():
     if limited:
         return jsonify({"status": 429, "message": limited}), 429
     started = time.monotonic()
-    passages = retrieve(question)
+    plan = plan_search(question)
+    passages = retrieve(question, plan) if plan else []
+    if len({p["id"] for p in passages}) < 3:
+        # The plan's names matched too little (or no plan): the question's own words.
+        extra = [p for p in retrieve(question) if p["id"] not in {q["id"] for q in passages}]
+        passages = passages + extra
+        for i, p in enumerate(passages, 1):
+            p["n"] = i
+    passages = passages[:TOP_RECORDS * PASSAGES_PER_RECORD]
     if not passages:
         return jsonify({"answer": "", "sources": [], "model": None,
                         "message": "Nothing in the repository matched that question. Try other words."})
@@ -290,9 +357,9 @@ def ask_api():
     cited = sorted({int(n) for group in re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", answer)
                     for n in re.split(r"\s*,\s*", group) if 0 < int(n) <= len(passages)})
     log.info(
-        "nmbgmr ask: model=%s secs=%.1f passages=%d cited=%s tokens_in=%s tokens_out=%s q=%r",
+        "nmbgmr ask: model=%s secs=%.1f passages=%d cited=%s tokens_in=%s tokens_out=%s plan=%s q=%r",
         model, time.monotonic() - started, len(passages), cited,
-        usage.get("promptTokenCount"), usage.get("candidatesTokenCount"), question)
+        usage.get("promptTokenCount"), usage.get("candidatesTokenCount"), plan, question)
     return jsonify({"answer": answer, "sources": passages, "cited": cited, "model": model})
 
 
