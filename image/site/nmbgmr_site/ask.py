@@ -133,6 +133,18 @@ def _plan_query(plan):
     return dsl.Q("bool", must=must, should=should, minimum_should_match=0 if must else 1)
 
 
+def _search_error(e):
+    """The search engine's reason for rejecting a query, as short as possible."""
+    info = getattr(e, "info", None)
+    try:
+        causes = info["error"]["root_cause"] if isinstance(info, dict) else None
+        if causes:
+            return "; ".join(f"{c.get('type')}: {c.get('reason')}" for c in causes)[:600]
+    except Exception:  # noqa: BLE001
+        pass
+    return f"{e.__class__.__name__}: {str(e)[:600]}"
+
+
 def retrieve(question, plan=None):
     """The question's best passages: [{n, id, title, series, number, year, text, key, page}].
     With a plan (plan_search) the search uses its names and concepts; without, the
@@ -152,7 +164,14 @@ def retrieve(question, plan=None):
           "order": "score"}
     response = fulltext.execute_highlighted(s, hl, {"pre_tags": ["<mark>"], "post_tags": ["</mark>"]})
     if response is None:
-        response = s.execute()
+        try:
+            response = s.execute()
+        except Exception as e:  # noqa: BLE001
+            if plan is None:
+                raise
+            # The planned query was rejected: say why, and use the question's words.
+            log.warning("nmbgmr ask: planned search failed (%s): %s", plan, _search_error(e))
+            return retrieve(question)
 
     passages = []
     for h in response.hits:
@@ -346,13 +365,17 @@ def ask_api():
         return jsonify({"status": 429, "message": limited}), 429
     started = time.monotonic()
     plan = plan_search(question)
-    passages = retrieve(question, plan) if plan else []
-    if len({p["id"] for p in passages}) < 3:
-        # The plan's names matched too little (or no plan): the question's own words.
-        extra = [p for p in retrieve(question) if p["id"] not in {q["id"] for q in passages}]
-        passages = passages + extra
-        for i, p in enumerate(passages, 1):
-            p["n"] = i
+    try:
+        passages = retrieve(question, plan) if plan else []
+        if len({p["id"] for p in passages}) < 3:
+            # The plan's names matched too little (or no plan): the question's own words.
+            extra = [p for p in retrieve(question) if p["id"] not in {q["id"] for q in passages}]
+            passages = passages + extra
+            for i, p in enumerate(passages, 1):
+                p["n"] = i
+    except Exception as e:  # noqa: BLE001
+        log.exception("nmbgmr ask: search failed: %s | q=%r", _search_error(e), question)
+        return jsonify({"status": 502, "message": "Couldn't search the library just now; please try again."}), 502
     passages = passages[:TOP_RECORDS * PASSAGES_PER_RECORD]
     if not passages:
         return jsonify({"answer": "", "sources": [], "model": None,
