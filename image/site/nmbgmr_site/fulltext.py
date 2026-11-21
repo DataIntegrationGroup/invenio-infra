@@ -181,6 +181,30 @@ def goto(recid):
     return redirect(page_url(recid, *hit) if hit else f"/records/{recid}")
 
 
+# ---------------------------------------------------------------------------- highlighting
+
+_offset_option = {"ok": None}  # does this search engine take max_analyzed_offset?
+
+
+def execute_highlighted(search, highlight, options):
+    """Run ``search`` highlighting the PDF text. Long reports exceed the engine's default
+    highlight limit (1M characters), so ask for more where the engine takes the option;
+    if it doesn't, remember that (one failed request per process, not per search) and
+    highlight what it can. Returns None if highlighting fails altogether."""
+    attempts = ([{"max_analyzed_offset": 999_999}] if _offset_option["ok"] is not False else []) + [{}]
+    for extra in attempts:
+        try:
+            response = search.highlight(SOURCE_PATH, **highlight).highlight_options(**options, **extra).execute()
+            if extra:
+                _offset_option["ok"] = True
+            return response
+        except Exception as e:  # noqa: BLE001
+            if extra:
+                _offset_option["ok"] = False
+            current_app.logger.warning("nmbgmr: highlight failed (%s): %s", extra or "plain", str(e)[:500])
+    return None
+
+
 # ---------------------------------------------------------------------------- indexing
 
 

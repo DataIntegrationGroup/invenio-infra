@@ -93,14 +93,18 @@ def retrieve(question):
     if not terms:
         return []
     text = " ".join(terms)
+    fields = ["metadata.title^3", "metadata.description^2", "metadata.subjects.subject^2",
+              f"{fulltext.SOURCE_PATH}^1"]
     query = dsl.Q("bool", should=[
-        dsl.Q("multi_match", query=text, type="best_fields", operator="or", minimum_should_match="2<60%",
-              fields=["metadata.title^4", "metadata.description^2", "metadata.subjects.subject^2",
-                      "custom_fields.nmbgmr:counties^2", "custom_fields.nmbgmr:quadrangles^2",
-                      f"{fulltext.SOURCE_PATH}^1"]),
+        # Records where every word of the question appears somewhere (title, abstract or
+        # PDF text) rank first: "Abo Formation" must find the Abo, not any formation.
+        dsl.Q("multi_match", query=text, type="cross_fields", operator="and", boost=4, fields=fields),
         # Words next to each other ("Santa Fe Group") count for more.
-        dsl.Q("multi_match", query=text, type="phrase", slop=2, boost=2,
+        dsl.Q("multi_match", query=text, type="phrase", slop=2, boost=4,
               fields=["metadata.title", "metadata.description", fulltext.SOURCE_PATH]),
+        # Most of the words, for questions no record matches in full.
+        dsl.Q("multi_match", query=text, type="best_fields", operator="or", minimum_should_match="2<75%",
+              fields=fields + ["custom_fields.nmbgmr:counties^2", "custom_fields.nmbgmr:quadrangles^2"]),
     ], minimum_should_match=1)
     s = current_rdm_records_service._search(
         "search", g.identity, {"q": "", "sort": "bestmatch", "page": 1, "size": TOP_RECORDS}, None,
@@ -108,14 +112,7 @@ def retrieve(question):
     ).query(query).sort("_score").source(includes=catalog.LIST_FIELDS)
     hl = {"fragment_size": FRAGMENT_CHARS, "number_of_fragments": PASSAGES_PER_RECORD, "no_match_size": 0,
           "order": "score"}
-    response = None
-    for extra in ({"max_analyzed_offset": 999_999}, {}):
-        try:
-            response = (s.highlight(fulltext.SOURCE_PATH, **hl)
-                        .highlight_options(pre_tags=["<mark>"], post_tags=["</mark>"], **extra).execute())
-            break
-        except Exception:  # noqa: BLE001 - engine without max_analyzed_offset
-            log.warning("nmbgmr ask: highlight failed (%s)", extra, exc_info=True)
+    response = fulltext.execute_highlighted(s, hl, {"pre_tags": ["<mark>"], "post_tags": ["</mark>"]})
     if response is None:
         response = s.execute()
 

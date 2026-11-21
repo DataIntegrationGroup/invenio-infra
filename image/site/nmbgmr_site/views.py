@@ -241,14 +241,7 @@ def snippets():
     if q:
         hl = {"fragment_size": 220, "number_of_fragments": 2, "no_match_size": 0}
         opts = {"pre_tags": ["<mark>"], "post_tags": ["</mark>"], "encoder": "html"}
-        # Long reports exceed the default highlight limit (1M characters); ask for more, and
-        # if this search engine doesn't take the option, settle for what it can do.
-        for extra in ({"max_analyzed_offset": 999_999}, {}):
-            try:
-                response = search.highlight(fulltext.SOURCE_PATH, **hl).highlight_options(**opts, **extra).execute()
-                break
-            except Exception:  # noqa: BLE001
-                current_app.logger.warning("nmbgmr snippets: highlight failed (%s)", extra, exc_info=True)
+        response = fulltext.execute_highlighted(search, hl, opts)
     if response is None:
         response = search.execute()
     snips, thumbs = {}, {}
