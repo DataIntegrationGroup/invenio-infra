@@ -23,3 +23,7 @@ backend.hcl
 # Python
 __pycache__/
 *.pyc
+
+# scripts/parity_check.py output
+parity-report.html
+.parity-cache.json
