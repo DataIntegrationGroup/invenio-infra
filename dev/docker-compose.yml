@@ -13,10 +13,12 @@ name: nmbgmr-invenio-dev
 x-app: &app
   build:
     context: ../image
+    # image/Dockerfile starts FROM the upstream Invenio base image, which is amd64 only
+    # (Node segfaults building it under emulation on Apple Silicon). Build on dev/base.Dockerfile
+    # instead, natively for this machine; image/Dockerfile itself is unchanged.
+    additional_contexts:
+      "ghcr.io/inveniosoftware/invenio:14-debian": service:base
   image: nmbgmr-invenio:dev
-  # The Invenio base image (ghcr.io/inveniosoftware/invenio) is published for amd64 only.
-  # On Apple Silicon this runs under emulation: start Colima with --vz-rosetta (dev/README.md).
-  platform: linux/amd64
   restart: unless-stopped
   environment: &app-env
     INVENIO_SECRET_KEY: dev-only-not-secret
@@ -83,6 +85,14 @@ services:
     # Background tasks (indexing queues, stats, file processing) with beat embedded.
     command:
       - exec celery -A invenio_app.celery worker --beat --loglevel=INFO --concurrency=2 --schedule=/tmp/celerybeat-schedule
+
+  # Build-only: the base image for web/worker (see x-app build). Never started.
+  base:
+    build:
+      context: .
+      dockerfile: base.Dockerfile
+    image: nmbgmr-invenio-base:dev
+    profiles: [build]
 
   db:
     image: postgres:16-alpine
