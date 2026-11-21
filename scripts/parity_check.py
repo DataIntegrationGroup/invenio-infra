@@ -148,7 +148,15 @@ def deep_details(series_key, pub, cache, refresh, cache_path):
 def invenio_records(base, token):
     out, page = [], 1
     while True:
-        status, p = geo.http("GET", f"{base}/api/records?size=100&page={page}&sort=oldest", token=token)
+        for attempt in range(5):
+            try:
+                status, p = geo.http("GET", f"{base}/api/records?size=100&page={page}&sort=oldest", token=token)
+            except Exception as e:  # noqa: BLE001 - dropped connection
+                status, p = 0, str(e)
+            if status == 200 or status not in (0, 429, 500, 502, 503, 504):
+                break
+            print(f"    ! Invenio page {page}: {status}; retrying in {10 * (attempt + 1)} s", file=sys.stderr)
+            time.sleep(10 * (attempt + 1))
         if status != 200:
             raise SystemExit(f"Invenio search failed ({status}): {str(p)[:300]}")
         hits = p["hits"]["hits"]
@@ -207,8 +215,13 @@ def _surname(name):
     if not name or re.search(r"(?i)\b(bureau|survey|company|inc|department|university|staff|commission)\b", name):
         return None
     last = name.split(",")[0] if "," in name else name.split()[-1]
-    last = _fold(last).split()
+    last = [w for w in _fold(last).split() if w not in _NOT_NAMES]
     return last[-1] if last and len(last[-1]) > 1 else None
+
+
+# Roles and suffixes that aren't anyone's surname
+_NOT_NAMES = {"al", "et", "compiler", "compilers", "compiled", "complied", "by", "editor", "editors", "ed", "eds",
+              "others", "and", "jr", "sr", "ii", "iii", "iv"}
 
 
 def author_gaps(geo_authors, inv_names):
