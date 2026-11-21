@@ -216,7 +216,9 @@ def author_gaps(geo_authors, inv_names):
     checked as a word in the other side's full author text, so name order, particles
     ("van der Spuy") and list punctuation don't matter."""
     g_text, i_text = f" {_fold(geo_authors)} ", f" {_fold(' '.join(inv_names))} "
-    g_names = re.split(r";|\band\b|,(?=\s*[A-Z][a-z]+,)", html.unescape(geo_authors or ""))
+    g = re.sub(r"(?i),?\s*\bet\s+al\b\.?", "", html.unescape(geo_authors or ""))
+    # People are separated by ";" or "and", sometimes by "," before the next "Surname, X."
+    g_names = re.split(r";|\band\b|,(?=\s*[A-Z][\w'-]+,\s*[A-Z]\.)", g)
     g_sur = {x for x in (_surname(n) for n in g_names) if x}
     i_sur = {x for x in (_surname(n) for n in inv_names) if x}
     return (sorted(x for x in g_sur if f" {x} " not in i_text),
