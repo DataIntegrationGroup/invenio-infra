@@ -56,6 +56,7 @@ from __future__ import annotations
 import argparse
 import collections
 import html
+import http.client as http_client
 import io
 import json
 import logging
@@ -1674,10 +1675,23 @@ class Invenio:
             raise RuntimeError(f"publish {rid} failed ({s}): {p}")
         return rid
 
+    def _call_retry(self, method, path, tries=4, **kw):
+        """call() that retries dropped connections and gateway errors (long batch runs)."""
+        for attempt in range(tries):
+            try:
+                s, p = self.call(method, path, **kw)
+            except (OSError, http_client.HTTPException) as e:  # reset, timeout, broken pipe
+                s, p = 0, f"{e.__class__.__name__}: {e}"
+            if s not in (0, 429, 502, 503, 504) or attempt == tries - 1:
+                return s, p
+            time.sleep(5 * (attempt + 1))
+        return s, p
+
     def set_rights(self, dry_run=False):
         """Add BUREAU_RIGHTS to every record imported from GeoInfo (publications and Data
         Repository datasets) that has no rights statement yet. Edits in place, no new
-        version; other records (web services, staff uploads) are left alone."""
+        version; other records (web services, staff uploads) are left alone. Safe to re-run:
+        records that already have rights are skipped."""
         done = skipped = failed = 0
         for hit in self.all_imported():
             rid = hit["id"]
@@ -1688,7 +1702,8 @@ class Invenio:
                 print(f"  would set rights on {rid}: {hit['metadata'].get('title', '')[:70]}")
                 done += 1
                 continue
-            s, draft = self.call("POST", f"/records/{rid}/draft")
+            # Editing returns the record's open draft if an interrupted run left one.
+            s, draft = self._call_retry("POST", f"/records/{rid}/draft")
             if s not in (200, 201):
                 print(f"  ! {rid}: edit failed ({s}): {str(draft)[:200]}")
                 failed += 1
@@ -1696,12 +1711,16 @@ class Invenio:
             draft["metadata"]["rights"] = [BUREAU_RIGHTS]
             body = {k: draft[k] for k in ("access", "files", "metadata", "custom_fields", "pids") if k in draft}
             body["files"] = {k: v for k, v in (draft.get("files") or {}).items() if k in ("enabled", "default_preview")}
-            s, p = self.call("PUT", f"/records/{rid}/draft", body=body)
+            s, p = self._call_retry("PUT", f"/records/{rid}/draft", body=body)
             if s == 200:
-                s, p = self.call("POST", f"/records/{rid}/draft/actions/publish")
+                s, p = self._call_retry("POST", f"/records/{rid}/draft/actions/publish")
+                if s == 0 or s >= 500:
+                    # The publish may have gone through before the connection dropped.
+                    chk, rec = self._call_retry("GET", f"/records/{rid}")
+                    if chk == 200 and (rec.get("metadata") or {}).get("rights"):
+                        s = 202
             if s not in (200, 202):
-                self.call("DELETE", f"/records/{rid}/draft")
-                print(f"  ! {rid}: {s}: {str(p)[:300]}")
+                print(f"  ! {rid}: {s}: {str(p)[:300]} (left as an unpublished edit; re-run to retry)")
                 failed += 1
                 continue
             done += 1
