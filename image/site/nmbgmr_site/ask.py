@@ -28,6 +28,8 @@ Kubernetes service account needs roles/aiplatform.user (envs/prod/app). Settings
 
 import datetime
 import html
+import logging
+import sys
 import re
 import threading
 import time
@@ -51,6 +53,16 @@ _STOP = set("""a an and are as at be been but by can could did do does for from 
 its many may me might more most much my near no not of on or our should so some such than that the their them then
 there these they this those to was we were what when where which while who whom why will with would you your about
 tell know any all also between there's what's""".split())
+
+# Its own logger at INFO, to the pod's stderr (Cloud Logging): Flask's app logger drops
+# INFO, and every question should leave a line ("nmbgmr ask: ...").
+log = logging.getLogger("nmbgmr.ask")
+if not log.handlers:
+    _h = logging.StreamHandler(sys.stderr)
+    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    log.addHandler(_h)
+    log.setLevel(logging.INFO)
+    log.propagate = False
 
 _lock = threading.Lock()
 _token = {"value": None, "exp": 0}
@@ -103,7 +115,7 @@ def retrieve(question):
                         .highlight_options(pre_tags=["<mark>"], post_tags=["</mark>"], **extra).execute())
             break
         except Exception:  # noqa: BLE001 - engine without max_analyzed_offset
-            current_app.logger.warning("nmbgmr ask: highlight failed (%s)", extra, exc_info=True)
+            log.warning("nmbgmr ask: highlight failed (%s)", extra, exc_info=True)
     if response is None:
         response = s.execute()
 
@@ -210,7 +222,7 @@ def gemini(question, passages):
     for model in models:
         r = _generate(model, body)
         if r.status_code in (400, 404) and "not found" in r.text.lower() or r.status_code == 404:
-            current_app.logger.info("nmbgmr ask: model %s not available (%s)", model, r.status_code)
+            log.info("nmbgmr ask: model %s not available (%s)", model, r.status_code)
             last = f"{model}: {r.status_code}"
             continue
         if r.status_code == 403:
@@ -275,12 +287,12 @@ def ask_api():
     try:
         model, answer, usage = gemini(question, passages)
     except AskError as e:
-        current_app.logger.warning("nmbgmr ask failed: %s | q=%r", e, question)
+        log.warning("nmbgmr ask failed: %s | q=%r", e, question)
         return jsonify({"status": e.status, "message": f"Couldn't get an answer: {e}", "sources": passages}), e.status
     # [3], [1][4] and [2, 3]
     cited = sorted({int(n) for group in re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", answer)
                     for n in re.split(r"\s*,\s*", group) if 0 < int(n) <= len(passages)})
-    current_app.logger.info(
+    log.info(
         "nmbgmr ask: model=%s secs=%.1f passages=%d cited=%s tokens_in=%s tokens_out=%s q=%r",
         model, time.monotonic() - started, len(passages), cited,
         usage.get("promptTokenCount"), usage.get("candidatesTokenCount"), question)

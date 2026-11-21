@@ -194,7 +194,8 @@ and grants the namespace's `default` Kubernetes service account `roles/aiplatfor
   tfvars); the first one the project can use is kept. Pin one with
   `ask_models = ["gemini-2.5-flash"]`.
 - Each question is logged (model, time, passages, cited, token counts):
-  `kubectl -n invenio logs deploy/web | grep "nmbgmr ask"`.
+  `kubectl -n invenio logs -l app.kubernetes.io/component=web --tail=-1 --prefix | grep "nmbgmr ask"`
+  (all web pods), or `kubectl -n invenio logs deploy/invenio-web | grep "nmbgmr ask"` (one pod).
 
 ## What do we know about this place?
 
