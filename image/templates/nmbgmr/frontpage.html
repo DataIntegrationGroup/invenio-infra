@@ -3,6 +3,8 @@
     Series links filter on the nmbgmr:series custom field; topic links use the community
     slugs from scripts/seed_geoinfo.py. -#}
 {%- extends "invenio_app_rdm/frontpage.html" %}
+{#- Search engines' snippet for the home page (page.html writes it as <meta name="description">). #}
+{%- set description = _("Reports, bulletins, geologic maps and data on the geology, water and mineral resources of New Mexico, from the New Mexico Bureau of Geology and Mineral Resources. Search the full text, find publications on a map, cite them with DOIs.") %}
 
 {%- block page_header %}
   {%- include "nmbgmr/header_frontpage.html" %}

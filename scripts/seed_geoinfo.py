@@ -364,30 +364,56 @@ ORG_WORDS = re.compile(
 INITIALS = re.compile(r"^(?:[A-Z][a-z]?\.?\s*-?\s*)+$")  # "R. W.", "T.D.", "J", "Ch."
 
 
+# Bylines on GeoInfo carry labels and role words around the names: "Contributing Authors:",
+# "Notes:", "edited by", "by:", "compiled by", "(with commentary by ...)", "in cooperation
+# with 83 authors". Strip them before splitting into people.
+BYLINE_NOISE = re.compile(
+    r"\((?:with\s+)?commentary\s+by[^)]*\)?"            # "(with commentary by S. Thompson, III)"
+    r"|\bin\s+cooperation\s+with\s+\d+\s+authors?\b"   # "in cooperation with 83 authors"
+    r"|\b(?:contributing\s+)?authors?\s*:"              # "Contributing Authors:", "Authors:"
+    r"|\bnotes?\s*:"                                     # "Notes:"
+    r"|\b(?:edited|compiled|prepared|written)\s+by\b:?"  # "edited by"
+    r"|(?:^|(?<=[,;:]))\s*by\s*:?\s",                    # "by: A. R. Sanford", ", by A. B."
+    re.I)
+
+
 def parse_authors(raw):
     """Handle 'Foster, R. W., et al.', 'G. S. Bayliss and R. R. Schwarzer',
     'Alex Rinehart, Daniel J Koning, and Stacy Timmons', 'Koning, Daniel J. and Timmons, Stacy',
-    organizations and editor markers."""
+    'Aby Scott B., Kempter, Kirt A.' (family name first, no comma), labels and role words
+    ('Contributing Authors:', 'edited by', 'by:'), colons used as separators, organizations
+    and editor markers."""
     raw = re.sub(r",?\s*et\.?\s*al\.?", "", raw or "")
     raw = re.sub(r"[\[(]\s*(?:eds?|editors?|comp(?:iler)?s?)\.?\s*[\])]|,?\s*\b(?:editors?|compilers?)\b",
                  "", raw, flags=re.I)
-    raw = raw.strip(" ,")
+    raw = BYLINE_NOISE.sub(" ", raw)
+    raw = re.sub(r"\s+", " ", raw).strip(" ,;:")
     if not raw:
         return []
     if ORG_WORDS.search(raw):
         return [{"person_or_org": {"type": "organizational", "name": raw}}]
-    pieces = [p.strip() for p in re.split(r",|;|\band\b|&", raw) if p.strip()]
-    pieces = [p for p in pieces if p.lower().strip(".") not in ("jr", "sr", "ii", "iii")]
+    # Alternate spellings in parentheses ("F. L. Misaqi (Missaghi)") and nicknames ("(Jack)").
+    raw = re.sub(r"\s*\([^)]*\)", "", raw)
+    pieces = [p.strip(" .:") if p.strip().endswith(":") else p.strip(" :")
+              for p in re.split(r",|;|:|\band\b|&", raw)]
+    # Name suffixes, alone ("Baker, D. H., Jr.") or inside a piece ("S. Thompson III"), are
+    # dropped: otherwise "III" reads as the family name.
+    suffix = re.compile(r"\s+(?:Jr|Sr|II|III|IV)\.?$")
+    pieces = [suffix.sub("", p) for p in pieces if p and p.lower().strip(".") not in ("jr", "sr", "ii", "iii", "iv")]
     # A bare surname piece ("Koning", "Foster") means the string is "Family, Given" pairs.
     pair_mode = any(" " not in p and not INITIALS.match(p) for p in pieces)
     people = []
     for p in pieces:
+        tokens = p.split()
         if people and "given_name" not in people[-1] and (INITIALS.match(p) or pair_mode):
             people[-1]["given_name"] = p
         elif pair_mode and " " not in p:
             people.append({"type": "personal", "family_name": p})
+        elif len(tokens) > 1 and INITIALS.match(tokens[-1]) and not INITIALS.match(tokens[0]) \
+                and not any(INITIALS.match(t) for t in tokens[1:-1]) and len(tokens[0].rstrip(".")) > 2:
+            # "Aby Scott B.", "Zeigler. Kate E.", "Lueth V.": family name first, initial last.
+            people.append({"type": "personal", "family_name": tokens[0].rstrip("."), "given_name": " ".join(tokens[1:])})
         elif " " in p:
-            tokens = p.split()
             people.append({"type": "personal", "family_name": tokens[-1], "given_name": " ".join(tokens[:-1])})
         else:
             people.append({"type": "personal", "family_name": p})

@@ -14,7 +14,7 @@ Both are registered through Invenio entry points (see pyproject.toml).
 
 import re
 
-from flask import Blueprint, current_app, g, jsonify, render_template, request
+from flask import Blueprint, current_app, g, jsonify, redirect, render_template, request, url_for
 from flask_menu import current_menu
 from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
@@ -59,6 +59,11 @@ def create_ui_blueprint(app):
     bp.add_url_rule("/ask", "ask", ask.ask_page)
     # "What do we know about this place?" (place.py)
     bp.add_url_rule("/place", "place", place.place_page)
+    # Browsers and crawlers ask for these at the site root; pages link /static/favicon.ico.
+    bp.add_url_rule("/favicon.ico", "favicon",
+                    lambda: redirect(url_for("static", filename="favicon.ico"), code=301))
+    bp.add_url_rule("/apple-touch-icon.png", "apple_touch_icon",
+                    lambda: redirect(url_for("static", filename="images/apple-touch-icon.png"), code=301))
     # A passage of a record's PDF text -> the PDF previewer at that page (fulltext.py).
     bp.add_url_rule("/nmbgmr/goto/<recid>", "goto", fulltext.goto)
 
@@ -70,9 +75,12 @@ def finalize_app(app):
     fulltext.install()
     # Front page numbers and recently published, rendered on the server (catalog.front_page).
     app.jinja_env.globals["nmbgmr_front"] = catalog.front_page
-    # Main menu: Search, Map search, Series, Authors, Communities, Ask the library, About. Communities is
+    # Main menu: Map search, Series, Authors, Communities, Ask the library, About. Communities is
     # registered by invenio-communities (order 1); registering it again just reorders it.
-    current_menu.submenu("main.search").register(endpoint="invenio_search_ui.search", text=_("Search"), order=0)
+    # No "Search" item: inner pages have the search box in the header, the home page its big
+    # search box, and the header has to fit a 1200 px screen (the desktop menu's minimum).
+    current_menu.submenu("main.search").register(
+        endpoint="invenio_search_ui.search", text=_("Search"), order=0, visible_when=lambda: False)
     current_menu.submenu("main.map_search").register(
         endpoint="nmbgmr_site.map_search",
         text=_("Map search"),

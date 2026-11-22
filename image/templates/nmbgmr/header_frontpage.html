@@ -24,12 +24,12 @@
       </div>
     </form>
     <p class="map-search-link">
-      <a href="/map-search"><i class="map outline icon"></i>{{ _("or find publications on a map") }} &rarr;</a>
-      {#- Researchers' question: can I cite this? Bureau publications carry DOIs (10.58799). #}
-      <a href="/help/cite" class="cite"><i class="quote left icon"></i>{{ _("Citable, with DOIs: how to cite") }} &rarr;</a>
+      <a href="/map-search"><i class="map outline icon"></i>{{ _("Find publications on a map") }}&nbsp;&rarr;</a>
       {%- if config.get("NMBGMR_ASK_ENABLED") %}
-      <a href="/ask" style="margin-left:1.2rem"><i class="comments outline icon"></i>{{ _("or ask the library a question") }} &rarr;</a>
+      <a href="/ask"><i class="comments outline icon"></i>{{ _("Ask a question") }}&nbsp;&rarr;</a>
       {%- endif %}
+      {#- Researchers' question: can I cite this? Bureau publications carry DOIs (10.58799). #}
+      <a href="/help/cite"><i class="quote left icon"></i>{{ _("How to cite (DOIs)") }}&nbsp;&rarr;</a>
     </p>
   </div>
   <a class="nmbgmr-hero-credit" href="https://geoinfo.nmt.edu/gallery/home.cfml?ID=169">
