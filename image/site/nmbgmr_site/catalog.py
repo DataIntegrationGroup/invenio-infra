@@ -166,6 +166,10 @@ def front_page(community_slugs=()):
             "recent": [card(h) for h in search(size=4, identity=ident, sort=[
                 {"metadata.publication_date": "desc"}, {"created": "desc"}])[1]],
         }
+        for c in data["recent"]:
+            # Cover images that are just a typeset title page read like the rendered ones.
+            if c["thumb"] and not c["titlepage"]:
+                c["titlepage"] = cover_is_text(c["id"], c["thumb"])
         for slug in community_slugs:
             try:
                 cid = str(current_communities.service.read(system_identity, slug).id)
@@ -183,6 +187,46 @@ def front_page(community_slugs=()):
 # visitors never wait for it; the long expiry only matters if the scheduler stops.
 AUTHORS_KEY = "nmbgmr-authors"
 AUTHORS_TTL = 24 * 3600  # seconds
+
+_IIIF_KEY = re.compile(r"^/api/iiif/record:[^:]+:(.+)/full/")
+COVER_TEXT_TTL = 7 * 24 * 3600  # seconds; a record's cover image rarely changes
+
+
+def text_only(image):
+    """True for a page that is text on white (a typeset title page), False for a picture,
+    a map or a designed cover. Measured on a small copy: almost no color, mostly white."""
+    from PIL import ImageStat
+
+    small = image.convert("RGB")
+    small.thumbnail((120, 160))
+    saturation = ImageStat.Stat(small.convert("HSV")).mean[1]
+    brightness = ImageStat.Stat(small.convert("L")).mean[0]
+    return saturation < 15 and brightness > 210
+
+
+def cover_is_text(recid, thumb_url):
+    """Whether a record's cover image (a file of the record, shown through IIIF) is just a
+    text title page. Reads the file once and caches the answer COVER_TEXT_TTL seconds;
+    False when it can't be read."""
+    m = _IIIF_KEY.match(thumb_url or "")
+    if not m:
+        return False
+    key = f"nmbgmr-cover-text:{recid}:{m.group(1)}"
+    answer = current_cache.get(key)
+    if answer is None:
+        answer = False
+        try:
+            from PIL import Image
+
+            item = current_rdm_records_service.files.get_file_content(public_identity(), recid, m.group(1))
+            with item.open_stream("rb") as fp:
+                image = Image.open(fp)
+                image.draft("RGB", (240, 320))  # JPEG: decode at a reduced size
+                answer = text_only(image)
+        except Exception:  # noqa: BLE001 - unreadable or not an image: keep showing it
+            current_app.logger.warning("nmbgmr: could not read cover %s of %s", m.group(1), recid)
+        current_cache.set(key, answer, timeout=COVER_TEXT_TTL)
+    return answer
 
 
 def _collect_authors():

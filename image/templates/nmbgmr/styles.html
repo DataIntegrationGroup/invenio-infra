@@ -223,7 +223,8 @@
   .nmbgmr-card.pub { height: 11rem; padding: 0 0 .6rem; gap: .1rem; }
   .nmbgmr-card.pub > * { flex-shrink: 0; }
   .nmbgmr-card.pub .cover { height: 72px; background: #f3e6df; border-bottom: 1px solid var(--nm-sand-border); margin-bottom: .35rem; display: flex; }
-  .nmbgmr-card.pub .cover img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  /* the lower part of a cover: designed covers put their photo or map there, the top is the title */
+  .nmbgmr-card.pub .cover img { width: 100%; height: 100%; object-fit: cover; object-position: center 72%; }
   .nmbgmr-card.pub .cover .plain { width: 100%; display: flex; flex-direction: column; justify-content: center; gap: .1rem;
     padding: .4rem .75rem; background: linear-gradient(160deg, #a34a36 0%, #7a3324 100%); color: #fbe3d9; }
   .nmbgmr-card.pub .cover .plain .s { font-size: .62rem; text-transform: uppercase; letter-spacing: .1em; }
