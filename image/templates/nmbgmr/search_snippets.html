@@ -2,7 +2,8 @@
     result; under it, the passages of its PDF text where the query matched (both from
     /api/nmbgmr/snippets); the series and number as a label ("Open-file Geologic Map 318")
     beside the year, with the full title minus that suffix (RDM cuts titles at 100
-    characters, which cut off the number); and no "Uploaded on" line (for imported publications it's the
+    characters, which cut off the number); no view/download counts while both are zero; and
+    no "Uploaded on" line (for imported publications it's the
     import date, which reads as a publication date).
     RDM renders results with React; this watches the results list and decorates it. -#}
 <style>
@@ -45,6 +46,14 @@
       });
     }
 
+    function hideZeroStats(it) {
+      var counts = [].slice.call(it.querySelectorAll(".ui.label.transparent")).filter(function (el) {
+        return el.querySelector(".eye.icon, .download.icon");
+      });
+      var zero = counts.length && counts.every(function (el) { return el.textContent.trim() === "0"; });
+      counts.forEach(function (el) { el.style.display = zero ? "none" : ""; });
+    }
+
     // Applied on every pass, from a cache: React re-renders put the cut title back.
     function applyLabel(it) {
       var id = recid(it), lab = labels[id];
@@ -69,6 +78,7 @@
       pending = null;
       var its = items(); if (!its.length) { return; }
       its.forEach(hideUploaded);
+      its.forEach(hideZeroStats);
       its.forEach(applyLabel);
       var q = query();
       // Drop snippets left on an item React reused for another record or query.

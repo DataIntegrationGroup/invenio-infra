@@ -1,0 +1,67 @@
+{#- "Related publications", in the record page's main column under Additional details
+    (nmbgmr/record_detail.html, block record_footer): other records covering the same
+    quadrangle(s), then the same county(ies), fetched from /api/records in the browser.
+    Groups sit side by side on wide screens. -#}
+{%- set custom_fields = record_ui.get("custom_fields") or {} %}
+{%- set quads = custom_fields.get("nmbgmr:quadrangles") or [] %}
+{%- set counties = custom_fields.get("nmbgmr:counties") or [] %}
+{%- if quads or counties %}
+<section class="nmbgmr-main-section nmbgmr-related" id="nmbgmr-related" aria-labelledby="nmbgmr-related-heading" style="display:none">
+  <h2 id="nmbgmr-related-heading">{{ _("Related publications") }}</h2>
+  <div class="segment nmbgmr-related-groups" aria-live="polite"></div>
+</section>
+<script>
+  (function () {
+    var box = document.getElementById("nmbgmr-related");
+    if (!box || !window.fetch) { return; }
+    var body = box.querySelector(".segment");
+    var self = {{ record_ui.get("id") | tojson }};
+    var groups = [
+      { field: "custom_fields.nmbgmr\\:quadrangles", values: {{ quads | tojson }},
+        label: {{ (_("Same quadrangle") if quads | length == 1 else _("Same quadrangles")) | tojson }} },
+      { field: "custom_fields.nmbgmr\\:counties", values: {{ counties | tojson }},
+        label: {{ (_("Same county") if counties | length == 1 else _("Same counties")) | tojson }} }
+    ].filter(function (g) { return g.values.length; });
+    var PER_GROUP = 5, seen = {}, any = false;
+    seen[self] = true;
+
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+    function query(g) {
+      return g.field + ":(" + g.values.map(function (v) { return '"' + v.replace(/"/g, '\\"') + '"'; }).join(" OR ") + ")";
+    }
+    function section(g, hits, total) {
+      var items = hits.map(function (h) {
+        var cf = h.custom_fields || {}, md = h.metadata || {};
+        var meta = [cf["nmbgmr:series"] && (cf["nmbgmr:series"] + (cf["nmbgmr:number"] ? " " + cf["nmbgmr:number"] : "")),
+                    (md.publication_date || "").slice(0, 4)].filter(Boolean).join(" · ");
+        // Imported titles end in "(<series> <number>)"; the meta line already says that.
+        var title = cf["nmbgmr:series"] ? String(md.title || "").replace(/\s*\([^()]*\d[^()]*\)\s*$/, "") : md.title;
+        return '<li><a href="/records/' + esc(h.id) + '">' + esc(title) + '</a>' +
+               (meta ? '<div class="meta">' + esc(meta) + '</div>' : "") + "</li>";
+      }).join("");
+      var more = total > hits.length
+        ? '<a class="more" href="/search?q=' + encodeURIComponent(query(g)) + '&sort=published-desc">' +
+          {{ _("See all") | tojson }} + " (" + total + ")</a>" : "";
+      return '<div class="grp"><h3>' + esc(g.label) + "</h3><ul>" + items + "</ul>" + more + "</div>";
+    }
+
+    var html = [];
+    groups.reduce(function (chain, g) {
+      return chain.then(function () {
+        var q = query(g) + " NOT id:" + self;
+        return fetch("/api/records?size=" + (PER_GROUP + 6) + "&sort=published-desc&q=" + encodeURIComponent(q),
+                     { headers: { Accept: "application/json" }, credentials: "same-origin" })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) {
+            if (!d) { return; }
+            var fresh = d.hits.hits.filter(function (h) { return !seen[h.id]; }).slice(0, PER_GROUP);
+            fresh.forEach(function (h) { seen[h.id] = true; });
+            if (fresh.length) { any = true; html.push(section(g, fresh, d.hits.total)); }
+          });
+      });
+    }, Promise.resolve()).then(function () {
+      if (any) { body.innerHTML = html.join(""); box.style.display = ""; }
+    }).catch(function () {});
+  })();
+</script>
+{%- endif %}

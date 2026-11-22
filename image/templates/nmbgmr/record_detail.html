@@ -2,7 +2,7 @@
     long descriptions collapsed to a few lines behind a "Show more" button. -#}
 {%- extends "invenio_app_rdm/records/detail.html" %}
 
-{#- Google Scholar (Highwire) tags RDM leaves out: its macro reads a publication date and
+{#- Head tags: og:image (the cover) for link previews, and Google Scholar (Highwire) tags RDM leaves out: its macro reads a publication date and
     publisher that aren't in record_ui, so neither is emitted, and Scholar won't index a
     work without a date. Reports also get the series/number tags Scholar uses for them. #}
 {%- block head_meta %}
@@ -20,7 +20,33 @@
   <meta name="citation_technical_report_institution" content="{{ _md.get('publisher') or 'New Mexico Bureau of Geology and Mineral Resources' }}">
   <meta name="citation_technical_report_number" content="{{ _cf['nmbgmr:series'] }} {{ _cf.get('nmbgmr:number', '') }}">
   {%- endif %}
+  {#- Link previews (Slack, Teams, social sites) show the cover; RDM emits no og:image. #}
+  {%- set _thumb = nmbgmr_thumb({"id": record_ui["id"], "files": record_ui.get("files") or {}}, size="!1200,1200") %}
+  {%- if _thumb %}
+  {%- set _img = config.SITE_UI_URL ~ _thumb %}
+  <meta property="og:image" content="{{ _img }}">
+  <meta property="og:image:alt" content="{{ _('Cover of') }} {{ _md.get('title', '') }}">
+  <meta name="twitter:image" content="{{ _img }}">
+  {%- endif %}
 {%- endblock head_meta %}
+
+{#- Main column: the citation between the files and Additional details, related
+    publications at the end; both used to sit in the sidebar, which ran far below the main
+    column and pushed the citation down the page. -#}
+{%- block record_details %}
+  <section id="nmbgmr-citation" class="nmbgmr-main-section" aria-labelledby="nmbgmr-citation-heading">
+    <h2 id="nmbgmr-citation-heading">{{ _("Citation") }}</h2>
+    <div id="citation" class="ui segment">
+      {%- include "invenio_app_rdm/records/details/citation.html" %}
+    </div>
+  </section>
+  {{ super() }}
+{%- endblock record_details %}
+
+{%- block record_footer %}
+  {{ super() }}
+  {%- include "nmbgmr/related.html" %}
+{%- endblock record_footer %}
 
 {#- File list: a plain-language label next to each file name (map sheet, report, plate,
     ArcGIS map package, ...). The largest PDF of a map is its sheet; of anything else, the

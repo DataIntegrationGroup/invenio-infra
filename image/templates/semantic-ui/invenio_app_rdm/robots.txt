@@ -1,0 +1,18 @@
+{#- robots.txt: the stock InvenioRDM one (invenio_app_rdm/robots.txt) without
+    "Crawl-delay: 10". At one page per 10 s a crawler that honours the delay (Bing, Yandex;
+    Google ignores it) needs over three hours to read the sitemap's records once. Search
+    result pages stay disallowed: every record is in the sitemap. -#}
+User-agent: *
+Disallow: /search
+Disallow: /api
+Disallow: /administration
+Disallow: /account
+Disallow: /uploads
+Disallow: /me
+Disallow: /login
+Disallow: /logout
+Disallow: /records/*/preview
+
+{%- for url_of_sitemap_index in urls_of_sitemap_indices %}
+Sitemap: {{ url_of_sitemap_index }}
+{%- endfor %}

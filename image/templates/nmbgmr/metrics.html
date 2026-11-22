@@ -1,0 +1,7 @@
+{#- Record page sidebar: the stock views/downloads box, left out while both are zero, so a
+    record nobody has opened yet doesn't advertise "0 views, 0 downloads". Replaces
+    invenio_app_rdm/records/details/side_bar/metrics.html in APP_RDM_DETAIL_SIDE_BAR_TEMPLATES. -#}
+{%- set _all = ((record_ui.get("stats") or {}).get("all_versions") or {}) %}
+{%- if (_all.get("unique_views") or 0) + (_all.get("unique_downloads") or 0) > 0 %}
+  {%- include "invenio_app_rdm/records/details/side_bar/metrics.html" %}
+{%- endif %}

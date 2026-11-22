@@ -75,6 +75,8 @@ def finalize_app(app):
     fulltext.install()
     # Front page numbers and recently published, rendered on the server (catalog.front_page).
     app.jinja_env.globals["nmbgmr_front"] = catalog.front_page
+    # Cover thumbnail URL for a record (og:image on record pages, templates/nmbgmr/record_detail.html).
+    app.jinja_env.globals["nmbgmr_thumb"] = catalog.thumb
     # Main menu: Map search, Series, Authors, Communities, Ask the library, About. Communities is
     # registered by invenio-communities (order 1); registering it again just reorders it.
     # No "Search" item: inner pages have the search box in the header, the home page its big
