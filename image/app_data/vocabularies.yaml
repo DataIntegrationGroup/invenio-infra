@@ -1,0 +1,6 @@
+# Vocabularies that replace InvenioRDM's stock ones; any not listed here load from the
+# packages as usual. See vocabularies/resource_types.yaml for how to load changes on a
+# running instance.
+resourcetypes:
+  pid-type: rsrct
+  data-file: vocabularies/resource_types.yaml

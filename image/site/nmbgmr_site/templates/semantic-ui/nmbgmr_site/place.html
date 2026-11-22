@@ -197,7 +197,7 @@
       if (county && county.NAME) {
         const name = String(county.NAME).replace(/\s+County$/i, "");
         bits.push("<b>" + esc(name) + " County</b>");
-        more.insertAdjacentHTML("beforeend", '<a href="/search?' + new URLSearchParams({ q: 'custom_fields.nmbgmr\\:counties:"' + name + '"', sort: "newest" }) + '">' +
+        more.insertAdjacentHTML("beforeend", '<a href="/search?' + new URLSearchParams({ q: 'custom_fields.nmbgmr\\:counties:"' + name + '"', sort: "published-desc" }) + '">' +
           esc(T.countyPubs + " " + name + " County") + " →</a>");
       }
       if (quad && quad.NAME) {

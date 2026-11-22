@@ -64,7 +64,7 @@ def search(extra_filter=None, q="", sort=None, size=100, page=1, fields=LIST_FIE
     s = current_rdm_records_service._search(
         "search",
         identity or g.identity,
-        {"q": q, "sort": "bestmatch" if q else "newest", "page": page, "size": size},
+        {"q": q, "sort": "bestmatch" if q else "published-desc", "page": page, "size": size},
         None,
         extra_filter=extra_filter,
         permission_action="read_deleted",

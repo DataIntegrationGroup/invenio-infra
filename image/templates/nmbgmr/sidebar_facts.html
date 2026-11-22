@@ -132,7 +132,7 @@
                (meta ? '<div class="meta">' + esc(meta) + '</div>' : "") + "</li>";
       }).join("");
       var more = total > hits.length
-        ? '<a class="more" href="/search?q=' + encodeURIComponent(query(g)) + '&sort=newest">' +
+        ? '<a class="more" href="/search?q=' + encodeURIComponent(query(g)) + '&sort=published-desc">' +
           {{ _("See all") | tojson }} + " (" + total + ")</a>" : "";
       return "<h3>" + esc(g.label) + "</h3><ul>" + items + "</ul>" + more;
     }
@@ -141,7 +141,7 @@
     groups.reduce(function (chain, g) {
       return chain.then(function () {
         var q = query(g) + " NOT id:" + self;
-        return fetch("/api/records?size=" + (PER_GROUP + 6) + "&sort=newest&q=" + encodeURIComponent(q),
+        return fetch("/api/records?size=" + (PER_GROUP + 6) + "&sort=published-desc&q=" + encodeURIComponent(q),
                      { headers: { Accept: "application/json" }, credentials: "same-origin" })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {

@@ -122,7 +122,7 @@ SERIES = {
         "index": GEOINFO + "/publications/maps/geologic/ofgm/home.cfml?ListBy=Number&From={start}",
         "link": r'details\.cfml\?volume=(\d+[A-Za-z]?)',
         "details": GEOINFO + "/publications/maps/geologic/ofgm/details.cfml?volume={number}",
-        "resource_type": "image",
+        "resource_type": "image-map",
         "cf_series": "Open-file Geologic Map",
         "footprint_type": "OF-GM",
     },
@@ -141,12 +141,26 @@ SERIES = {
         "paged": False,
         "link": r'href="/publications/maps/geologic/gm/(\d+)/',
         "details": GEOINFO + "/publications/maps/geologic/gm/{number}/",
-        "resource_type": "image",
+        "resource_type": "image-map",
         "cf_series": "Geologic Map",
         "footprint_type": "GM",
     },
 }
 MAP_SERIES = ("ofgm", "gm")
+SERIES_BY_NAME = {v["cf_series"]: k for k, v in SERIES.items()}
+# Geologic maps were imported as "image" before the "image-map" resource type existed
+# (image/app_data/vocabularies/resource_types.yaml); --tidy-metadata retypes them.
+MAP_RESOURCE_TYPE = "image-map"
+
+# Errors on GeoInfo pages, corrected on import (and in place by --tidy-metadata), keyed by
+# (series, number). Each says how it was checked; report them to GeoInfo too.
+SOURCE_CORRECTIONS = {
+    ("ofgm", "139"): {
+        # GeoInfo's title says Cibola County; the map's own report ("Rogers Ruins Quadrangle,
+        # Otero County") and the portal footprint (Timberon, Sacramento Mountains) say Otero.
+        "title": "Geologic map of the Rogers Ruins 7.5-minute quadrangle map, Otero County, New Mexico",
+    },
+}
 
 ARCGIS = "https://maps.nmt.edu/server/rest/services"
 MAPS_LAYER = ARCGIS + "/Hosted/Large_Scale_1_24_000_Geologic_Maps/FeatureServer/1"
@@ -691,6 +705,8 @@ def fetch_publication(series_key, number):
         if not pub["year"]:
             print(f"    ! {s['name']} {number}: no publication year found; using {UNKNOWN_YEAR}",
                   file=sys.stderr)
+    fix = SOURCE_CORRECTIONS.get((series_key, str(number)), {})
+    pub.update({k: v for k, v in fix.items() if k in pub})
     text_blob = f"{pub['title']} {text(pub['abstract'] or '')}"
     pub["counties"] = counties_in_text(text_blob)
     pub["quadrangles"] = quadrangles_in_title(pub["title"])
@@ -707,10 +723,17 @@ def fetch_publication(series_key, number):
             extra = [q for q in pub["quadrangles"] if not any(q.lower() in p.lower() for p in fp["quads"])]
             pub["quadrangles"] = list(dict.fromkeys(fp["quads"] + extra))
             pub["scale"] = pub["scale"] or fp.get("scale")
+            named = counties_in_text(pub["title"])
             try:
                 pub["counties"] = counties_for_rings(fp["rings"]) or pub["counties"]
             except Exception as e:  # noqa: BLE001
                 print(f"    ! county lookup failed for OF-GM {number}: {e}", file=sys.stderr)
+            # The title names counties the footprint doesn't touch: one source is wrong (OF-GM
+            # 139's title was). Check the map, then add it to SOURCE_CORRECTIONS.
+            if named and not set(named) & set(pub["counties"]):
+                print(f"    ! {s['name']} {number}: title names {', '.join(named)} County but the "
+                      f"footprint lies in {', '.join(pub['counties']) or 'no county'}; check and add "
+                      "a SOURCE_CORRECTIONS entry", file=sys.stderr)
     return pub
 
 
@@ -789,7 +812,7 @@ def counties_for_rings(rings):
         outFields="NAME", returnGeometry="false",
     )
     names = [_COUNTY_BY_KEY.get(fold(f["attributes"]["NAME"]).upper()) for f in feats]
-    return sorted(n for n in names if n)
+    return sorted({n for n in names if n})  # a county can come back as several parts
 
 
 _COUNTY_SHAPES = None
@@ -909,6 +932,14 @@ def topics_for(pub):
             if any(re.search(r"(?<![a-z])" + re.escape(k), hay) for k in t["keywords"])]
 
 
+def subjects_for(series_name, counties, topic_titles):
+    """Keywords: place, discipline, series, then the counties and topic collections, so a
+    search for "Eddy County" or "geothermal" matches the record's subjects too."""
+    words = ["New Mexico", "Geology", f"NMBGMR {series_name}"]
+    words += [f"{c} County" for c in counties or []] + list(topic_titles or [])
+    return [{"subject": w} for w in dict.fromkeys(words)]
+
+
 def _join(items):
     items = list(items)
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
@@ -948,12 +979,13 @@ def to_invenio(pub, with_files):
         "creators": creators,
         "publisher": PUBLISHER,
         "identifiers": [{"identifier": pub["url"], "scheme": "url"}],
+        # The GeoInfo URL is the identifier; repeating it as "is variant form of" showed the
+        # same link twice on the record page.
         "related_identifiers": [
-            {"identifier": pub["url"], "scheme": "url", "relation_type": {"id": "isvariantformof"}}]
-        + [{"identifier": u, "scheme": "url", "relation_type": {"id": "issupplementedby"},
-            "resource_type": {"id": "dataset"}} for u in pub.get("supplement_urls") or []],
-        "subjects": [{"subject": "New Mexico"}, {"subject": "Geology"},
-                     {"subject": f"NMBGMR {s['name']}"}],
+            {"identifier": u, "scheme": "url", "relation_type": {"id": "issupplementedby"},
+             "resource_type": {"id": "dataset"}} for u in pub.get("supplement_urls") or []],
+        "subjects": subjects_for(s["name"], pub.get("counties"),
+                                 [t["title"] for t in TOPICS if t["slug"] in topics_for(pub)]),
         "rights": [BUREAU_RIGHTS],
     }
     # The NMBGMR DOI (10.58799/...) becomes the record's DOI, registered externally (by the
@@ -1810,6 +1842,97 @@ class Invenio:
                 print(f"  rights set on {done} records ...")
         print(f"rights: {done} {'to set' if dry_run else 'set'}, {skipped} already had rights, {failed} failed")
 
+    def _edit_in_place(self, rid, mutate):
+        """Edit a published record without a new version: open its draft (or the one an
+        interrupted run left), let mutate(draft) change it, save and publish. Returns
+        (ok, message)."""
+        s, draft = self._call_retry("POST", f"/records/{rid}/draft")
+        if s not in (200, 201):
+            return False, f"edit failed ({s}): {str(draft)[:200]}"
+        mutate(draft)
+        body = {k: draft[k] for k in ("access", "files", "metadata", "custom_fields", "pids") if k in draft}
+        body["files"] = {k: v for k, v in (draft.get("files") or {}).items() if k in ("enabled", "default_preview")}
+        s, p = self._call_retry("PUT", f"/records/{rid}/draft", body=body)
+        if s == 200:
+            s, p = self._call_retry("POST", f"/records/{rid}/draft/actions/publish")
+        if s not in (200, 202):
+            return False, f"{s}: {str(p)[:300]} (left as an unpublished edit; re-run to retry)"
+        return True, ""
+
+    @staticmethod
+    def tidy_changes(hit):
+        """What --tidy-metadata would change on an imported record, as {field: new value}.
+        Only local fixes, no GeoInfo crawl: maps typed "image-map", subjects with the
+        record's counties and topic collections, the GeoInfo URL no longer repeated as a
+        related identifier, county lists without duplicates, SOURCE_CORRECTIONS titles."""
+        md, cf = hit.get("metadata") or {}, hit.get("custom_fields") or {}
+        key = SERIES_BY_NAME.get(cf.get("nmbgmr:series"))
+        if not key:  # datasets and web services keep their own metadata
+            return {}
+        changes = {}
+        if key in MAP_SERIES and (md.get("resource_type") or {}).get("id") == "image":
+            changes["resource_type"] = {"id": MAP_RESOURCE_TYPE}
+        counties = cf.get("nmbgmr:counties") or []
+        if len(set(counties)) != len(counties):
+            counties = sorted(set(counties))
+            changes["custom_fields.nmbgmr:counties"] = counties
+        topic_slugs = {t["slug"] for t in TOPICS}
+        topics = [c["metadata"]["title"] for c in ((hit.get("parent") or {}).get("communities") or {}).get("entries") or []
+                  if c.get("slug") in topic_slugs]
+        old_subjects = md.get("subjects") or []
+        wanted = subjects_for(SERIES[key]["name"], counties, topics)
+        have = {x.get("subject") for x in old_subjects}
+        extra = [x for x in wanted if x["subject"] not in have]
+        if extra:
+            changes["subjects"] = old_subjects + extra  # keeps any added by hand
+        ids = {i.get("identifier") for i in md.get("identifiers") or []}
+        related = md.get("related_identifiers") or []
+        kept = [r for r in related if not ((r.get("relation_type") or {}).get("id") == "isvariantformof"
+                                           and r.get("identifier") in ids)]
+        if len(kept) != len(related):
+            changes["related_identifiers"] = kept
+        fix = SOURCE_CORRECTIONS.get((key, str(cf.get("nmbgmr:number"))), {})
+        if fix.get("title"):
+            title = f"{fix['title']} ({SERIES[key]['name']} {cf.get('nmbgmr:number')})"
+            if md.get("title") != title:
+                changes["title"] = title
+        return changes
+
+    def tidy_metadata(self, dry_run=False):
+        """Apply tidy_changes() to every imported record that needs one, in place (no new
+        version). Safe to re-run: records already tidy are skipped."""
+        done = skipped = failed = 0
+        counts = collections.Counter()
+        for hit in self.all_imported():
+            changes = self.tidy_changes(hit)
+            if not changes:
+                skipped += 1
+                continue
+            counts.update(changes.keys())
+            rid = hit["id"]
+            if dry_run:
+                print(f"  {rid}: {', '.join(changes)}  {hit['metadata'].get('title', '')[:60]}")
+                done += 1
+                continue
+
+            def mutate(draft, changes=changes):
+                for field, value in changes.items():
+                    if field.startswith("custom_fields."):
+                        draft.setdefault("custom_fields", {})[field.split(".", 1)[1]] = value
+                    else:
+                        draft["metadata"][field] = value
+
+            ok, msg = self._edit_in_place(rid, mutate)
+            if not ok:
+                print(f"  ! {rid}: {msg}")
+                failed += 1
+                continue
+            done += 1
+            if done % 50 == 0:
+                print(f"  {done} records tidied ...")
+        print(f"tidy: {done} records {'to edit' if dry_run else 'edited'} ({dict(counts)}), "
+              f"{skipped} already tidy, {failed} failed")
+
     def normalize_authors(self, dry_run=False):
         """Merge spellings of the same author name across imported records (author_name_map):
         "Bauer, P. W.", "Bauer, Paul", ... -> "Bauer, Paul W.". Creators and contributors are
@@ -2057,6 +2180,9 @@ def main():
                          "on imported records, in place; --dry-run lists the merges")
     ap.add_argument("--set-rights", action="store_true",
                     help="add the Bureau's rights statement to imported records that have none (no GeoInfo crawl)")
+    ap.add_argument("--tidy-metadata", action="store_true",
+                    help="in place, no GeoInfo crawl: type maps as Map, add county and topic subjects, "
+                         "drop the repeated GeoInfo link, apply SOURCE_CORRECTIONS; --dry-run lists edits")
     ap.add_argument("--dedupe", action="store_true",
                     help="delete records imported twice from the same GeoInfo page (keeps the oldest)")
     ap.add_argument("--dry-run", action="store_true", help="print what would happen; write nothing")
@@ -2074,6 +2200,13 @@ def main():
         if not base or (not token and not args.dry_run):
             sys.exit("--normalize-authors needs INVENIO_URL and INVENIO_TOKEN (INVENIO_URL alone with --dry-run)")
         Invenio(base, token).normalize_authors(dry_run=args.dry_run)
+        return
+
+    if args.tidy_metadata:
+        base, token = os.environ.get("INVENIO_URL"), os.environ.get("INVENIO_TOKEN")
+        if not base or (not token and not args.dry_run):
+            sys.exit("--tidy-metadata needs INVENIO_URL and INVENIO_TOKEN (INVENIO_URL alone with --dry-run)")
+        Invenio(base, token).tidy_metadata(dry_run=args.dry_run)
         return
 
     if args.set_rights:

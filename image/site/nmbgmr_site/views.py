@@ -34,7 +34,7 @@ from .search import (
     year_filter,
 )
 
-SORTS = ("bestmatch", "newest", "oldest", "mostviewed", "mostdownloaded", "number", "number-desc")
+SORTS = ("bestmatch", "published-desc", "published-asc", "newest", "oldest", "mostviewed", "mostdownloaded", "number", "number-desc")
 MAX_SIZE = 500
 MAX_WINDOW = 10000  # OpenSearch's default max result window
 
@@ -172,7 +172,7 @@ def search_records():
       series    series name(s), comma-separated, e.g. "Bulletin,Circular"
       year_from / year_to   publication year range (inclusive)
       precision "all" (default) or "footprint" (leave out county-level regions)
-      sort      bestmatch | newest | oldest | mostviewed | mostdownloaded | number | number-desc
+      sort      bestmatch | published-desc | published-asc | newest | oldest | mostviewed | mostdownloaded | number | number-desc
       page/size paging; size up to 500
     """
     args = request.args
@@ -186,7 +186,7 @@ def search_records():
         if page * size > MAX_WINDOW:
             raise BBoxError(f"page * size can't exceed {MAX_WINDOW}; narrow the search instead")
         q = args.get("q", "").strip()
-        sort = args.get("sort") or ("bestmatch" if q else "newest")
+        sort = args.get("sort") or ("bestmatch" if q else "published-desc")
         if sort not in SORTS:
             raise BBoxError(f"sort must be one of: {', '.join(SORTS)}")
         precision = args.get("precision", "all")
@@ -240,8 +240,12 @@ _RECID = re.compile(r"^[a-z0-9]{5}-[a-z0-9]{5}$")
 
 
 def snippets():
-    """Extras for one page of search results (``ids``): cover thumbnails, and with ``q`` the
-    passages of each record's PDF text that matched.
+    """Extras for one page of search results (``ids``): cover thumbnails, series labels, and
+    with ``q`` the passages of each record's PDF text that matched.
+
+    A series label is the record's series and number ("Open-file Geologic Map 318") and its
+    title without the "(<series> <number>)" the importer appends: the results list cuts
+    titles at 100 characters, which for long titles cut off exactly that suffix.
 
     Used by the search pages (templates/nmbgmr/search_snippets.html). Same query and
     permission filter as the records search; the search engine highlights the stored text
@@ -250,7 +254,7 @@ def snippets():
     q = request.args.get("q", "").strip()
     ids = [i for i in request.args.get("ids", "").split(",") if _RECID.match(i)][:50]
     if not ids:
-        return jsonify({"snippets": {}, "thumbs": {}})
+        return jsonify({"snippets": {}, "thumbs": {}, "labels": {}})
     search = current_rdm_records_service._search(
         "search",
         g.identity,
@@ -258,7 +262,8 @@ def snippets():
         None,
         extra_filter=dsl.Q("terms", id=ids),
         permission_action="read_deleted",
-    ).source(includes=["id", "files.default_preview", "files.entries"])
+    ).source(includes=["id", "files.default_preview", "files.entries", "metadata.title",
+                       "custom_fields.nmbgmr:series", "custom_fields.nmbgmr:number"])
     response = None
     if q:
         hl = {"fragment_size": 220, "number_of_fragments": 2, "no_match_size": 0}
@@ -266,15 +271,32 @@ def snippets():
         response = fulltext.execute_highlighted(search, hl, opts)
     if response is None:
         response = search.execute()
-    snips, thumbs = {}, {}
+    snips, thumbs, labels = {}, {}, {}
     for h in response.hits:
+        label = series_label(h.to_dict())
+        if label:
+            labels[h.id] = label
         frags = (h.meta.to_dict().get("highlight") or {}).get(fulltext.SOURCE_PATH)
         if frags:
             snips[h.id] = [" ".join(f.split()) for f in frags]
         url = catalog.thumb(h.to_dict(), size="!120,160")
         if url:
             thumbs[h.id] = url
-    return jsonify({"snippets": snips, "thumbs": thumbs})
+    return jsonify({"snippets": snips, "thumbs": thumbs, "labels": labels})
+
+
+def series_label(hit):
+    """{"series", "number", "label", "title"} for a series publication, else None."""
+    cf = hit.get("custom_fields") or {}
+    series, number = cf.get("nmbgmr:series"), cf.get("nmbgmr:number")
+    if not series or not number:
+        return None
+    label = f"{series} {number}"
+    title = (hit.get("metadata") or {}).get("title") or ""
+    suffix = f" ({label})"
+    if title.endswith(suffix):
+        title = title[: -len(suffix)]
+    return {"series": series, "number": number, "label": label, "title": title}
 
 
 def create_api_blueprint(app):

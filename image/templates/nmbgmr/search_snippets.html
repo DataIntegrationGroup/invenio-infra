@@ -1,6 +1,8 @@
 {#- Search result pages (records search, community records): a cover thumbnail beside each
     result; under it, the passages of its PDF text where the query matched (both from
-    /api/nmbgmr/snippets); and no "Uploaded on" line (for imported publications it's the
+    /api/nmbgmr/snippets); the series and number as a label ("Open-file Geologic Map 318")
+    beside the year, with the full title minus that suffix (RDM cuts titles at 100
+    characters, which cut off the number); and no "Uploaded on" line (for imported publications it's the
     import date, which reads as a publication date).
     RDM renders results with React; this watches the results list and decorates it. -#}
 <style>
@@ -17,11 +19,15 @@
   .nmbgmr-thumb { flex: none; width: 84px; margin-top: 2.1rem; border: 1px solid #ecd3c7; border-radius: 3px; overflow: hidden; background: #f3e6df; }
   .nmbgmr-thumb img { display: block; width: 100%; height: auto; }
   @media (max-width: 600px) { .nmbgmr-thumb { width: 56px; } }
+  .ui.label.nmbgmr-series-label { background: #f6ece6; color: #8c3b26; border: 1px solid #e3c4b6; }
+  .ui.label.nmbgmr-series-label:hover { background: #efdcd2; color: #6e2c1b; }
+  .ui.items > .item h2 a[data-nmbgmr-title] { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3;
+    -webkit-box-orient: vertical; overflow: hidden; }
 </style>
 <script>
   (function () {
     var LABEL = {{ _("In the PDF:") | tojson }}, OPEN = {{ _("Open the PDF at this page") | tojson }};
-    var pending = null, last = "";
+    var pending = null, last = "", labels = {};
 
     function query() { return (new URLSearchParams(location.search).get("q") || "").trim(); }
     function items() {
@@ -39,10 +45,31 @@
       });
     }
 
+    // Applied on every pass, from a cache: React re-renders put the cut title back.
+    function applyLabel(it) {
+      var id = recid(it), lab = labels[id];
+      if (!lab) { return; }
+      var a = it.querySelector('h2 a[href*="/records/"]');
+      if (a.dataset.nmbgmrTitle !== id || a.textContent !== lab.title) {
+        a.textContent = lab.title; a.dataset.nmbgmrTitle = id; a.title = lab.title + " (" + lab.label + ")";
+      }
+      var row = it.querySelector(".extra.labels-actions"), chip = row && row.querySelector(".nmbgmr-series-label");
+      if (row && (!chip || chip.dataset.id !== id)) {
+        if (chip) { chip.remove(); }
+        chip = document.createElement("a");
+        chip.className = "ui small horizontal label nmbgmr-series-label"; chip.dataset.id = id;
+        chip.href = "/search?" + new URLSearchParams({ q: 'custom_fields.nmbgmr\\:series:"' + lab.series + '"', sort: "number" });
+        chip.textContent = lab.label;
+        var first = row.firstElementChild;
+        row.insertBefore(chip, first ? first.nextSibling : null);
+      }
+    }
+
     function decorate() {
       pending = null;
       var its = items(); if (!its.length) { return; }
       its.forEach(hideUploaded);
+      its.forEach(applyLabel);
       var q = query();
       // Drop snippets left on an item React reused for another record or query.
       its.forEach(function (it) {
@@ -60,8 +87,10 @@
       last = key;
       fetch("/api/nmbgmr/snippets?" + new URLSearchParams({ q: q, ids: ids.join(",") }),
             { headers: { Accept: "application/json" }, credentials: "same-origin" })
-        .then(function (r) { return r.ok ? r.json() : { snippets: {}, thumbs: {} }; })
+        .then(function (r) { return r.ok ? r.json() : { snippets: {}, thumbs: {}, labels: {} }; })
         .then(function (d) {
+          Object.assign(labels, d.labels || {});
+          items().forEach(applyLabel);
           if (query() !== q) { return; }
           todo.forEach(function (it) {
             var id = recid(it), thumb = (d.thumbs || {})[id];
