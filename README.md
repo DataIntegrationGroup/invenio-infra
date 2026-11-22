@@ -202,7 +202,10 @@ file and page starts. The "In the PDF:" passages on search results link to
 
 ## Ask the library (Gemini on Vertex AI)
 
-`/ask` answers plain-language questions from the publications (`nmbgmr_site/ask.py`):
+`/ask` answers plain-language questions from the publications (`nmbgmr_site/ask.py`). It is
+for **signed-in users only**: anonymous visitors opening `/ask` are sent to the login page (and
+back), the API answers them 401, and the menu, home-page and footer links are shown only after
+login.
 
 1. Gemini turns the question into a search plan: names that must appear ("Socorro", "Abo
    Formation") and concepts in the words reports use ("depth to water" for "how deep").
@@ -219,7 +222,7 @@ Identity), so there is no API key: `envs/prod/app/ask.tf` enables `aiplatform.go
 and grants the namespace's `default` Kubernetes service account `roles/aiplatform.user`.
 
 - `ask_enabled` (default true), `ask_daily_limit` (default 500 questions/day) in
-  `envs/prod/app/terraform.tfvars`; 30 questions/hour per client address.
+  `envs/prod/app/terraform.tfvars`; 30 questions/hour per account (`NMBGMR_ASK_HOURLY_LIMIT`).
 - Models are tried in order (`NMBGMR_ASK_MODELS` in `image/invenio.cfg`, or `ask_models` in
   tfvars); the first one the project can use is kept. Pin one with
   `ask_models = ["gemini-2.5-flash"]`.
@@ -496,8 +499,8 @@ GeoInfo pages are fetched at one per second and cached in `.parity-cache.json`.
   re-reads the text from the files bucket. Configure snapshots before relying on it.
 - **Record views were not being counted** on the live site (downloads were); run
   `scripts/stats_check.sh` to see where they stop.
-- **Ask costs money per question.** Capped by `ask_daily_limit` and 30 questions/hour per
-  client; set a GCP budget alert.
+- **Ask costs money per question.** Signed-in users only; capped by `ask_daily_limit` and 30
+  questions/hour per account; set a GCP budget alert.
 - **Bitnami images.** The chart pins `bitnamilegacy/*` images for its subcharts. Upstream
   plans to move off Bitnami, so check chart release notes when upgrading.
 

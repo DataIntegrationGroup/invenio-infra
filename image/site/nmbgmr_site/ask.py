@@ -5,6 +5,10 @@ written by Gemini on Vertex AI and citing the passages they come from.
       -> {"answer": "... [1] ... [3]", "sources": [{n, id, title, ..., page, url}], "model": "..."}
     GET  /ask              the page (templates/nmbgmr_site/ask.html)
 
+Signed-in users only: the page sends anonymous visitors to the login form (and back), and
+the API answers them 401. Each question costs a Gemini call, so the per-hour limit is per
+account, with the site-wide daily limit on top.
+
 1. Retrieval is ours. Gemini first turns the question into a search plan (names that must
    appear, e.g. "Socorro"; concepts with the words reports use, e.g. "depth to water" for
    "how deep"); the records search (same permission filter as the site) runs it over titles,
@@ -25,7 +29,7 @@ Kubernetes service account needs roles/aiplatform.user (envs/prod/app). Settings
     NMBGMR_ASK_LOCATION     Vertex location ("global" serves the current Gemini models)
     NMBGMR_ASK_PROJECT      Google Cloud project (default: the metadata server's)
     NMBGMR_ASK_DAILY_LIMIT  questions per day, whole site (cost guard)
-    NMBGMR_ASK_HOURLY_LIMIT questions per hour per client address
+    NMBGMR_ASK_HOURLY_LIMIT questions per hour per account
 """
 
 import datetime
@@ -38,7 +42,8 @@ import threading
 import time
 
 import requests
-from flask import current_app, g, jsonify, render_template, request
+from flask import current_app, g, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user
 from invenio_cache import current_cache
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
@@ -362,8 +367,8 @@ def _count(key, ttl):
 def _over_limit():
     day = datetime.date.today().isoformat()
     hour = datetime.datetime.now().strftime("%Y%m%d%H")
-    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "?").split(",")[0].strip()
-    if _count(f"nmbgmr-ask:ip:{ip}:{hour}", 3700) > int(current_app.config.get("NMBGMR_ASK_HOURLY_LIMIT", 30)):
+    if _count(f"nmbgmr-ask:user:{current_user.get_id()}:{hour}", 3700) > int(
+            current_app.config.get("NMBGMR_ASK_HOURLY_LIMIT", 30)):
         return "You've asked a lot of questions this hour; please try again later."
     if _count(f"nmbgmr-ask:day:{day}", 90000) > int(current_app.config.get("NMBGMR_ASK_DAILY_LIMIT", 500)):
         return "The library has answered its limit of questions for today; please try again tomorrow."
@@ -376,6 +381,8 @@ def _over_limit():
 def ask_api():
     if not enabled():
         return jsonify({"status": 404, "message": "Ask is not enabled on this site"}), 404
+    if not current_user.is_authenticated:
+        return jsonify({"status": 401, "message": "Log in to use Ask the library."}), 401
     question = " ".join(str((request.get_json(silent=True) or {}).get("question") or "").split())
     if len(question) < 5:
         return jsonify({"status": 400, "message": "Ask a question (a few words at least)."}), 400
@@ -419,4 +426,7 @@ def ask_api():
 
 
 def ask_page():
+    if enabled() and not current_user.is_authenticated:
+        # Back to /ask (with its ?q=) after logging in.
+        return redirect(url_for("security.login", next=request.full_path.rstrip("?")))
     return render_template("nmbgmr_site/ask.html", enabled=enabled())

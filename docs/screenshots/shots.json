@@ -113,7 +113,7 @@
       "path": "/ask",
       "waitFor": ".examples button",
       "settle": 1000,
-      "caption": "Ask the library: an answer with numbered citations. Marked auth: anonymous visitors get 'CSRF cookie not set' (see the guide); each capture costs one Gemini call",
+      "caption": "Ask the library: an answer with numbered citations (signed-in users only; each capture costs one Gemini call)",
       "steps": [
         {
           "click": ".examples button:has-text('Abo Formation')"

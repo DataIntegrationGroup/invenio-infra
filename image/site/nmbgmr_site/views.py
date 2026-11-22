@@ -15,6 +15,7 @@ Both are registered through Invenio entry points (see pyproject.toml).
 import re
 
 from flask import Blueprint, current_app, g, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user
 from flask_menu import current_menu
 from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
@@ -77,7 +78,8 @@ def finalize_app(app):
     app.jinja_env.globals["nmbgmr_front"] = catalog.front_page
     # Cover thumbnail URL for a record (og:image on record pages, templates/nmbgmr/record_detail.html).
     app.jinja_env.globals["nmbgmr_thumb"] = catalog.thumb
-    # Main menu: Map search, Series, Authors, Communities, Ask the library, About. Communities is
+    # Main menu: Map search, Series, Authors, Communities, Ask the library (signed-in users
+    # only, like the page itself: ask.py), About. Communities is
     # registered by invenio-communities (order 1); registering it again just reorders it.
     # No "Search" item: inner pages have the search box in the header, the home page its big
     # search box, and the header has to fit a 1200 px screen (the desktop menu's minimum).
@@ -96,7 +98,7 @@ def finalize_app(app):
         endpoint="nmbgmr_site.ask",
         text=_("Ask the library"),
         order=4,
-        visible_when=lambda: bool(current_app.config.get("NMBGMR_ASK_ENABLED")),
+        visible_when=lambda: bool(current_app.config.get("NMBGMR_ASK_ENABLED")) and current_user.is_authenticated,
     )
     # The static About page (app_data/pages.yaml, routed by invenio.cfg APP_RDM_PAGES).
     if "invenio_app_rdm.nmbgmr_page_about" in app.view_functions:

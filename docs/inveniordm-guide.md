@@ -39,6 +39,7 @@ For anything generic it links to the upstream documentation, marked **(Invenio d
 | Role | Who at the Bureau | Can | How they get it |
 |---|---|---|---|
 | **Visitor** | The public, partner agencies, staff looking something up | Search, browse, map search, download, cite, export, harvest (OAI-PMH, API) | Nothing: everything published is public |
+| **Signed-in user** | Anyone with an account | Also *Ask the library* | An account (section 4) |
 | **Depositor** | Authors, program staff (Aquifer Mapping, Geologic Mapping, Petroleum, ...) | Create drafts, upload files, submit to a community, publish new versions of their own records | An account (section 4) |
 | **Community curator** | Publications office, program leads | Review and accept/decline submissions to their community; publish directly into it | Invited to the community with the *curator* role (section 8) |
 | **Community manager / owner** | Publications office | Also manage members, the community's profile, logo, pages and policies | *Manager* or *owner* role in the community |
@@ -171,13 +172,16 @@ send people who phone in asking "what's under my property?"
 `/ask` answers a plain-language question from passages of the publications. Google Gemini, in
 the Bureau's own Google Cloud project, writes the answer, and every statement cites a numbered
 source that opens the PDF at the right page. It is a reading aid; the cited publications are
-the authority. Limits: 500 questions a day for the whole site, 30 an hour per visitor.
-Questions are logged without the asker's identity (the privacy policy says so). How it works
-and how to tune it: the README's
-[Ask the library](../README.md#ask-the-library-gemini-on-vertex-ai) section.
+the authority.
 
-> At the time of writing, a visitor who isn't signed in gets **"CSRF cookie not set."** from
-> Ask. See [Known issues](#14-known-issues-and-gaps).
+**Ask is for signed-in users only.** Each question costs a Gemini call, so the menu item, the
+home-page link and the footer button appear only after you log in. A visitor who opens `/ask`
+directly is sent to the login page and brought back to the question afterwards. The API
+(`POST /api/nmbgmr/ask`) refuses anonymous calls.
+
+Limits: 500 questions a day for the whole site, 30 an hour per account. Questions are logged
+without the asker's identity (the privacy policy says so). How it works and how to tune it:
+the README's [Ask the library](../README.md#ask-the-library-gemini-on-vertex-ai) section.
 
 ---
 
@@ -720,7 +724,6 @@ Upstream: [Logs](https://inveniordm.docs.cern.ch/operate/ops/logging/),
 
 | Issue | Effect | Workaround / what's needed |
 |---|---|---|
-| **Ask the library fails for anonymous visitors** ("CSRF cookie not set.") | The page's POST sends Invenio's `csrftoken` cookie, which the site only sets after sign-in. Checked 2026-11-22: a fresh browser on `/`, `/search`, `/ask` and `/api/records` gets only the `session` cookie | Works when signed in. Needs a fix in `nmbgmr_site/ask.py` / `ask.html` (exempt the endpoint from REST CSRF, or set the cookie on `/ask`) |
 | No outgoing e-mail | No sign-up confirmation, no request or comment notifications | Accounts created by an admin (section 4); curators check their requests. Needs an SMTP/relay service |
 | No NMT single sign-on or ORCID login | Local passwords only | Configure [authentication](https://inveniordm.docs.cern.ch/operate/customize/authentication/) **(Invenio docs)** with NMT's Microsoft Entra ID and/or ORCID |
 | Temporary address (`*.sslip.io`) | Links and harvesters point at an IP-based name | A Bureau hostname and DNS from NMT IT; then update the DataCite landing URLs |

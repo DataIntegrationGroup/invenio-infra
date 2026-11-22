@@ -54,7 +54,7 @@ draft to turn into a deck; the sections before it are context and constraints.
 | Covers | Publications with a cover image show it in series pages and search results; for the rest, covers rendered from each PDF's title page (**pending: verify they're live before presenting**; see constraints) |
 | Speed | Map search answers in well under a second (was 3-18 s) |
 | Search lands on the page | "In the PDF:" passages open the PDF at the page where the passage is (**verify after the page re-extraction run**; before it, they open the record page) |
-| Ask the library | `/ask`: plain-language questions answered by Google Gemini (Vertex AI, in the Bureau's Google Cloud project) from passages of the publications, every statement cited and linked to the PDF page. Capped at 500 questions/day (**verify it answers before presenting**) |
+| Ask the library | `/ask`: plain-language questions answered by Google Gemini (Vertex AI, in the Bureau's Google Cloud project) from passages of the publications, every statement cited and linked to the PDF page. Signed-in users only. Capped at 500 questions/day (**verify it answers before presenting**) |
 | Place pages | `/place?lat=..&lon=..`: geology at the surface, county/quadrangle, nearest wells with water-level history (NM Water Data Initiative's Weaver API), the maps covering the spot and reports about the area. `/place` with no point opens a clickable state map |
 | Home page (on the branch) | Redesigned from a staff reviewer's comments. Everything fits one laptop screen (1440x900) without scrolling: search; a numbers strip (records, % on the map, PDFs searchable by full text, years since 1946); then three panels. **Series:** with counts, plus Map search, "Look up a place" and a county filter. **Topics:** with descriptions and counts, plus a "Data & live data services" entry. **Recently published:** with covers. It stays up, without numbers, if search is down |
 | Authors A-Z (on the branch) | `/authors`: every author with their number of publications, in the main menu; each name opens the author page |
@@ -200,7 +200,7 @@ Rehearse once on the day: the import may still be changing counts.
    deployed: hero, "Browse by series" cards, "Recently published", "Explore by topic" buttons.)
 2. **Full-text search** - search `"Abo Formation"` (with quotes). Point at the "In the PDF:"
    passages under each result; click a passage: the PDF opens at that page.
-2b. **Ask the library** `/ask` - click the example "What is the Abo Formation and where is it
+2b. **Ask the library** `/ask` - log in first (Ask is for signed-in users only); click the example "What is the Abo Formation and where is it
    exposed?"; hover a citation, click one to open the PDF page.
 3. **Filters** - on the results page, filter Series = Bulletin and a County; show the date
    histogram.

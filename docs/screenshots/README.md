@@ -66,10 +66,9 @@ INVENIO_EMAIL=admin@example.org INVENIO_PASSWORD=changeme123 \
   node scripts/docs_screenshots.js --base-url http://localhost:5000 --auth-only
 ```
 
-`ask` is marked `auth` because Ask currently fails for anonymous visitors (see the guide's
-Known issues). It must be taken from the live site, signed in, since Ask is off in the dev
-stack, and each capture costs one Gemini call. Once the CSRF bug is fixed, drop `"auth": true`
-and add it back to the guide's Ask section.
+`ask` is marked `auth` because Ask is for signed-in users only. Take it from the live site,
+signed in, since Ask is off in the dev stack; each capture costs one Gemini call. Once it's
+captured, add `![Ask the library](screenshots/ask.png)` to the guide's Ask section.
 
 ```bash
 INVENIO_EMAIL=you@nmt.edu INVENIO_PASSWORD='...' node scripts/docs_screenshots.js --only ask
