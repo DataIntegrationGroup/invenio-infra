@@ -1,15 +1,15 @@
 {#- Footer (option B, "strata"). Selected via THEME_FOOTER_TEMPLATE = "nmbgmr/footer.html".
     The stock bottom bar ("Powered by InvenioRDM", language selector) follows it, restyled
     dark in styles.html. The numbers are filled in from the API (cached for an hour per
-    browser); until then the strip shows only labels and links. -#}
+    browser); until then the strip shows only labels and links. The front page hides them:
+    it has its own strip under the hero. -#}
 <div class="footer-top">
   <div class="nmbgmr-strata" aria-hidden="true"></div>
   <div class="nmbgmr-cta">
     <div class="ui container">
       <ul class="nmbgmr-stats" id="nmbgmr-stats" aria-label="{{ _('What the repository holds') }}">
-        <li><b data-stat="records">&nbsp;</b><span>{{ _("records") }}</span></li>
-        <li><b>6</b><span>{{ _("publication series") }}</span></li>
-        <li><b data-stat="mapped">&nbsp;</b><span>{{ _("on the map") }}</span></li>
+        <li><b data-stat="records">&nbsp;</b><span>{{ _("publications and datasets") }}</span></li>
+        <li><b data-stat="mapped">&nbsp;</b><span>{{ _("of them can be found on the map") }}</span></li>
         <li><b>{{ _("Since 1946") }}</b><span>{{ _("publishing on New Mexico") }}</span></li>
       </ul>
       <div class="nmbgmr-cta-btns">

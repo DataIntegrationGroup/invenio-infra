@@ -67,7 +67,7 @@ def create_ui_blueprint(app):
 def finalize_app(app):
     """Add "Map search" to the main menu, after Communities; hook in full-text indexing."""
     fulltext.install()
-    # Main menu: Search, Map search, Series, Communities, Ask the library. Communities is
+    # Main menu: Search, Map search, Series, Communities, Ask the library, About. Communities is
     # registered by invenio-communities (order 1); registering it again just reorders it.
     current_menu.submenu("main.search").register(endpoint="invenio_search_ui.search", text=_("Search"), order=0)
     current_menu.submenu("main.map_search").register(
@@ -84,6 +84,10 @@ def finalize_app(app):
         order=4,
         visible_when=lambda: bool(current_app.config.get("NMBGMR_ASK_ENABLED")),
     )
+    # The static About page (app_data/pages.yaml, routed by invenio.cfg APP_RDM_PAGES).
+    if "invenio_app_rdm.nmbgmr_page_about" in app.view_functions:
+        current_menu.submenu("main.about").register(
+            endpoint="invenio_app_rdm.nmbgmr_page_about", text=_("About"), order=5)
 
 
 # ---------------------------------------------------------------------------- API
