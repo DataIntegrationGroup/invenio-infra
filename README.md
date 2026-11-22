@@ -44,6 +44,7 @@ scripts/
   seed_geoinfo.py     GeoInfo importer and maintenance modes (see Sample data from GeoInfo)
   run_import_job.sh   run seed_geoinfo.py in the cluster as a Kubernetes Job
   parity_check.py     GeoInfo vs Invenio comparison as an interactive HTML report
+  edit_progress.py    progress, rate and time left of a running in-place edit (--tidy-metadata, ...)
   stats_check.sh      where view/download counts stop; --fix pushes them through
   stats_mapping_fix.sh  stats indexes missing fields the code writes (strict_dynamic_mapping_exception); --apply adds them
   stats_reset_downloads.sh  clear all download counts (previews and importer fetches were counted); --apply
