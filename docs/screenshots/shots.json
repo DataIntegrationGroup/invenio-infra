@@ -1,0 +1,289 @@
+{
+  "_comment": "Screenshots for docs/inveniordm-guide.md. Regenerate with scripts/docs_screenshots.js; how to add or change one: docs/screenshots/README.md.",
+  "defaults": {
+    "baseUrl": "https://136-81-238-209.sslip.io",
+    "viewport": [
+      1280,
+      800
+    ],
+    "scale": 2,
+    "settle": 1000,
+    "maxHeight": 2400
+  },
+  "shots": [
+    {
+      "name": "home",
+      "path": "/",
+      "viewport": [
+        1440,
+        900
+      ],
+      "caption": "Home page: search, the numbers strip, series, topics and recently published"
+    },
+    {
+      "name": "search-fulltext",
+      "path": "/search?q=%22Abo%20Formation%22",
+      "waitFor": ".frag",
+      "settle": 2500,
+      "caption": "Search results: series and county facets, cover thumbnails, 'In the PDF' passages"
+    },
+    {
+      "name": "series-bulletins",
+      "path": "/series/bulletins",
+      "caption": "A series page: covers in number order"
+    },
+    {
+      "name": "authors-index",
+      "path": "/authors",
+      "caption": "Authors A-Z with publication counts"
+    },
+    {
+      "name": "author-page",
+      "path": "/authors/Broadhead%2C%20Ronald%20F.",
+      "caption": "An author page: publications, years, series, co-authors"
+    },
+    {
+      "name": "record-map",
+      "path": "/records/49893-r7c29",
+      "fullPage": true,
+      "maxHeight": 1700,
+      "settle": 3000,
+      "caption": "A geologic map record: description, files, citation, sidebar facts and region map"
+    },
+    {
+      "name": "record-files",
+      "path": "/records/49893-r7c29",
+      "selector": "#files-list-accordion-panel",
+      "caption": "File list with plain-language labels (Map sheet, Report, ArcGIS Pro map package)"
+    },
+    {
+      "name": "record-citation",
+      "path": "/records/49893-r7c29",
+      "selector": "#nmbgmr-citation",
+      "settle": 2000,
+      "caption": "Citation box (APA by default) with the DOI"
+    },
+    {
+      "name": "record-sidebar-facts",
+      "path": "/records/vh0wf-dzv75",
+      "selector": "aside .ui.segment:has(#nmbgmr-roi-map), aside :has(> #nmbgmr-roi-map)",
+      "settle": 3000,
+      "caption": "Sidebar 'NMBGMR publication' box with a county-level (approximate) region"
+    },
+    {
+      "name": "record-supplement",
+      "path": "/records/mxez1-2t952",
+      "selector": "#additional-details",
+      "caption": "Bulletin 162: 'Is supplemented by' links to its dataset record"
+    },
+    {
+      "name": "map-search",
+      "path": "/map-search",
+      "settle": 4000,
+      "steps": [
+        {
+          "click": "#ms-layers label:has-text('Counties') input"
+        },
+        {
+          "fill": [
+            "#ms-q",
+            "Mancos"
+          ]
+        },
+        {
+          "press": [
+            "#ms-q",
+            "Enter"
+          ]
+        },
+        {
+          "waitFor": "#ms-results a"
+        }
+      ],
+      "caption": "Map search: footprints coloured by series, counties overlay, keyword filter"
+    },
+    {
+      "name": "place",
+      "path": "/place?lat=34.06&lon=-106.9",
+      "settle": 5000,
+      "caption": "What do we know about this place? (Socorro)"
+    },
+    {
+      "name": "ask",
+      "path": "/ask",
+      "waitFor": ".examples button",
+      "settle": 1000,
+      "caption": "Ask the library: an answer with numbered citations. Marked auth: anonymous visitors get 'CSRF cookie not set' (see the guide); each capture costs one Gemini call",
+      "steps": [
+        {
+          "click": ".examples button:has-text('Abo Formation')"
+        },
+        {
+          "waitFor": "#ask-out .answer, #ask-status.error"
+        }
+      ],
+      "auth": true
+    },
+    {
+      "name": "communities",
+      "path": "/communities",
+      "caption": "Communities list"
+    },
+    {
+      "name": "community-page",
+      "path": "/communities/nm-geothermal",
+      "caption": "A topic community's page"
+    },
+    {
+      "name": "login",
+      "path": "/login/",
+      "caption": "Log-in form (local accounts only)"
+    },
+    {
+      "name": "deposit-form",
+      "path": "/uploads/new",
+      "auth": true,
+      "waitFor": "#rdm-deposit-form, form",
+      "settle": 3000,
+      "caption": "New upload: files, basic information"
+    },
+    {
+      "name": "deposit-nmbgmr-fields",
+      "path": "/uploads/new",
+      "auth": true,
+      "settle": 2000,
+      "steps": [
+        {
+          "waitFor": "text=NMBGMR publication"
+        },
+        {
+          "scrollTop": [
+            "text=NMBGMR publication",
+            20
+          ]
+        }
+      ],
+      "caption": "Upload form: the NMBGMR publication section (series, number, counties, region)"
+    },
+    {
+      "name": "deposit-roi-widget",
+      "path": "/uploads/new",
+      "auth": true,
+      "settle": 3000,
+      "steps": [
+        {
+          "waitFor": "text=Region of interest"
+        },
+        {
+          "scrollTop": [
+            "text=Region of interest (polygon)",
+            20
+          ]
+        }
+      ],
+      "caption": "Region of interest: draw on the map or pick quadrangles / counties"
+    },
+    {
+      "name": "deposit-doi",
+      "path": "/uploads/new",
+      "auth": true,
+      "settle": 2000,
+      "steps": [
+        {
+          "waitFor": "text=Digital Object Identifier"
+        },
+        {
+          "scrollTop": [
+            "text=Digital Object Identifier",
+            120
+          ]
+        }
+      ],
+      "caption": "DOI question: enter the Bureau's own DataCite DOI"
+    },
+    {
+      "name": "dashboard-uploads",
+      "path": "/me/uploads",
+      "auth": true,
+      "settle": 2000,
+      "caption": "My dashboard: uploads and drafts"
+    },
+    {
+      "name": "community-requests",
+      "path": "/communities/nm-hydrogeology/requests",
+      "auth": true,
+      "settle": 2000,
+      "caption": "A community's Requests tab: submissions waiting for a curator"
+    },
+    {
+      "name": "request-review",
+      "path": "/communities/nm-hydrogeology/requests",
+      "auth": true,
+      "settle": 2000,
+      "steps": [
+        {
+          "click": "#main a[href*='/requests/']:has-text('Estancia')"
+        },
+        {
+          "waitFor": "text=Accept and publish"
+        }
+      ],
+      "caption": "A submission request: preview, comments, Accept and publish / Decline"
+    },
+    {
+      "name": "admin-banners",
+      "path": "/administration/banners",
+      "auth": true,
+      "admin": true,
+      "settle": 2000,
+      "caption": "Administration > Banners",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    {
+      "name": "admin-pages",
+      "path": "/administration/pages",
+      "auth": true,
+      "admin": true,
+      "settle": 2000,
+      "caption": "Administration > Pages (static pages)",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    {
+      "name": "admin-users",
+      "path": "/administration/users",
+      "auth": true,
+      "admin": true,
+      "settle": 2000,
+      "caption": "Administration > Users",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    {
+      "name": "admin-records",
+      "path": "/administration/records",
+      "auth": true,
+      "admin": true,
+      "settle": 2000,
+      "caption": "Administration > Records (delete / restore)",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    {
+      "name": "tokens",
+      "path": "/account/settings/applications/",
+      "auth": true,
+      "settle": 1000,
+      "caption": "Applications: personal access tokens for the importer and API scripts"
+    }
+  ]
+}

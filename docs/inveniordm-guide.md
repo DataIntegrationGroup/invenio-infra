@@ -1,0 +1,784 @@
+# NMBGMR Data Repository: staff guide
+
+How the Bureau uses its InvenioRDM repository: finding things, depositing publications and
+data, curating communities, running the site's administration, and the importer and
+maintenance jobs behind it.
+
+The repository runs [InvenioRDM](https://inveniordm.docs.cern.ch/) v14, the platform behind
+CERN's Zenodo, with Bureau additions: series and county fields, map search, full-text search
+inside PDFs, place pages and "Ask the library". This guide covers how the Bureau uses it.
+For anything generic it links to the upstream documentation, marked **(Invenio docs)**.
+
+> **Status.** This is a proof of concept at `https://136-81-238-209.sslip.io`, not a launched
+> service. There is no Bureau domain yet, no NMT single sign-on and no outgoing e-mail; see
+> [Known issues and gaps](#14-known-issues-and-gaps).
+
+**Contents**
+
+1. [Who does what](#1-who-does-what)
+2. [Finding publications and data](#2-finding-publications-and-data)
+3. [Anatomy of a record page](#3-anatomy-of-a-record-page)
+4. [Accounts, roles and tokens](#4-accounts-roles-and-tokens)
+5. [Workflow: publishing a new Bureau publication](#5-workflow-publishing-a-new-bureau-publication)
+6. [Workflow: revised editions, corrections and withdrawals](#6-workflow-revised-editions-corrections-and-withdrawals)
+7. [Workflow: supplemental data for a publication](#7-workflow-supplemental-data-for-a-publication)
+8. [Workflow: curating a community](#8-workflow-curating-a-community)
+9. [Site administration](#9-site-administration)
+10. [Bulk work: the GeoInfo importer and parity check](#10-bulk-work-the-geoinfo-importer-and-parity-check)
+11. [Usage statistics](#11-usage-statistics)
+12. [DOIs, citations, OAI-PMH and the API](#12-dois-citations-oai-pmh-and-the-api)
+13. [Operations quick reference](#13-operations-quick-reference)
+14. [Known issues and gaps](#14-known-issues-and-gaps)
+15. [Keeping this guide and its screenshots current](#15-keeping-this-guide-and-its-screenshots-current)
+16. [InvenioRDM documentation index](#16-inveniordm-documentation-index)
+
+---
+
+## 1. Who does what
+
+| Role | Who at the Bureau | Can | How they get it |
+|---|---|---|---|
+| **Visitor** | The public, partner agencies, staff looking something up | Search, browse, map search, download, cite, export, harvest (OAI-PMH, API) | Nothing: everything published is public |
+| **Depositor** | Authors, program staff (Aquifer Mapping, Geologic Mapping, Petroleum, ...) | Create drafts, upload files, submit to a community, publish new versions of their own records | An account (section 4) |
+| **Community curator** | Publications office, program leads | Review and accept/decline submissions to their community; publish directly into it | Invited to the community with the *curator* role (section 8) |
+| **Community manager / owner** | Publications office | Also manage members, the community's profile, logo, pages and policies | *Manager* or *owner* role in the community |
+| **Repository administrator** | Data services / IT | Administration panel: banners, static pages, users, all records and communities | The `admin` role (superuser access) |
+| **Operator** | Whoever maintains `invenio-infra` | Deploy images, run the importer, fix statistics, reindex | GCP project access and `kubectl` to the cluster |
+
+Upstream terms: a *record* is a published item; a *draft* is an unpublished one; a
+*community* is a curated collection with its own members and review policy; a *request* is a
+submission (or invitation) waiting for someone to act on it. See
+[Records](https://inveniordm.docs.cern.ch/use/records/),
+[Communities](https://inveniordm.docs.cern.ch/use/communities/) and
+[Requests](https://inveniordm.docs.cern.ch/use/requests/) **(Invenio docs)**.
+
+---
+
+## 2. Finding publications and data
+
+### Home page
+
+![Home page](screenshots/home.png)
+
+Everything fits one 1440x900 screen: a search box, a numbers strip (computed from the search
+index as an anonymous visitor sees it, cached 10 minutes), then three panels:
+
+- **Browse by series** with counts, plus *Map search*, *Look up a place* and a *Browse by
+  county* menu (a search filtered to that county).
+- **Explore by topic**: the topic communities with descriptions and counts, plus *Data & live
+  data services*.
+- **Recently published**, by publication date, with covers.
+
+If search is down the page still renders, with links and no numbers.
+
+### Search
+
+![Search results for "Abo Formation"](screenshots/search-fulltext.png)
+
+The search box searches titles, abstracts, authors, keywords and the **text inside the PDFs**.
+PDF text counts for less than title and abstract, so a publication *about* the Abo Formation
+ranks above one that mentions it on page 40. Under each hit, **In the PDF:** shows the
+matching passages. Clicking a passage opens the PDF previewer at that page.
+
+Filters down the left: **Series**, **County** (all 33), **Publication date** (drag the
+histogram), resource type, file type and access. Sort options:
+
+| Sort | Meaning |
+|---|---|
+| Best match | Relevance (the default when you've typed something) |
+| Newest / Oldest | Publication date (the default with an empty query is Newest) |
+| Recently added / First added | When the record was created **here**. For imported publications that is import order, not publication date |
+| Series number | Number within the series, numerically (Bulletin 9 before Bulletin 10) |
+| Most viewed / Most downloaded | Usage statistics (section 11) |
+
+Query syntax that helps with the Bureau's catalog:
+
+| You want | Type |
+|---|---|
+| An exact phrase | `"Santa Fe Group"` |
+| Both words, anywhere | `Ogallala Curry` (every term is required) |
+| Either word | `Ogallala OR "High Plains"` |
+| Exclude a word | `Mancos -coal` |
+| One series | `custom_fields.nmbgmr\:series:Bulletin` |
+| A series number | `custom_fields.nmbgmr\:series:"Open-file Report" AND custom_fields.nmbgmr\:number:615` |
+| A county | `custom_fields.nmbgmr\:counties:"Doña Ana"` |
+| A quadrangle | `custom_fields.nmbgmr\:quadrangles:Socorro` |
+| An author | `metadata.creators.person_or_org.name:"Broadhead, Ronald F."` |
+| A DOI | `pids.doi.identifier:"10.58799/OFR-615"` |
+
+The colon in `nmbgmr:series` must be escaped with a backslash. The site's own search guide,
+`/help/search` (linked from the search page), covers the rest of the syntax; the same queries
+work in the API's `q=` parameter
+([search records](https://inveniordm.docs.cern.ch/reference/rest_api_drafts_records/#search-records)
+**(Invenio docs)**).
+
+Full-text search only covers PDFs with a text layer. Scanned PDFs with no OCR add nothing, so
+an old report can still be findable only by its catalog metadata.
+
+### Series, authors and communities
+
+| Page | What it is |
+|---|---|
+| `/series` and `/series/<slug>` (e.g. `/series/bulletins`) | Each series as a cover grid in number order, like GeoInfo's "Ordered by Number". Record pages step through the series with ← → in the sidebar |
+| `/authors` | Every author A-Z with publication counts (rebuilt in the background every 30 minutes) |
+| `/authors/<name>` | One author's publications, years, series and co-authors. Every author name on the site links here |
+| `/communities` | NMBGMR Publications (everything), the five topic communities, and Data & Web Services |
+
+![Bulletins series page](screenshots/series-bulletins.png)
+
+![Authors A-Z](screenshots/authors-index.png)
+
+![An author page](screenshots/author-page.png)
+
+Topic communities are filled **by keyword** (title + abstract) when the importer runs, so a
+publication can belong to several. A record deposited by hand joins only the communities it is
+submitted to (section 5).
+
+### Map search
+
+![Map search](screenshots/map-search.png)
+
+`/map-search` finds records whose **region of interest** touches (or lies within) an area:
+
+1. **Draw area** (drag a box), or pan and zoom and press **Search this view**.
+2. Optional keywords (also searched inside PDFs), the series chips (colour legend and filter),
+   a year range, and *Touching the area* / *Within the area*.
+3. Basemap (satellite, topographic, shaded relief) and overlays from the Bureau's map portal:
+   the 1:500,000 state geologic map, counties and 7.5' quadrangles.
+
+Geologic maps have **mapped footprints**. Reports, bulletins and circulars usually have only a
+**county-level** region (the outline of the counties they name, or that their PDF text keeps
+naming). Those are listed as *approximate* and outlined only on hover; untick *Include
+county-level locations* to hide them. With no keywords, a statewide view shows mapped
+footprints only.
+
+Click an empty spot on the map and choose **What do we know about this place?** to get a place
+page.
+
+### What do we know about this place?
+
+![Place page for Socorro](screenshots/place.png)
+
+`/place?lat=..&lon=..` combines, for one point: the geologic unit at the surface, the county
+and 7.5' quadrangle (NMBGMR map portal), the nearest wells within 10 km with their latest depth
+to water and a hydrograph (the NM Water Data Initiative's
+[Weaver API](https://weaver-api.newmexicowaterdata.org)), the maps covering the point and the
+reports about the area. `/place` with no point opens a clickable state map. This is the page to
+send people who phone in asking "what's under my property?"
+
+### Ask the library
+
+`/ask` answers a plain-language question from passages of the publications. Google Gemini, in
+the Bureau's own Google Cloud project, writes the answer, and every statement cites a numbered
+source that opens the PDF at the right page. It is a reading aid; the cited publications are
+the authority. Limits: 500 questions a day for the whole site, 30 an hour per visitor.
+Questions are logged without the asker's identity (the privacy policy says so). How it works
+and how to tune it: the README's
+[Ask the library](../README.md#ask-the-library-gemini-on-vertex-ai) section.
+
+> At the time of writing, a visitor who isn't signed in gets **"CSRF cookie not set."** from
+> Ask. See [Known issues](#14-known-issues-and-gaps).
+
+---
+
+## 3. Anatomy of a record page
+
+![A geologic map record](screenshots/record-map.png)
+
+Main column, top to bottom:
+
+- **Title, creators, publication year and version.** Creator names link to their author page.
+- **Description**, collapsed after a few paragraphs (*Show more*).
+- **Files**: a preview (PDFs open in the browser's previewer; images inline) and the file
+  list. Files are labelled in plain language, so staff and visitors can tell the map sheet
+  from the text:
+
+  ![File list with labels](screenshots/record-files.png)
+
+  Maps get a **View the map sheet full screen** button (pdf.js zooms vector maps crisply).
+  *Download all* zips the record's files.
+- **Citation**, in APA by default with a style picker (Chicago, IEEE, Harvard, ...), using the
+  DOI:
+
+  ![Citation box](screenshots/record-citation.png)
+
+- **Additional details**: identifiers (the GeoInfo page) and related works (supplemental
+  data, previous editions).
+- **Related publications**: other records covering the same quadrangle(s), then the same
+  county(ies).
+
+Sidebar:
+
+- **NMBGMR publication**: series and number, scale, counties and quadrangles (each a link to a
+  search), ← previous / next → in the series, *Order a print or CD/DVD copy* (the Bureau
+  bookstore), and the **region of interest** map with *What else do we know about this
+  place?*. A county-level region is drawn dashed and labelled approximate:
+
+  ![Sidebar for a report located by county](screenshots/record-sidebar-facts.png)
+
+- Views and downloads (shown only once there are some), versions, communities, keywords,
+  details (DOI, resource type, publisher), geographic locations, rights, **Export** (JSON,
+  DataCite, Dublin Core, BibTeX, CSL, MARCXML, ...).
+
+---
+
+## 4. Accounts, roles and tokens
+
+**There is no NMT single sign-on yet** (no external login providers are configured) and the
+site sends no e-mail, so self-registration can't confirm an address. Until both are in place,
+an administrator creates accounts:
+
+```bash
+gcloud container clusters get-credentials invenio-prod --region us-west3
+kubectl -n invenio exec deploy/invenio-web -c web -- \
+  invenio users create someone@nmt.edu --password 'a-temporary-password' --active --confirm
+```
+
+Ask the person to change the password at **My account > Change password** after signing in at
+`/login`.
+
+![Log-in page](screenshots/login.png)
+
+Roles:
+
+```bash
+# Repository administrator (superuser access, the administration panel)
+kubectl -n invenio exec deploy/invenio-web -c web -- invenio roles add someone@nmt.edu admin
+# Take it away again
+kubectl -n invenio exec deploy/invenio-web -c web -- invenio roles remove someone@nmt.edu admin
+```
+
+Community roles (reader, curator, manager, owner) are **not** set here. A community manager
+gives them from the community's **Members** tab (section 8). Upstream reference:
+[Manage users and roles](https://inveniordm.docs.cern.ch/operate/customize/users/) and
+[access control in the administration panel](https://inveniordm.docs.cern.ch/use/administration/#access-control)
+**(Invenio docs)**.
+
+### Personal access tokens
+
+The importer, the parity check and any script that writes through the API use a personal access
+token. Create one under your user menu, **Applications > Personal access tokens > New token**.
+Copy it at once; it is shown only once.
+
+![Applications page](screenshots/tokens.png)
+
+A token carries **your** permissions. The importer needs an administrator's token (it writes
+full text, covers and records into every community). Keep tokens out of git and chat; revoke
+one from the same page when someone leaves.
+
+---
+
+## 5. Workflow: publishing a new Bureau publication
+
+There are two ways in. Pick by where the publication already lives:
+
+| The publication... | Do this | You get automatically |
+|---|---|---|
+| ...is already on GeoInfo (the publications office has posted it) | **Import it** (5A) | Metadata from GeoInfo, files, DOI, footprint/counties, cover, **full text**, communities, rights |
+| ...isn't on GeoInfo (new data, a draft, a partner's report about NM) | **Upload it** through the form (5B) | Only what you enter. No PDF full text and no generated cover (see the note in 5B) |
+
+### 5A. Import from GeoInfo (preferred for Bureau series)
+
+```bash
+INVENIO_TOKEN=<admin token> python3 scripts/seed_geoinfo.py --series ofr --numbers 652 --dry-run
+INVENIO_TOKEN=<admin token> python3 scripts/seed_geoinfo.py --series ofr --numbers 652
+```
+
+Series keys: `ofr`, `bulletin`, `circular`, `memoir`, `ofgm` (Open-file Geologic Maps), `gm`.
+Big files (over `--max-file-mb`, default 250) are skipped. For those, or for many
+publications, run it inside the cluster with `scripts/run_import_job.sh` (section 10).
+Re-running never duplicates: the importer matches the GeoInfo page URL in the record's
+identifiers.
+
+Then open the new record and check it as in step 7 below.
+
+### 5B. Upload through the form
+
+**Before you start**, have:
+
+- [ ] the final PDF (PDF/A if possible) and any plates, map packages, data tables;
+- [ ] the **DOI**, if the publications office has registered one with DataCite (prefix
+      `10.58799`). This repository does **not** mint DOIs (section 12);
+- [ ] series and number, counties, quadrangles and the map scale (for maps);
+- [ ] the area it covers: a footprint you can draw, quadrangles, or at least counties;
+- [ ] the GeoInfo page URL, if there is one.
+
+**1. Start an upload.** Click **Deposit** in the header (or **+ > New upload**). To file it
+straight into a community, use **Select a community** at the top, or the community's own
+**New upload** button.
+
+![Upload form, top](screenshots/deposit-form.png)
+
+**2. Files.** Drag them in or click **Upload files**. Files of up to 1 GB upload in one go.
+Name them so the label is obvious (`OFR-652_report.pdf`, `OFR-652_plate1.pdf`). For a record
+with no files (a live web service, say), tick **Metadata-only record**. Files can't be added,
+removed or replaced after publishing without a new version (section 6).
+
+**3. Basic information.**
+
+| Field | What to enter for a Bureau publication |
+|---|---|
+| **Digital Object Identifier** | *Yes, I already have one*: paste the Bureau DOI, e.g. `10.58799/OFR-652`. *No, I don't need one* if it has none. Don't use *Get a DOI now!*: nothing is registered with DataCite from here |
+| **Resource type** | Publication / Report for reports, bulletins, circulars, memoirs; **Map** for geologic maps; Dataset for data |
+| **Title** | As printed, without the series and number (those go in the NMBGMR section) |
+| **Publication date** | `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; the date on the publication, not today |
+| **Creators** | Authors in order, `Family name, Given names`. Reuse the spelling already used on the site: check `/authors` first, so the author page stays whole. Add ORCIDs when known; affiliation *New Mexico Bureau of Geology and Mineral Resources* |
+| **Description** | The abstract. Paste plain paragraphs |
+| **Licenses / rights** | **In Copyright - Educational Use Permitted** for Bureau publications and GeoInfo datasets (what every imported record carries). CC-BY 4.0 only when the Bureau has decided to openly license that item |
+| **Publisher** | New Mexico Bureau of Geology and Mineral Resources |
+
+![DOI question in the upload form](screenshots/deposit-doi.png)
+
+**4. Recommended information**: keywords (formations, basins, programs), languages (English),
+and **Alternate identifiers > URL** = the GeoInfo page, if there is one. That last one matters:
+it is how the importer, the parity check and `--set-rights` recognise the record as a Bureau
+publication.
+
+**5. Related works.** Link what belongs with it: *Is supplemented by* a dataset record, *Is new
+version of* a previous edition's DOI, *Is part of* a larger series. Use the DOI or the record's
+URL.
+
+**6. NMBGMR publication** (near the bottom of the form):
+
+![NMBGMR publication section](screenshots/deposit-nmbgmr-fields.png)
+
+| Field | Notes |
+|---|---|
+| **Series** | One of: Open-file Report, Bulletin, Circular, Memoir, Open-file Geologic Map, Geologic Map, Other. Drives the series pages, the colour on map search and the Series facet |
+| **Number in series** | e.g. `652`; series pages and the *Series number* sort order it numerically |
+| **Physical description** | `79 pp., 7 figs., 10 plates` |
+| **Print / CD order link** | The bookstore page (`https://geoinfo.nmt.edu/publications/cart/...`); shows *Order a print or CD/DVD copy* |
+| **Last revised** | Only for a revision of the same edition |
+| **Counties** | Every county covered. Feeds the County facet, county pages and related publications |
+| **USGS quadrangles** | One name per entry, as USGS spells it (`Cedar Hill`) |
+| **Map scale (1:n)** | `24000` for 1:24,000 |
+| **Region of interest** | See below |
+| **Region accuracy** | *Mapped footprint* when you drew or picked the real area; *County-level (approximate)* when it is just the outline of the counties |
+
+**Region of interest.** This is what puts the record on map search and place pages. Use the map
+widget under the text box rather than typing WKT:
+
+![Region of interest widget](screenshots/deposit-roi-widget.png)
+
+- **Rectangle** / **Polygon**: draw the footprint;
+- **Pick quadrangle**: click 7.5' quadrangles (several allowed), best for quadrangle maps;
+- **Pick county**: click counties, for reports about a county or basin (set *Region accuracy*
+  to county-level);
+- **Clear** to start again.
+
+The widget writes a WKT `POLYGON` / `MULTIPOLYGON` in longitude-latitude order into the text
+box. If you paste one yourself, it must be closed (first point repeated last). The form tells
+you what's wrong if it isn't.
+
+**7. Save, preview, publish.** **Save draft** often; the draft is private and appears under
+**My dashboard > Uploads**. **Preview** shows the record page as it will look. Then either:
+
+- **Publish** (when you aren't filing into a community, or you are a curator of the one you
+  picked); or
+- **Submit for review** (when you picked a community you don't curate). The curators get a
+  request (section 8), and the record is published when they accept it.
+
+Check the published page: the sidebar facts, the region map, the citation (does it show the
+DOI?), and that the files preview.
+
+**Visibility.** Bureau publications are **Public** (record and files). *Restricted* hides
+files (or the whole record) from everyone without access; use it only for embargoed data, with
+an end date under **Apply an embargo**. See
+[Restrict records](https://inveniordm.docs.cern.ch/use/records/#restrict-records)
+**(Invenio docs)**.
+
+> **Full text and covers for hand-uploaded records.** The full-text index and the title-page
+> covers are filled by the importer, not by the upload form. A publication deposited by hand
+> is searchable by its metadata only, and series pages show a placeholder cover. If it has a
+> GeoInfo page (and you entered it as an alternate identifier), an operator can backfill both
+> with `scripts/run_import_job.sh --update --fulltext --series <s> --numbers <n>`. Note that
+> `--update` refreshes the record's metadata from GeoInfo.
+
+The dashboard lists your drafts and published records, with *Shared with me* for records
+others have shared with you:
+
+![My dashboard: uploads](screenshots/dashboard-uploads.png)
+
+Upstream reference: [Create a record](https://inveniordm.docs.cern.ch/use/records/#create-a-record)
+and [Submit to a community](https://inveniordm.docs.cern.ch/use/records/#submit-to-a-community)
+**(Invenio docs)**.
+
+---
+
+## 6. Workflow: revised editions, corrections and withdrawals
+
+| Situation | Do | Why |
+|---|---|---|
+| Typo in the title, a missing county, a better abstract | **Edit** on the record page, change, **Publish**. Same version, same DOI | Metadata edits don't need a new version |
+| A corrected or revised PDF, an extra plate, a new edition | **New version** on the record page: files start empty, metadata is copied; upload, adjust (date, *Last revised*, description of the change), **Publish** | Published files are fixed. Earlier versions stay available and the record page lists all of them |
+| Wrong file published by mistake, minutes ago | Ask an administrator: they can delete it (below) | Deleting is for mistakes, not for superseded editions |
+| Must come down (legal reasons, rights not cleared) | Administrator deletes the record with a reason | The landing page becomes a tombstone that keeps the citation and DOI resolving |
+
+A new edition with its **own** DOI from the publications office: enter that DOI in the new
+version. Cite the version you used; the citation box follows the version on screen.
+
+The record's DOI is **not** updated in DataCite from here. If a DOI's landing page should point
+somewhere else (a new version, or this repository instead of GeoInfo), the publications office
+changes it in DataCite Fabrica.
+
+**Deleting (administrators):** **Administration > Records**, find the record, **Delete**, pick a
+reason, and choose whether to remove the files. Deleted records can be restored from the
+*Deleted* tab.
+
+![Administration: records](screenshots/admin-records.png)
+
+Upstream reference:
+[Files and versioning](https://inveniordm.docs.cern.ch/operate/customize/file-uploads/files-and-versioning/),
+[Record deletion](https://inveniordm.docs.cern.ch/operate/customize/record_deletion/)
+**(Invenio docs)**. The Bureau's own policy is on `/policies/deposit` ("Changes and
+withdrawal").
+
+---
+
+## 7. Workflow: supplemental data for a publication
+
+Data behind a report (water-level tables, appendices, GIS layers) gets its **own** record, so
+it has its own files, citation and (optionally) DOI, and is linked both ways:
+
+1. Upload the dataset (section 5B) with resource type **Dataset**. Use the same authors and
+   region as the publication, and the title `<Publication title>: supplemental data`. Prefer
+   open formats (CSV, GeoPackage, GeoTIFF) alongside proprietary ones (ArcGIS packages).
+2. In **Related works**: *Is supplement to* → the publication's DOI or record URL.
+3. Submit it to **Data & Web Services** (`nmbgmr-data`) and the publication's topic community.
+4. Edit the **publication**: *Related works* → *Is supplemented by* → the dataset's record URL.
+
+![Bulletin 162 linking to its dataset](screenshots/record-supplement.png)
+
+For datasets already in the GeoInfo Data Repository and linked from a publication page, the
+importer does all of this itself (its default; `--no-supplements` turns it off).
+
+---
+
+## 8. Workflow: curating a community
+
+### How the Bureau's communities are set up
+
+| Community | Slug | Holds |
+|---|---|---|
+| NMBGMR Publications | `nmbgmr` | Every Bureau publication (the umbrella) |
+| Hydrogeology & Water Resources | `nm-hydrogeology` | By subject |
+| Geologic Mapping & Stratigraphy | `nm-geologic-mapping` | By subject |
+| Mining & Mineral Resources | `nm-mining-minerals` | By subject |
+| Petroleum & Energy | `nm-petroleum-energy` | By subject |
+| Geothermal | `nm-geothermal` | By subject |
+| Data & Web Services | `nmbgmr-data` | Supplemental datasets and the live data service records (Ocotillo OGC API, Weaver API) |
+
+![Communities](screenshots/communities.png)
+
+All of them: public; membership **closed** (curators invite members); **any signed-in user can
+submit** a record for review; curators, managers and owners publish **without** review. Each has
+a curation policy and about page (set by `scripts/seed_geoinfo.py --communities-only`).
+
+![A topic community](screenshots/community-page.png)
+
+### Reviewing a submission
+
+New submissions show up for curators under **My dashboard > Requests** and on the community's
+**Requests** tab:
+
+![A community's requests tab](screenshots/community-requests.png)
+
+Open one to see the conversation and, on the **Record** tab, the draft as it will be published:
+
+![Reviewing a submission](screenshots/request-review.png)
+
+Check it against the community's curation policy:
+
+- [ ] in scope for the community (New Mexico geology, water, energy or mineral resources);
+- [ ] title, creators (spelled as on `/authors`), date, description;
+- [ ] resource type; Map for geologic maps;
+- [ ] series and number for Bureau publications; counties; a region of interest with the right
+      accuracy;
+- [ ] DOI entered if it has one, and the rights statement;
+- [ ] files open, with sensible names; an open format alongside proprietary ones.
+
+Then:
+
+- **Accept and publish**: it's published into the community at once;
+- **Decline**, with a comment saying why. The draft goes back to the depositor, who can fix it
+  and submit again;
+- or **comment** to ask for changes first. The depositor edits the draft and replies.
+
+> **No e-mail yet.** The site can't send notifications, so neither curators nor depositors are
+> told about new requests or comments. Until mail is set up, check **My dashboard >
+> Requests** (the inbox icon in the header) regularly, and tell people directly when you've
+> acted.
+
+### Adding records that are already published
+
+A record can be in several communities. From the record page, **Communities > Manage > Submit
+to community** sends an inclusion request (accepted straight away for a curator). Curators can
+also remove records from their community there. The importer's `--communities-only` re-files
+every imported record by keyword.
+
+### Members and settings
+
+**Members** tab: **Invite** staff with a role (reader, curator, manager, owner). **Settings**:
+profile, logo, curation policy, about page, and the submission/review policies. Keep the
+policies as above unless the publications office decides otherwise. Logos and pages written by
+`seed_geoinfo.py --communities-only` are **overwritten** each time it runs; change them in
+`scripts/seed_geoinfo.py` (and `scripts/community_logos/`) instead.
+
+Upstream reference: [Community settings](https://inveniordm.docs.cern.ch/use/communities/#community-settings),
+[Members](https://inveniordm.docs.cern.ch/use/communities/#members),
+[Curate records](https://inveniordm.docs.cern.ch/use/communities/#curate-records) and
+[Requests](https://inveniordm.docs.cern.ch/use/requests/) **(Invenio docs)**.
+
+---
+
+## 9. Site administration
+
+Administrators get **Administration** in the user menu (`/administration`). Upstream reference
+for every panel: [Administration](https://inveniordm.docs.cern.ch/use/administration/)
+**(Invenio docs)**.
+
+### Banners: announcements
+
+**Site management > Banners > Create**: a message, start and end times, and a category (info,
+warning). Active banners show above every page; no deploy needed. Good for "Maintenance Friday
+7-9 am" or "New: Bulletin 165". On the home page a banner pushes the panels about 50 px down,
+below the fold of a 1440x900 screen, so give it an end date.
+
+![Administration: banners](screenshots/admin-banners.png)
+
+### Pages: About, policies, help
+
+The static pages (About, Deposit policy, Terms of use, Privacy policy, How to cite, API & data
+access) live in git, in `image/app_data/pages/`, and are listed in `image/app_data/pages.yaml`.
+**Administration > Pages** can edit them in place, but the next
+`invenio rdm pages create --force` (run after deploys that change pages) **resets them to the
+files in git**. So:
+
+- quick fix that must go out now: edit in the panel, **and** make the same change in
+  `image/app_data/pages/*.html` so it survives;
+- anything else: edit the file, deploy, run `invenio rdm pages create --force`.
+
+The terms, privacy and deposit policies are **drafts for the Bureau to review**.
+
+![Administration: pages](screenshots/admin-pages.png)
+
+Upstream: [Static pages](https://inveniordm.docs.cern.ch/operate/customize/static_pages/)
+**(Invenio docs)**.
+
+### Users
+
+**Moderation > Users**: search accounts, see their records, and **block**, **deactivate** or
+**suspend** spam accounts. Creating accounts and granting `admin` is done with the CLI
+(section 4).
+
+![Administration: users](screenshots/admin-users.png)
+
+### Records, drafts, communities
+
+**Deposits > Records / Drafts** and **Communities**: every item, whoever owns it. Use them to
+delete or restore records (section 6), clear abandoned drafts, and fix community settings when
+the owner isn't available. The importer's `--cleanup-drafts` deletes leftover importer drafts.
+
+### Audit logs and OAI-PMH sets
+
+**Logs > Audit logs** records who created, edited, published or deleted what (enabled here).
+**Site management > OAI-PMH** defines extra harvesting sets, e.g. one per series for a library
+catalog. See [Sets](https://inveniordm.docs.cern.ch/reference/oai_pmh/#sets)
+**(Invenio docs)**.
+
+---
+
+## 10. Bulk work: the GeoInfo importer and parity check
+
+`scripts/seed_geoinfo.py` is the bridge between GeoInfo's catalog and the repository. It needs
+an administrator's personal access token. Every mode is safe to re-run, and most take
+`--dry-run`. The full option list is in the README's
+[Sample data from GeoInfo](../README.md#sample-data-from-geoinfo); the ones staff use day to day:
+
+| Task | Command |
+|---|---|
+| Bring in newly posted GeoInfo publications | `--series ofr --numbers 652,653` |
+| Everything in a series that's missing | `--series circular --count 10000` |
+| Refresh metadata after GeoInfo was corrected | `--update --series ofr --numbers 615` |
+| Backfill PDF text (full-text search, "In the PDF" page jumps) | `--update --fulltext --count 10000` |
+| Add the rights statement where it's missing | `--set-rights --dry-run`, then without `--dry-run` |
+| Merge author name spellings | `--normalize-authors --dry-run`; it lists the names it won't merge for you to review |
+| Tidy types, subjects, duplicated county lists | `--tidy-metadata --dry-run` |
+| Remove accidental duplicate imports | `--dedupe` |
+| Refresh community logos, pages and membership | `--communities-only` |
+| Refresh the Data & Web Services records | `--data-services` |
+
+Run small jobs from your machine:
+
+```bash
+INVENIO_TOKEN=<token> python3 scripts/seed_geoinfo.py --series ofr --numbers 652 --dry-run
+```
+
+Run big ones (whole series, files of hundreds of MB, full-text backfills) **inside the
+cluster**, where files move at datacenter speed:
+
+```bash
+INVENIO_TOKEN=<token> scripts/run_import_job.sh --update --fulltext --count 10000
+kubectl -n invenio logs -f job/geoinfo-import
+```
+
+Starting `run_import_job.sh` again **deletes the running job first**. While a big import runs,
+use your own machine for anything else.
+
+### Parity check: is everything from GeoInfo here?
+
+```bash
+python3 scripts/parity_check.py              # ~2-4 min, writes parity-report.html
+python3 scripts/parity_check.py --deep       # also DOIs and file lists (~25 min first run)
+```
+
+The report lists, per series, what's missing, duplicated, not on GeoInfo, or different (title,
+year, authors, files, not on the map), with a reason for each difference and CSV export. Run it
+after a big import and before telling anyone the catalog is complete.
+
+---
+
+## 11. Usage statistics
+
+Views and downloads appear on record pages (once non-zero) and drive the *Most viewed* / *Most
+downloaded* sorts. They are **not** live: events go through a queue and are aggregated by
+scheduled tasks, so new activity shows up within about an hour.
+
+What is not counted: the in-page PDF preview, and the importer fetching PDFs back for covers
+and full text. Bots are flagged as machine traffic.
+
+If counts stop moving, an operator runs `scripts/stats_check.sh` to see which stage stopped
+(`--fix` pushes everything through). The other two stats scripts and their caveats are in the
+README's
+[Usage statistics](../README.md#usage-statistics-rights-policies) section.
+Upstream: [Usage statistics](https://inveniordm.docs.cern.ch/maintenance/internals/statistics/)
+**(Invenio docs)**.
+
+---
+
+## 12. DOIs, citations, OAI-PMH and the API
+
+**DOIs.** The Bureau registers its DOIs (`10.58799/...`) with DataCite itself. Records carry
+them as **externally managed** DOIs: shown on the page and used in citations, exports, OAI-PMH
+and Google Scholar tags, but **nothing is minted or updated** from this site
+(`DATACITE_ENABLED = False`). The DataCite metadata and landing URL are maintained in DataCite
+Fabrica, as before. If the Bureau later wants the repository to register DOIs, that is a
+configuration change:
+[DOI registration](https://inveniordm.docs.cern.ch/operate/customize/dois/) **(Invenio docs)**.
+
+**Citations.** Every record page has the citation box and *Export*. The site's `/help/cite`
+page tells the public to cite the DOI.
+
+**OAI-PMH**, for library catalogs, Google Scholar and aggregators:
+`/oai2d?verb=Identify`, `/oai2d?verb=ListRecords&metadataPrefix=oai_dc` (also `datacite`,
+`oai_datacite`, `datacite4`, `marcxml`, `marc21`, `dcat`). The contact shown to harvesters is
+`data-services-nmbg@nmt.edu` (`contact_email` in `envs/prod/app`). Reference:
+[OAI-PMH](https://inveniordm.docs.cern.ch/reference/oai_pmh/) **(Invenio docs)**.
+
+**REST API**, for partners and scripts. Reading needs no token:
+
+```bash
+curl -s "https://136-81-238-209.sslip.io/api/records?q=Ogallala&size=5"
+curl -s "https://136-81-238-209.sslip.io/api/nmbgmr/map-search?bbox=-107.1,33.9,-106.7,34.2&size=20"
+```
+
+`/help/api` on the site documents the Bureau endpoints (map search, GeoJSON). The standard
+endpoints are in the [REST API reference](https://inveniordm.docs.cern.ch/reference/rest_api_index/)
+**(Invenio docs)**.
+
+---
+
+## 13. Operations quick reference
+
+For operators. The README has the details: [Deploy](../README.md#deploy),
+[Instance image](../README.md#instance-image), and
+[Known caveats](../README.md#known-caveats).
+
+| Task | Command |
+|---|---|
+| Cluster credentials | `gcloud container clusters get-credentials invenio-prod --region us-west3` |
+| Build and deploy a new image | `scripts/deploy.sh` |
+| After deploying: new custom fields | `kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fields init` |
+| After deploying: static pages changed | `kubectl -n invenio exec deploy/invenio-worker -- invenio rdm pages create --force` |
+| After deploying: vocabularies changed | `kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records add-to-fixture resourcetypes` |
+| Web logs | `kubectl -n invenio logs deploy/invenio-web -c web --tail=200` |
+| Worker logs | `kubectl -n invenio logs deploy/invenio-worker --tail=200` |
+| Ask the library log lines | `kubectl -n invenio logs -l app.kubernetes.io/component=web --tail=-1 --prefix \| grep "nmbgmr ask"` |
+| Rebuild search indices (slow) | `kubectl -n invenio exec deploy/invenio-worker -- invenio rdm rebuild-all-indices` |
+| Shell with the app loaded | `kubectl -n invenio exec -it deploy/invenio-web -c web -- invenio shell` |
+| Try a template or page change locally | the docker-compose stack in [`dev/`](../dev/README.md) |
+
+Upstream: [Logs](https://inveniordm.docs.cern.ch/operate/ops/logging/),
+[Back up search indices](https://inveniordm.docs.cern.ch/operate/ops/backup_search_indices/),
+[Invenio CLI commands](https://inveniordm.docs.cern.ch/reference/cli_invenio/),
+[Upgrade from v13 to v14](https://inveniordm.docs.cern.ch/releases/v14/upgrade-v14.0/) and the
+[release notes](https://inveniordm.docs.cern.ch/releases/) **(Invenio docs)**.
+
+---
+
+## 14. Known issues and gaps
+
+| Issue | Effect | Workaround / what's needed |
+|---|---|---|
+| **Ask the library fails for anonymous visitors** ("CSRF cookie not set.") | The page's POST sends Invenio's `csrftoken` cookie, which the site only sets after sign-in. Checked 2026-11-22: a fresh browser on `/`, `/search`, `/ask` and `/api/records` gets only the `session` cookie | Works when signed in. Needs a fix in `nmbgmr_site/ask.py` / `ask.html` (exempt the endpoint from REST CSRF, or set the cookie on `/ask`) |
+| No outgoing e-mail | No sign-up confirmation, no request or comment notifications | Accounts created by an admin (section 4); curators check their requests. Needs an SMTP/relay service |
+| No NMT single sign-on or ORCID login | Local passwords only | Configure [authentication](https://inveniordm.docs.cern.ch/operate/customize/authentication/) **(Invenio docs)** with NMT's Microsoft Entra ID and/or ORCID |
+| Temporary address (`*.sslip.io`) | Links and harvesters point at an IP-based name | A Bureau hostname and DNS from NMT IT; then update the DataCite landing URLs |
+| Hand-uploaded records get no full text or generated cover | They're findable by metadata only | Section 5B note |
+| Scanned PDFs have no text layer | Not full-text searchable | OCR them (e.g. `ocrmypdf`) and publish a new version |
+| OpenSearch has no snapshots | A lost index is rebuilt from the database, slowly | README [Known caveats](../README.md#known-caveats) |
+| Terms, privacy and deposit policies are drafts | | Bureau review, then edit `image/app_data/pages/` |
+
+---
+
+## 15. Keeping this guide and its screenshots current
+
+Every screenshot here is generated. `docs/screenshots/shots.json` lists each one: the page,
+window size, what to click or type first, what to crop to. `scripts/docs_screenshots.js`
+replays the list in a headless browser. When the site changes, regenerate rather than
+hand-editing images.
+
+```bash
+npm install --no-save playwright && npx playwright install chromium   # once
+node scripts/docs_screenshots.js                                      # public pages, live site
+INVENIO_EMAIL=you@nmt.edu INVENIO_PASSWORD='...' \
+  node scripts/docs_screenshots.js --auth-only                        # upload form, dashboard, admin
+node scripts/docs_screenshots.js --check                              # every image in the docs exists
+```
+
+Full instructions, including adding a new screenshot and taking the signed-in ones from the
+local `dev/` stack so no test data lands on the live site, are in
+[`docs/screenshots/README.md`](screenshots/README.md). `docs/screenshots/captured.json`
+records where and when each image was taken.
+
+When you change a workflow, update the section here in the same pull request, and add or
+re-take the screenshot that shows it.
+
+---
+
+## 16. InvenioRDM documentation index
+
+The upstream pages most useful to Bureau staff, by task:
+
+| Task | Upstream page |
+|---|---|
+| What InvenioRDM is | [Features overview](https://inveniordm.docs.cern.ch/features/) |
+| Records: create, restrict, export | [Records](https://inveniordm.docs.cern.ch/use/records/) |
+| Communities: settings, members, curation | [Communities](https://inveniordm.docs.cern.ch/use/communities/) |
+| Reviewing, commenting | [Requests](https://inveniordm.docs.cern.ch/use/requests/) |
+| Administration panel | [Administration](https://inveniordm.docs.cern.ch/use/administration/) |
+| Notifications (once e-mail exists) | [Notifications](https://inveniordm.docs.cern.ch/use/notifications/) |
+| Users and roles from the CLI | [Manage users and roles](https://inveniordm.docs.cern.ch/operate/customize/users/) |
+| Custom fields (how `nmbgmr:*` work) | [Add fields to records](https://inveniordm.docs.cern.ch/operate/customize/metadata/custom_fields/records/) |
+| Resource types and other vocabularies | [Vocabularies](https://inveniordm.docs.cern.ch/operate/customize/vocabularies/) |
+| Facets and sort options | [Change facets/sorting](https://inveniordm.docs.cern.ch/operate/customize/search/) |
+| Static pages | [Static pages](https://inveniordm.docs.cern.ch/operate/customize/static_pages/) |
+| Versions and file changes | [Files and versioning](https://inveniordm.docs.cern.ch/operate/customize/file-uploads/files-and-versioning/) |
+| Deleting records | [Record deletion](https://inveniordm.docs.cern.ch/operate/customize/record_deletion/) |
+| DOIs | [DOI registration](https://inveniordm.docs.cern.ch/operate/customize/dois/) |
+| Sign-in providers | [Authentication](https://inveniordm.docs.cern.ch/operate/customize/authentication/) |
+| E-mail | [Emails](https://inveniordm.docs.cern.ch/operate/customize/emails/) |
+| Metadata model and export formats | [Metadata reference](https://inveniordm.docs.cern.ch/reference/metadata/) |
+| Harvesting | [OAI-PMH](https://inveniordm.docs.cern.ch/reference/oai_pmh/) |
+| API | [REST API](https://inveniordm.docs.cern.ch/reference/rest_api_index/) |
+| Upgrading | [Releases and upgrade guides](https://inveniordm.docs.cern.ch/releases/) |

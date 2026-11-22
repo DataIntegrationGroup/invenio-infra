@@ -5,6 +5,9 @@ Infrastructure as code for running [InvenioRDM](https://inveniordm.docs.cern.ch/
 Terraform provisions the GCP platform, then installs InvenioRDM with the upstream
 [helm-invenio](https://github.com/inveniosoftware/helm-invenio) chart.
 
+**Using the repository** (finding things, depositing, curating, administration, importer runs):
+see the staff guide, [`docs/inveniordm-guide.md`](docs/inveniordm-guide.md).
+
 ## Architecture
 
 | Component | Runs on |
@@ -47,6 +50,10 @@ scripts/
   reinit_instance.sh  wipe and re-initialize a test instance
   filestore_cleanup.sh  remove the old Filestore volume (one-off)
   community_logos/    community logo sources and PNGs
+  docs_screenshots.js regenerate the guide's screenshots (docs/screenshots/README.md)
+docs/
+  inveniordm-guide.md staff guide: Bureau workflows on InvenioRDM, with screenshots
+  screenshots/        generated screenshots and shots.json, the list that produces them
 ```
 
 The platform and app layers are separate stacks on purpose: the Kubernetes and Helm

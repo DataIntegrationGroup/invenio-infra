@@ -1,0 +1,218 @@
+{
+  "admin-banners": {
+    "url": "http://localhost:5000/administration/banners",
+    "viewport": [
+      1440,
+      900
+    ],
+    "captured": "2026-11-22"
+  },
+  "admin-pages": {
+    "url": "http://localhost:5000/administration/pages",
+    "viewport": [
+      1440,
+      900
+    ],
+    "captured": "2026-11-22"
+  },
+  "admin-records": {
+    "url": "http://localhost:5000/administration/records",
+    "viewport": [
+      1440,
+      900
+    ],
+    "captured": "2026-11-22"
+  },
+  "admin-users": {
+    "url": "http://localhost:5000/administration/users",
+    "viewport": [
+      1440,
+      900
+    ],
+    "captured": "2026-11-22"
+  },
+  "author-page": {
+    "url": "https://136-81-238-209.sslip.io/authors/Broadhead%2C%20Ronald%20F.",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "authors-index": {
+    "url": "https://136-81-238-209.sslip.io/authors",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "communities": {
+    "url": "https://136-81-238-209.sslip.io/communities",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "community-page": {
+    "url": "https://136-81-238-209.sslip.io/communities/nm-geothermal",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "community-requests": {
+    "url": "http://localhost:5000/communities/nm-hydrogeology/requests",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "dashboard-uploads": {
+    "url": "http://localhost:5000/me/uploads",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "deposit-doi": {
+    "url": "http://localhost:5000/uploads/new",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "deposit-form": {
+    "url": "http://localhost:5000/uploads/new",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "deposit-nmbgmr-fields": {
+    "url": "http://localhost:5000/uploads/new",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "deposit-roi-widget": {
+    "url": "http://localhost:5000/uploads/new",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "home": {
+    "url": "https://136-81-238-209.sslip.io/",
+    "viewport": [
+      1440,
+      900
+    ],
+    "captured": "2026-11-22"
+  },
+  "login": {
+    "url": "https://136-81-238-209.sslip.io/login/",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "map-search": {
+    "url": "https://136-81-238-209.sslip.io/map-search",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "place": {
+    "url": "https://136-81-238-209.sslip.io/place?lat=34.06&lon=-106.9",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "record-citation": {
+    "url": "https://136-81-238-209.sslip.io/records/49893-r7c29",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "record-files": {
+    "url": "https://136-81-238-209.sslip.io/records/49893-r7c29",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "record-map": {
+    "url": "https://136-81-238-209.sslip.io/records/49893-r7c29",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "record-sidebar-facts": {
+    "url": "https://136-81-238-209.sslip.io/records/vh0wf-dzv75",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "record-supplement": {
+    "url": "https://136-81-238-209.sslip.io/records/mxez1-2t952",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "request-review": {
+    "url": "http://localhost:5000/communities/nm-hydrogeology/requests",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "search-fulltext": {
+    "url": "https://136-81-238-209.sslip.io/search?q=%22Abo%20Formation%22",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "series-bulletins": {
+    "url": "https://136-81-238-209.sslip.io/series/bulletins",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  },
+  "tokens": {
+    "url": "http://localhost:5000/account/settings/applications/",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-22"
+  }
+}

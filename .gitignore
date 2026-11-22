@@ -27,3 +27,7 @@ __pycache__/
 # scripts/parity_check.py output
 parity-report.html
 .parity-cache.json
+
+# scripts/docs_screenshots.js (npm install --no-save playwright)
+node_modules/
+package-lock.json
