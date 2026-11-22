@@ -61,42 +61,42 @@
 
       <div class="col">
         <h2 class="section-title">{{ _("Browse by series") }}</h2>
-        <ul class="nmbgmr-list">
+        <div class="nmbgmr-cardgrid">
           {#- Series pages (nmbgmr_site.catalog): cover grid in number order. #}
           {%- for title, subject, blurb in series %}
-          <li><a href="/series/{{ title | lower | replace(' ', '-') }}" title="{{ _(blurb) }}">
+          <a class="nmbgmr-card series" href="/series/{{ title | lower | replace(' ', '-') }}" title="{{ _(blurb) }}">
             <span class="name">{{ _(title) }}</span>
             <span class="count" data-series="{{ subject }}"></span>
-          </a></li>
+          </a>
           {%- endfor %}
-        </ul>
-        <a class="nmbgmr-maptile" href="/map-search">
-          <i class="map outline icon" aria-hidden="true"></i>
-          <span><b>{{ _("Map search") }}</b>
-            {{ _("Find maps and reports covering a place.") }}</span>
-        </a>
+          <a class="nmbgmr-card maptile" href="/map-search">
+            <i class="map outline icon" aria-hidden="true"></i>
+            <span class="name">{{ _("Map search") }}</span>
+            <span class="sub">{{ _("Find maps and reports covering a place") }}</span>
+          </a>
+        </div>
         <a class="more" href="/series">{{ _("All series") }} &rarr;</a>
       </div>
 
       <div class="col">
         <h2 class="section-title">{{ _("Explore by topic") }}</h2>
-        <ul class="nmbgmr-list nmbgmr-topic-list">
+        <div class="nmbgmr-cardgrid">
           {#- Icons: 96 px copies of scripts/community_logos (static/images/communities). #}
           {%- for slug, title, blurb in topics %}
-          <li><a href="/communities/{{ slug }}" title="{{ _(blurb) }}">
-            <img src="{{ url_for('static', filename='images/communities/' ~ slug ~ '.png') }}" alt="" width="36" height="36">
+          <a class="nmbgmr-card topic" href="/communities/{{ slug }}" title="{{ _(blurb) }}">
+            <img src="{{ url_for('static', filename='images/communities/' ~ slug ~ '.png') }}" alt="" width="40" height="40">
             <span class="name">{{ _(title) }}</span>
             <span class="count" data-community="{{ slug }}"></span>
-          </a></li>
+          </a>
           {%- endfor %}
-        </ul>
+        </div>
         <a class="more" href="/communities/nmbgmr">{{ _("All NMBGMR publications") }} &rarr;</a>
       </div>
 
       <div class="col">
         <h2 class="section-title">{{ _("Recently published") }}</h2>
         {#- Most recently published (by publication date), from /api/nmbgmr/recent. #}
-        <ul class="nmbgmr-recent-list" id="nmbgmr-recent"></ul>
+        <div class="nmbgmr-cardgrid nmbgmr-recent-cards" id="nmbgmr-recent"></div>
         <a class="more" href="/search">{{ _("Search everything") }} &rarr;</a>
       </div>
 
@@ -116,10 +116,10 @@
       if (!ul || !d || !d.hits.length) { return; }
       ul.innerHTML = d.hits.map(function (c) {
         var cover = c.thumb ? '<img src="' + esc(c.thumb) + '" alt="" loading="lazy">'
-          : '<span class="plain"><span class="n">' + esc(c.number || "") + "</span></span>";
-        return '<li><a href="' + esc(c.url) + '"><span class="cover">' + cover + '</span><span class="txt">' +
+          : '<span class="plain">' + esc(c.series || "") + " " + esc(c.number || "") + "</span>";
+        return '<a class="nmbgmr-card pub" href="' + esc(c.url) + '"><span class="cover">' + cover + '</span>' +
           '<span class="num">' + esc((c.series || "") + " " + (c.number || "")) + '</span>' +
-          '<span class="t">' + esc(c.title) + '</span><span class="y">' + esc(c.year) + "</span></span></a></li>";
+          '<span class="t">' + esc(c.title) + '</span><span class="y">' + esc(c.year) + "</span></a>";
       }).join("");
     });
 
@@ -135,10 +135,10 @@
         if (d.fulltext != null) { set("fulltext", fmt(d.fulltext)); }
       }
       [].forEach.call(document.querySelectorAll("[data-series]"), function (e) {
-        var n = (d.series || {})[e.dataset.series]; if (n) { e.textContent = fmt(n); }
+        var n = (d.series || {})[e.dataset.series]; if (n) { e.textContent = fmt(n) + (n === 1 ? " publication" : " publications"); }
       });
       [].forEach.call(document.querySelectorAll("[data-community]"), function (e) {
-        var n = (d.communities || {})[e.dataset.community]; if (n) { e.textContent = fmt(n); }
+        var n = (d.communities || {})[e.dataset.community]; if (n) { e.textContent = fmt(n) + (n === 1 ? " record" : " records"); }
       });
     }
     show({});

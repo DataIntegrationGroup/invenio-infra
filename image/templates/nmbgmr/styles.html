@@ -147,40 +147,38 @@
   .nmbgmr-front-stats span { color: var(--nm-ink); font-size: .92rem; }
 
   /* Front page: three ways in, side by side (stacked on tablets and phones) */
-  .nmbgmr-waysin { padding-top: 1.75rem; padding-bottom: 2rem; }
+  .nmbgmr-waysin { padding-top: 1.5rem; padding-bottom: 2rem; }
   .nmbgmr-waysin-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.25rem; }
   @media (max-width: 991px) { .nmbgmr-waysin-grid { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; } }
   .nmbgmr-waysin .section-title { font-size: 1.3rem !important; margin-bottom: .9rem !important; }
   .nmbgmr-waysin .col { display: flex; flex-direction: column; }
   .nmbgmr-waysin .more { margin-top: .7rem; font-weight: 600; font-size: .92rem; }
-  .nmbgmr-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid #efe4de; }
-  .nmbgmr-list li { border-bottom: 1px solid #efe4de; }
-  .nmbgmr-list a { display: flex; align-items: center; gap: .7rem; padding: .62rem .35rem; color: var(--nm-ink) !important; text-decoration: none; }
-  .nmbgmr-list a:hover { background: var(--nm-sand); }
-  .nmbgmr-list .name { flex: 1; font-weight: 600; color: var(--nm-terracotta-dark); }
-  .nmbgmr-list .count { color: #7d6c66; font-size: .85rem; font-variant-numeric: tabular-nums; }
-  .nmbgmr-topic-list a { padding-top: .42rem; padding-bottom: .42rem; }
-  .nmbgmr-topic-list img { width: 36px; height: 36px; border-radius: 50%; flex: none; background: #fff; box-shadow: 0 0 0 1px var(--nm-sand-border); }
-  .nmbgmr-maptile { display: flex; align-items: center; gap: .7rem; margin-top: .8rem; padding: .7rem .8rem;
-    border: 1px solid var(--nm-sand-border); border-left: 4px solid var(--nm-teal); border-radius: 4px; color: var(--nm-ink) !important; }
-  .nmbgmr-maptile:hover { background: #eef6f6; }
-  .nmbgmr-maptile i.icon { color: var(--nm-teal); font-size: 1.5rem; margin: 0; }
-  .nmbgmr-maptile b { color: var(--nm-teal); display: block; }
-
-  /* Front page: recently published, small covers with series number and title */
-  .nmbgmr-recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .7rem; min-height: 20rem; }
-  .nmbgmr-recent-list a { display: flex; gap: .75rem; align-items: flex-start; text-decoration: none; color: inherit !important; }
-  .nmbgmr-recent-list .cover { flex: none; width: 48px; height: 64px; border: 1px solid var(--nm-sand-border); border-radius: 3px;
-    overflow: hidden; background: #f3e6df; display: flex; align-items: center; justify-content: center; }
-  .nmbgmr-recent-list .cover img { width: 100%; height: 100%; object-fit: cover; }
-  .nmbgmr-recent-list .cover .plain { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(160deg, #a34a36 0%, #7a3324 100%); color: #fff; font-weight: 700; font-size: .8rem; }
-  .nmbgmr-recent-list .txt { display: flex; flex-direction: column; min-width: 0; }
-  .nmbgmr-recent-list .num { font-weight: 700; color: var(--nm-terracotta-dark); font-size: .78rem; }
-  .nmbgmr-recent-list .t { font-size: .88rem; line-height: 1.3; color: #1f5c8a; display: -webkit-box; -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical; overflow: hidden; }
-  .nmbgmr-recent-list a:hover .t { text-decoration: underline; }
-  .nmbgmr-recent-list .y { font-size: .75rem; color: #8a7a74; }
+  /* Front page cards: two per column on desktop */
+  .nmbgmr-cardgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+  .nmbgmr-card { display: flex; flex-direction: column; gap: .2rem; padding: .7rem .8rem; background: #fff;
+    border: 1px solid var(--nm-sand-border); border-radius: 6px; box-shadow: 0 1px 2px rgba(59,42,37,.06);
+    color: var(--nm-ink) !important; text-decoration: none; transition: box-shadow .15s, transform .15s; }
+  .nmbgmr-card:hover { box-shadow: 0 4px 12px rgba(59,42,37,.14); transform: translateY(-1px); }
+  .nmbgmr-card .name { font-weight: 700; color: var(--nm-terracotta-dark); line-height: 1.25; }
+  .nmbgmr-card .count, .nmbgmr-card .sub { font-size: .8rem; color: #7d6c66; }
+  .nmbgmr-card.series { border-top: 4px solid var(--nm-terracotta); min-height: 4.6rem; }
+  .nmbgmr-card.maptile { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: .6rem; border-top: 4px solid var(--nm-teal); background: #f1f8f8; }
+  .nmbgmr-card.maptile .name { color: var(--nm-teal); }
+  .nmbgmr-card.maptile i.icon { color: var(--nm-teal); font-size: 1.3rem; margin: 0; }
+  .nmbgmr-card.topic { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: .6rem; align-items: center; }
+  .nmbgmr-card.topic img { grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--nm-sand-border); }
+  .nmbgmr-card.topic .name { font-size: .92rem; }
+  .nmbgmr-card.topic .count:empty { display: none; }
+  .nmbgmr-recent-cards { min-height: 20rem; align-content: start; }
+  .nmbgmr-card.pub { padding: 0 0 .6rem; overflow: hidden; gap: .1rem; }
+  .nmbgmr-card.pub .cover { height: 80px; background: #f3e6df; border-bottom: 1px solid var(--nm-sand-border); margin-bottom: .35rem; display: flex; }
+  .nmbgmr-card.pub .cover img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  .nmbgmr-card.pub .cover .plain { width: 100%; display: flex; align-items: center; justify-content: center; padding: .5rem; text-align: center;
+    background: linear-gradient(160deg, #a34a36 0%, #7a3324 100%); color: #fff; font-weight: 700; font-size: .85rem; }
+  .nmbgmr-card.pub .num, .nmbgmr-card.pub .t, .nmbgmr-card.pub .y { padding: 0 .65rem; }
+  .nmbgmr-card.pub .num { font-weight: 700; color: var(--nm-terracotta-dark); font-size: .75rem; }
+  .nmbgmr-card.pub .t { font-size: .82rem; line-height: 1.3; color: #1f5c8a; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .nmbgmr-card.pub .y { font-size: .72rem; color: #8a7a74; }
   .nmbgmr-section h2.section-title { color: var(--nm-ink); font-size: 1.5rem; margin-bottom: 1.25rem; text-align: left; }
   .nmbgmr-section h2.section-title::after {
     content: ""; display: block; width: 3rem; height: 3px; margin-top: .5rem; background: var(--nm-terracotta);
