@@ -132,9 +132,11 @@
         <div class="nmbgmr-cardgrid nmbgmr-recent-cards">
           {%- for c in front.recent %}
           <a class="nmbgmr-card pub" href="{{ c.url }}">
+            {#- Cover images (maps, photos) as a strip; title pages rendered from the PDF are
+                mostly small text, so those show the series and number instead. #}
             <span class="cover">
-              {%- if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy">
-              {%- else %}<span class="plain">{{ c.series or "" }} {{ c.number or "" }}</span>{% endif -%}
+              {%- if c.thumb and not c.titlepage %}<img src="{{ c.thumb }}" alt="" loading="lazy">
+              {%- else %}<span class="plain"><span class="s">{{ c.series or _("Publication") }}</span><span class="n">{{ c.number or c.year }}</span></span>{% endif -%}
             </span>
             <span class="num">{{ c.series or "" }} {{ c.number or "" }}</span>
             <span class="t">{{ c.title }}</span>

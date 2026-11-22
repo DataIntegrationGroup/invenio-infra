@@ -18,6 +18,7 @@ import re
 from collections import Counter
 from datetime import date
 
+from celery import shared_task
 from flask import abort, current_app, g, jsonify, render_template, request
 from flask_principal import AnonymousIdentity
 from invenio_access.permissions import any_user, system_identity
@@ -108,6 +109,7 @@ def card(hit):
     if cf.get("nmbgmr:series"):
         title = _TITLE_SUFFIX.sub("", title)
     creators = [c.get("person_or_org", {}).get("name") for c in md.get("creators") or []]
+    cover = thumb(hit)
     return {
         "id": hit["id"],
         "url": f"/records/{hit['id']}",
@@ -116,7 +118,10 @@ def card(hit):
         "series": cf.get("nmbgmr:series"),
         "number": cf.get("nmbgmr:number"),
         "creators": [c for c in creators if c],
-        "thumb": thumb(hit),
+        "thumb": cover,
+        # A title page rendered from the PDF (covers.py), not a cover image: mostly small
+        # text, unreadable as a small strip (the front page shows the series and number).
+        "titlepage": bool(cover) and cover.startswith(covers.url_for_cover("")[: -len(".jpg")]),
         "description": md.get("description") or "",
     }
 
@@ -174,24 +179,38 @@ def front_page(community_slugs=()):
     return data
 
 
-AUTHORS_TTL = 3600  # seconds
+# Rebuilt every 30 minutes by refresh_authors (CELERY_BEAT_SCHEDULE in invenio.cfg), so
+# visitors never wait for it; the long expiry only matters if the scheduler stops.
+AUTHORS_KEY = "nmbgmr-authors"
+AUTHORS_TTL = 24 * 3600  # seconds
+
+
+def _collect_authors():
+    """Every creator name with its number of publications, sorted A-Z. Creator names are a
+    text field in the index (no aggregations), so read them from the records: about a
+    thousand small hits, a few seconds."""
+    _, hits = search(size=10000, fields=["metadata.creators.person_or_org.name"], identity=public_identity())
+    counts = Counter()
+    for h in hits:
+        seen = {c.get("person_or_org", {}).get("name") for c in (h.get("metadata") or {}).get("creators") or []}
+        counts.update(n.strip() for n in seen if n and n.strip())
+    return sorted(counts.items(), key=lambda kv: kv[0].lower())
 
 
 def authors():
-    """Every creator name with its number of publications, sorted A-Z (cached an hour).
-    Creator names are a text field in the index (no aggregations), so read them from the
-    records: a few thousand small hits."""
-    key = "nmbgmr-authors"
-    names = current_cache.get(key)
+    """The /authors list from the cache; built here only if the cache is empty (first
+    request after a deploy or a Redis flush)."""
+    names = current_cache.get(AUTHORS_KEY)
     if names is None:
-        _, hits = search(size=10000, fields=["metadata.creators.person_or_org.name"], identity=public_identity())
-        counts = Counter()
-        for h in hits:
-            seen = {c.get("person_or_org", {}).get("name") for c in (h.get("metadata") or {}).get("creators") or []}
-            counts.update(n.strip() for n in seen if n and n.strip())
-        names = sorted(counts.items(), key=lambda kv: kv[0].lower())
-        current_cache.set(key, names, timeout=AUTHORS_TTL)
+        names = _collect_authors()
+        current_cache.set(AUTHORS_KEY, names, timeout=AUTHORS_TTL)
     return names
+
+
+@shared_task(ignore_result=True)
+def refresh_authors():
+    """Rebuild the /authors list in the background (celery beat, every 30 minutes)."""
+    current_cache.set(AUTHORS_KEY, _collect_authors(), timeout=AUTHORS_TTL)
 
 
 # ---------------------------------------------------------------------------- UI
