@@ -43,7 +43,8 @@
     data), recently published. Counts and recent publications are rendered here on the
     server (catalog.front_page, cached 10 minutes); if search is unavailable the panels
     show their links without numbers. -#}
-{%- set front = nmbgmr_front(["nmbgmr-data"] + topics | map(attribute=0) | list) %}
+{#- Defined by nmbgmr_site (views.finalize_app); without it the panels just show no numbers. #}
+{%- set front = nmbgmr_front(["nmbgmr-data"] + topics | map(attribute=0) | list) if nmbgmr_front is defined else none %}
 {%- macro num(n) %}{{ "{:,}".format(n) }}{% endmacro %}
 <style>.footer-top .nmbgmr-stats { display: none; }</style>
 <section class="nmbgmr-statband" aria-label="{{ _('What the repository holds') }}">
