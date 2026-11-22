@@ -84,7 +84,7 @@
           {#- Icons: 96 px copies of scripts/community_logos (static/images/communities). #}
           {%- for slug, title, blurb in topics %}
           <a class="nmbgmr-card topic" href="/communities/{{ slug }}" title="{{ _(blurb) }}">
-            <img src="{{ url_for('static', filename='images/communities/' ~ slug ~ '.png') }}" alt="" width="40" height="40">
+            <img src="{{ url_for('static', filename='images/communities/' ~ slug ~ '.png') }}" alt="" width="32" height="32">
             <span class="name">{{ _(title) }}</span>
             <span class="count" data-community="{{ slug }}"></span>
           </a>
