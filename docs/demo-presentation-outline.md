@@ -19,13 +19,19 @@ draft to turn into a deck; the sections before it are context and constraints.
   not a launched service. Say so; don't call it production.
 - **Re-check the numbers below right before presenting.** They were taken from the live site
   on 2026-11-20 after the full import and metadata refresh finished, but staff edits or new
-  imports change them. The live API gives current counts: `/api/records?size=1` (total),
-  `/api/nmbgmr/map-search?size=1&precision=all` (on the map).
+  imports change them. Once the new home page is deployed, its numbers strip shows the current
+  total, the share on the map and the full-text count. Otherwise the live API gives them:
+  `/api/records?size=1` (total), `/api/nmbgmr/map-search?size=1&precision=all` (on the map).
 - Don't quote costs that aren't in this brief; leave cost as a placeholder for the owner to
   fill in from GCP billing.
 - Photo credit if the home-page photo appears on a slide: "San Ysidro anticline, Sandoval
   County. Photo: Adam Read, NMBGMR".
 - Screenshots: capture from the live site at 2x (list under "Screenshots to capture").
+- **The new home page, `/authors`, the county filter and the place/data tiles are on the
+  branch `claude/admiring-goldberg-x2u7s8`, not yet deployed** when this was updated
+  (2026-11-22). Before building slides 3b, 5b and 6b, open the live home page: if it still
+  shows the large photo with "Browse by series" cards below and "Featured communities" further
+  down, either deploy the branch first or describe the old home page.
 - Title-page covers for older publications were built but not yet deployed when this was
   updated. Check `/series/bulletins`: if the older Bulletins show their title pages, describe
   them as covers; if they show red "NMBGMR Bulletin 29" placeholders, don't mention covers.
@@ -49,7 +55,10 @@ draft to turn into a deck; the sections before it are context and constraints.
 | Speed | Map search answers in well under a second (was 3-18 s) |
 | Search lands on the page | "In the PDF:" passages open the PDF at the page where the passage is (**verify after the page re-extraction run**; before it, they open the record page) |
 | Ask the library | `/ask`: plain-language questions answered by Google Gemini (Vertex AI, in the Bureau's Google Cloud project) from passages of the publications, every statement cited and linked to the PDF page. Capped at 500 questions/day (**verify it answers before presenting**) |
-| Place pages | `/place?lat=..&lon=..`: geology at the surface, county/quadrangle, nearest wells with water-level history (NM Water Data Initiative's Weaver API), the maps covering the spot and reports about the area |
+| Place pages | `/place?lat=..&lon=..`: geology at the surface, county/quadrangle, nearest wells with water-level history (NM Water Data Initiative's Weaver API), the maps covering the spot and reports about the area. `/place` with no point opens a clickable state map |
+| Home page (on the branch) | Redesigned from a staff reviewer's comments. Everything fits one laptop screen (1440x900) without scrolling: search; a numbers strip (records, % on the map, PDFs searchable by full text, years since 1946); then three panels. **Series:** with counts, plus Map search, "Look up a place" and a county filter. **Topics:** with descriptions and counts, plus a "Data & live data services" entry. **Recently published:** with covers. It stays up, without numbers, if search is down |
+| Authors A-Z (on the branch) | `/authors`: every author with their number of publications, in the main menu; each name opens the author page |
+| Announcements | Staff can post a site-wide banner ("maintenance Friday", "new: Bulletin 165") from Administration > Banners, no deploy needed |
 
 ## Outline
 
@@ -66,11 +75,21 @@ Presenter, date. Background: the home-page hero photo.
 ### 3. What we built (one sentence + three pillars)
 "A searchable, map-enabled repository holding the Bureau's publication catalog, built on
 InvenioRDM, the open-source platform behind CERN's Zenodo."
-- **Find:** full-text search inside PDFs, map search, filters by series, county, date; browse
-  by series (covers in number order) or by author.
+- **Find:** full-text search inside PDFs, map search, look up a place, filters by series,
+  county, date; browse by series (covers in number order), by topic or by author (A-Z).
 - **Trust and cite:** DOIs, permanent links, standard citations and exports.
 - **Grow:** communities by topic, staff uploads with review, supplemental datasets linked to
   their publications.
+
+### 3b. The front door: built from feedback
+- Screenshot: the home page at 1440x900 (whole screen, no scrolling).
+- Points: a staff reviewer's comments on the first version, and what changed:
+  - every way in (series, topics, recently published, map, place, county) is on one screen;
+  - the topics show what each one covers;
+  - the numbers say what they mean ("78% of them can be found on the map");
+  - the duplicate "featured communities" carousel is gone, and "About the Bureau" became its own page.
+- *Speaker note:* the point is that the site can change quickly in response to staff; each
+  change was tried on a local copy of the site before going live.
 
 ### 4. Live demo (see the demo script below)
 Slide is just a title and the URL, then switch to the browser.
@@ -85,10 +104,10 @@ Slide is just a title and the URL, then switch to the browser.
 ### 5b. Browsing like a catalog: series and authors
 - Screenshot: `/series/bulletins`, the cover grid in number order (112 Bulletins, 1949-2024).
 - Screenshot: an author page, e.g. R. F. Broadhead: their publications, years, series and
-  co-authors.
+  co-authors; and `/authors`, every author A-Z with counts.
 - Points: the familiar GeoInfo "by series, by number" view, but with covers; every author
-  name on the site leads to that author's page; record pages step to the previous/next
-  number in the series.
+  name on the site leads to that author's page, and `/authors` lists them all; record pages
+  step to the previous/next number in the series.
 
 ### 5c. Ask the library
 - Screenshot: `/ask` with an answer to "What is the Abo Formation and where is it exposed?",
@@ -113,7 +132,8 @@ Slide is just a title and the URL, then switch to the browser.
   hydrograph, the geologic maps covering the spot, reports about the area.
 - Points: one click on the map pulls together the Bureau's geologic map, groundwater data
   from the NM Water Data Initiative and our publications: the kind of answer the public
-  phones in for.
+  phones in for. It's one click from the home page ("Look up a place"), next to a county
+  filter for "everything about Socorro County".
 
 ### 7. A publication page
 - Screenshot: Cedar Hill geologic map record: cover, PDF preview, sidebar facts (series,
@@ -131,7 +151,8 @@ Slide is just a title and the URL, then switch to the browser.
 - Screenshot: Bulletin 162's record with its "Supplemental data" dataset linked, and the
   dataset record (water-level tables as CSV/XLS) linking back.
 - Points: data that supported a report sits next to it, citable and on the map; this is how
-  the repository grows from publications into data.
+  the repository grows from publications into data. The home page has its own entry for
+  data ("Data & live data services": datasets plus the Bureau's live water and well data APIs).
 
 ### 8. Communities and contributing
 - Screenshot: communities page with the topic logos.
@@ -148,6 +169,8 @@ Slide is just a title and the URL, then switch to the browser.
 - Google Cloud, in the Bureau's project; everything defined as code (repeatable, reviewable).
 - Database and files in managed Google services; backup settings still to be verified (slide 11).
 - Open-source software; no license fees. Cost: **[owner to fill in from GCP billing]**.
+- The whole site also runs on a laptop (Docker), so design changes are tried and reviewed
+  locally before they go live.
 
 ### 11. What's left before launch (decisions needed)
 - **Address:** a real domain, e.g. repository.nmbgmr.nmt.edu (needs DNS from NMT IT).
@@ -160,6 +183,8 @@ Slide is just a title and the URL, then switch to the browser.
   abstract; scanned PDFs without a text layer need OCR to become searchable.
 - **Operations:** backups verified, monitoring, ownership (who maintains it).
 - **Scope:** publications only at launch, or datasets too?
+- **More user feedback:** the home page was reworked from one reviewer's comments; a short
+  round with a few more staff and outside users before launch.
 
 ### 12. Ask / discussion
 - Feedback on what managers want to see.
@@ -169,8 +194,10 @@ Slide is just a title and the URL, then switch to the browser.
 
 Rehearse once on the day: the import may still be changing counts.
 
-1. **Home page** `/` - hero, "Browse by series" cards, "Recently published" covers,
-   "Explore by topic" buttons.
+1. **Home page** `/` - everything on one screen: the search box, the numbers strip, then
+   the three panels (series with counts, topics with descriptions, recently published with
+   covers). Mention it was reworked from staff feedback. (Old home page, if the branch isn't
+   deployed: hero, "Browse by series" cards, "Recently published", "Explore by topic" buttons.)
 2. **Full-text search** - search `"Abo Formation"` (with quotes). Point at the "In the PDF:"
    passages under each result; click a passage: the PDF opens at that page.
 2b. **Ask the library** `/ask` - click the example "What is the Abo Formation and where is it
@@ -179,7 +206,10 @@ Rehearse once on the day: the import may still be changing counts.
    histogram.
 4. **Browse a series** - home page, click "Bulletins": `/series/bulletins`, covers in number
    order. Open one, then use "← Bulletin … · Bulletin … →" in the sidebar to step through the
-   series. Click an author's name to reach their author page.
+   series. Click an author's name to reach their author page; "Authors" in the menu lists
+   everyone A-Z.
+4b. **County** - back on the home page, pick "Socorro" in "Browse by county…": search
+   filtered to that county.
 5. **Map search** `/map-search` - satellite basemap; toggle "Geologic map (1:500,000)" and
    "Counties"; draw a box around Socorro; hover a footprint; type `Mancos` to bring in reports
    located by county. Click an empty spot near Socorro, then "What do we know about this
@@ -196,16 +226,17 @@ Rehearse once on the day: the import may still be changing counts.
 9. **Communities** `/communities` - topic logos; open Geothermal.
 10. Optional, for technical managers: `/oai2d?verb=Identify` and `/help/api`.
 
-Backup plan: if the site or network is down, use the screenshots in slides 5-8.
-Timing: this is now 10 steps; if the slot is short, drop 7 and 10 and keep 4 brief.
+Backup plan: if the site or network is down, use the screenshots in slides 3b-8.
+Timing: this is now 11 steps; if the slot is short, drop 4b, 7 and 10 and keep 4 brief.
 
 ## Screenshots to capture
 
 At 1280x800, device scale 2, from the live site:
-- Home page (hero + series cards).
+- Home page at **1440x900** (it's designed to fit that screen; the rest at 1280x800).
 - Search results for `"Abo Formation"`, with covers, the "In the PDF" passages and the filter
   sidebar visible.
-- `/series/bulletins` (cover grid) and an author page (e.g. `/authors/Broadhead%2C%20R.%20F.`).
+- `/series/bulletins` (cover grid), an author page (e.g. `/authors/Broadhead%2C%20R.%20F.`)
+  and `/authors` (A-Z).
 - Bulletin 162 record and its supplemental dataset record.
 - Map search: satellite, overlays on, a drawn area with results listed.
 - Record page `/records/49893-r7c29` (full page: citation box, file labels, map button).
