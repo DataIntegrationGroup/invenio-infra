@@ -89,7 +89,10 @@ BUREAU_RIGHTS = {
                           "https://geoinfo.nmt.edu/publications/about/permissions.html"},
     "link": "https://rightsstatements.org/vocab/InC-EDU/1.0/",
 }
-USER_AGENT = "invenio-infra-seed/0.3 (InvenioRDM test import)"
+# The repository drops usage events from this agent (image/site/nmbgmr_site/stats.py,
+# OWN_AGENTS): fetching PDFs back for covers and full text isn't a download. Keep the
+# "invenio-infra-seed/" prefix.
+USER_AGENT = "invenio-infra-seed/0.4 (InvenioRDM importer)"
 CRAWL_DELAY = 1.0
 
 SERIES = {

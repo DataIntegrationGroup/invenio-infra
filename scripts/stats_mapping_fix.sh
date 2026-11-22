@@ -8,8 +8,9 @@
 # (events-stats-record-view-2026-11) predates the template the running code ships, or
 # OpenSearch still holds the older template.
 #
-# For every stats template the running code ships (invenio_search's registered
-# templates whose name contains "stats"), this compares its fields with the template
+# For every stats template the running code ships (invenio_search's registered templates
+# whose index patterns contain "stats"; the names come from the files, record-view-v1.0.0),
+# this compares its fields with the template
 # stored in OpenSearch and with every existing index it covers, and reports what's
 # missing. --apply stores the current template (so next month's index is created right)
 # and adds the missing fields to the existing indexes. Only additions: OpenSearch can't
@@ -47,11 +48,13 @@ with app.app_context():
                     out[name] = {**{k: v for k, v in spec.items() if k != "properties"}, "properties": sub}
         return out
 
+    seen = 0
     for name, path in sorted(current_search.templates.items()):
-        if "stats" not in name:
-            continue
         with open(path) as fp:
             body = json.loads(fp.read().replace("__SEARCH_INDEX_PREFIX__", prefix))
+        if not any("stats" in p for p in body.get("index_patterns", [])):
+            continue
+        seen += 1
         want = body.get("mappings", {}).get("properties", {})
         full = build_alias_name(name, app=app)
         print(f"\n== {name}  ({', '.join(body.get('index_patterns', []))})")
@@ -81,6 +84,11 @@ with app.app_context():
                     es.indices.put_mapping(index=index, body={"properties": gap})
                     print("   -> added")
                     changed += 1
+
+    if not seen:
+        print("!! no stats templates among the registered templates "
+              f"({len(current_search.templates)}: {', '.join(sorted(current_search.templates)[:8])} ...); "
+              "nothing checked")
 
     # Composable index templates win over the legacy ones above when both match: an old one
     # left behind would keep creating indexes without the new fields. Reported, not changed.

@@ -43,6 +43,7 @@ scripts/
   parity_check.py     GeoInfo vs Invenio comparison as an interactive HTML report
   stats_check.sh      where view/download counts stop; --fix pushes them through
   stats_mapping_fix.sh  stats indexes missing fields the code writes (strict_dynamic_mapping_exception); --apply adds them
+  stats_reset_downloads.sh  clear all download counts (previews and importer fetches were counted); --apply
   reinit_instance.sh  wipe and re-initialize a test instance
   filestore_cleanup.sh  remove the old Filestore volume (one-off)
   community_logos/    community logo sources and PNGs
@@ -236,7 +237,9 @@ place map itself.
   `scripts/stats_check.sh --fix` makes a test view and runs every step at once. If that fails with
   `strict_dynamic_mapping_exception` (an index created from an older template, missing a
   field such as `is_machine`), `scripts/stats_mapping_fix.sh --apply` adds the missing fields
-  and stores the current templates.
+  and stores the current templates. Record-page previews and the importer's own PDF fetches are not counted as
+  downloads (`RDM_STATS_EXCLUDE_PREVIEW_FILE_DOWNLOAD_EVENTS`, `nmbgmr_site/stats.py`);
+  `scripts/stats_reset_downloads.sh --apply` clears the counts recorded before that.
 - **Rights:** Bureau publications and GeoInfo datasets carry "In Copyright - Educational Use
   Permitted" (rightsstatements.org), worded from GeoInfo's copyright and permissions pages.
   New imports get it; for existing records: `python3 scripts/seed_geoinfo.py --set-rights`
