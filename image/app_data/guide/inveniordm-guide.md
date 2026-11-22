@@ -9,6 +9,11 @@ CERN's Zenodo, with Bureau additions: series and county fields, map search, full
 inside PDFs, place pages and "Ask the library". This guide covers how the Bureau uses it.
 For anything generic it links to the upstream documentation, marked **(Invenio docs)**.
 
+You can read it on the site at **`/help/guide`** (signed-in users; *Staff guide* in the footer)
+or in the repository at `image/app_data/guide/inveniordm-guide.md`. Both are the same file: the
+site renders the copy shipped in the instance image, so edits go live with the next image
+deploy.
+
 > **Status.** This is a proof of concept at `https://136-81-238-209.sslip.io`, not a launched
 > service. There is no Bureau domain yet, no NMT single sign-on and no outgoing e-mail; see
 > [Known issues and gaps](#14-known-issues-and-gaps).
@@ -181,7 +186,7 @@ directly is sent to the login page and brought back to the question afterwards. 
 
 Limits: 500 questions a day for the whole site, 30 an hour per account. Questions are logged
 without the asker's identity (the privacy policy says so). How it works and how to tune it:
-the README's [Ask the library](../README.md#ask-the-library-gemini-on-vertex-ai) section.
+the README's [Ask the library](../../../README.md#ask-the-library-gemini-on-vertex-ai) section.
 
 ---
 
@@ -597,7 +602,7 @@ catalog. See [Sets](https://inveniordm.docs.cern.ch/reference/oai_pmh/#sets)
 `scripts/seed_geoinfo.py` is the bridge between GeoInfo's catalog and the repository. It needs
 an administrator's personal access token. Every mode is safe to re-run, and most take
 `--dry-run`. The full option list is in the README's
-[Sample data from GeoInfo](../README.md#sample-data-from-geoinfo); the ones staff use day to day:
+[Sample data from GeoInfo](../../../README.md#sample-data-from-geoinfo); the ones staff use day to day:
 
 | Task | Command |
 |---|---|
@@ -654,7 +659,7 @@ and full text. Bots are flagged as machine traffic.
 If counts stop moving, an operator runs `scripts/stats_check.sh` to see which stage stopped
 (`--fix` pushes everything through). The other two stats scripts and their caveats are in the
 README's
-[Usage statistics](../README.md#usage-statistics-rights-policies) section.
+[Usage statistics](../../../README.md#usage-statistics-rights-policies) section.
 Upstream: [Usage statistics](https://inveniordm.docs.cern.ch/maintenance/internals/statistics/)
 **(Invenio docs)**.
 
@@ -694,9 +699,9 @@ endpoints are in the [REST API reference](https://inveniordm.docs.cern.ch/refere
 
 ## 13. Operations quick reference
 
-For operators. The README has the details: [Deploy](../README.md#deploy),
-[Instance image](../README.md#instance-image), and
-[Known caveats](../README.md#known-caveats).
+For operators. The README has the details: [Deploy](../../../README.md#deploy),
+[Instance image](../../../README.md#instance-image), and
+[Known caveats](../../../README.md#known-caveats).
 
 | Task | Command |
 |---|---|
@@ -710,7 +715,7 @@ For operators. The README has the details: [Deploy](../README.md#deploy),
 | Ask the library log lines | `kubectl -n invenio logs -l app.kubernetes.io/component=web --tail=-1 --prefix \| grep "nmbgmr ask"` |
 | Rebuild search indices (slow) | `kubectl -n invenio exec deploy/invenio-worker -- invenio rdm rebuild-all-indices` |
 | Shell with the app loaded | `kubectl -n invenio exec -it deploy/invenio-web -c web -- invenio shell` |
-| Try a template or page change locally | the docker-compose stack in [`dev/`](../dev/README.md) |
+| Try a template or page change locally | the docker-compose stack in [`dev/`](../../../dev/README.md) |
 
 Upstream: [Logs](https://inveniordm.docs.cern.ch/operate/ops/logging/),
 [Back up search indices](https://inveniordm.docs.cern.ch/operate/ops/backup_search_indices/),
@@ -729,14 +734,14 @@ Upstream: [Logs](https://inveniordm.docs.cern.ch/operate/ops/logging/),
 | Temporary address (`*.sslip.io`) | Links and harvesters point at an IP-based name | A Bureau hostname and DNS from NMT IT; then update the DataCite landing URLs |
 | Hand-uploaded records get no full text or generated cover | They're findable by metadata only | Section 5B note |
 | Scanned PDFs have no text layer | Not full-text searchable | OCR them (e.g. `ocrmypdf`) and publish a new version |
-| OpenSearch has no snapshots | A lost index is rebuilt from the database, slowly | README [Known caveats](../README.md#known-caveats) |
+| OpenSearch has no snapshots | A lost index is rebuilt from the database, slowly | README [Known caveats](../../../README.md#known-caveats) |
 | Terms, privacy and deposit policies are drafts | | Bureau review, then edit `image/app_data/pages/` |
 
 ---
 
 ## 15. Keeping this guide and its screenshots current
 
-Every screenshot here is generated. `docs/screenshots/shots.json` lists each one: the page,
+Every screenshot here is generated. `image/app_data/guide/screenshots/shots.json` lists each one: the page,
 window size, what to click or type first, what to crop to. `scripts/docs_screenshots.js`
 replays the list in a headless browser. When the site changes, regenerate rather than
 hand-editing images.
@@ -751,11 +756,14 @@ node scripts/docs_screenshots.js --check                              # every im
 
 Full instructions, including adding a new screenshot and taking the signed-in ones from the
 local `dev/` stack so no test data lands on the live site, are in
-[`docs/screenshots/README.md`](screenshots/README.md). `docs/screenshots/captured.json`
+[`image/app_data/guide/screenshots/README.md`](screenshots/README.md). `image/app_data/guide/screenshots/captured.json`
 records where and when each image was taken.
 
 When you change a workflow, update the section here in the same pull request, and add or
 re-take the screenshot that shows it.
+
+Text and screenshots reach `/help/guide` on the site only with the next image build and deploy
+(`scripts/deploy.sh`); no `invenio` command is needed afterwards.
 
 ---
 

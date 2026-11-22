@@ -1,5 +1,5 @@
 {
-  "_comment": "Screenshots for docs/inveniordm-guide.md. Regenerate with scripts/docs_screenshots.js; how to add or change one: docs/screenshots/README.md.",
+  "_comment": "Screenshots for image/app_data/guide/inveniordm-guide.md. Regenerate with scripts/docs_screenshots.js; how to add or change one: image/app_data/guide/screenshots/README.md.",
   "defaults": {
     "baseUrl": "https://136-81-238-209.sslip.io",
     "viewport": [

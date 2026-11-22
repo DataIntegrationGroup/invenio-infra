@@ -6,6 +6,7 @@ API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=inter
       GET|PUT /api/nmbgmr/fulltext/<record id>   (PDF text for full-text search; admins)
       GET /api/nmbgmr/snippets?q=...&ids=a,b,c  (where q matched inside each record's PDF text)
       GET /ask, POST /api/nmbgmr/ask {"question"}  (answers from the publications; ask.py)
+      GET /help/guide                               (the staff guide, signed in; guide.py)
       GET /nmbgmr/goto/<id>?text=...           (UI: open the PDF at the page with that passage)
       GET /api/nmbgmr/cover/<id>.jpg, PUT /api/nmbgmr/cover/<id>  (title-page covers; covers.py)
 
@@ -21,7 +22,7 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import ask, catalog, covers, fulltext, place
+from . import ask, catalog, covers, fulltext, guide, place
 from .search import (
     PRECISIONS,
     RELATIONS,
@@ -60,6 +61,9 @@ def create_ui_blueprint(app):
     bp.add_url_rule("/ask", "ask", ask.ask_page)
     # "What do we know about this place?" (place.py)
     bp.add_url_rule("/place", "place", place.place_page)
+    # The staff guide, rendered from app_data/guide (guide.py); signed-in users only.
+    bp.add_url_rule("/help/guide", "guide", guide.guide_page)
+    bp.add_url_rule("/help/guide/screenshots/<name>", "guide_screenshot", guide.guide_screenshot)
     # Browsers and crawlers ask for these at the site root; pages link /static/favicon.ico.
     bp.add_url_rule("/favicon.ico", "favicon",
                     lambda: redirect(url_for("static", filename="favicon.ico"), code=301))

@@ -1,7 +1,7 @@
 # Documentation screenshots
 
 The images in this folder are generated, not hand-made. `shots.json` describes each one and
-[`scripts/docs_screenshots.js`](../../scripts/docs_screenshots.js) takes them with a headless
+[`scripts/docs_screenshots.js`](../../../../scripts/docs_screenshots.js) takes them with a headless
 Chromium (Playwright). When the site changes, re-run the script; don't edit the PNGs.
 
 | File | What it is |

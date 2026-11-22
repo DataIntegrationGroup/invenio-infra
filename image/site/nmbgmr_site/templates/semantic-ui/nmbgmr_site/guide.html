@@ -1,0 +1,58 @@
+{#- /help/guide: the staff guide, rendered from image/app_data/guide/inveniordm-guide.md
+    (guide.py). Contents in a sticky sidebar on wide screens. -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Staff guide") %}
+{%- block page_body %}
+<style>
+  .nmbgmr-guide { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 2.5rem; padding: 1.5rem 0 3rem; }
+  @media (max-width: 991px) { .nmbgmr-guide { grid-template-columns: 1fr; } .nmbgmr-guide nav.toc { display: none; } }
+  .nmbgmr-guide nav.toc { position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: .9rem; }
+  .nmbgmr-guide nav.toc h2 { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: #8a3b2a; margin: 0 0 .5rem; }
+  .nmbgmr-guide nav.toc a { display: block; padding: .25rem .5rem; border-left: 2px solid #eadbd5; color: #3b2a25; }
+  .nmbgmr-guide nav.toc a:hover, .nmbgmr-guide nav.toc a.active { border-left-color: #a34a36; color: #a34a36; }
+  .nmbgmr-guide nav.toc .src { margin-top: 1rem; font-size: .8rem; color: #6b5a55; }
+  .nmbgmr-guide nav.toc .src a { display: inline; padding: 0; border: 0; color: #1d6f75; }
+  .nmbgmr-guide article { max-width: 54rem; line-height: 1.6; }
+  .nmbgmr-guide article h1 { font-size: 2rem; margin-bottom: .5rem; }
+  .nmbgmr-guide article h2 { margin-top: 2.5rem; padding-top: .5rem; border-top: 1px solid #eadbd5; scroll-margin-top: 1rem; }
+  .nmbgmr-guide article h3 { margin-top: 1.8rem; scroll-margin-top: 1rem; }
+  .nmbgmr-guide article blockquote { margin: 1rem 0; padding: .6rem 1rem; background: #f7efeb; border-left: 4px solid #a34a36; }
+  .nmbgmr-guide article blockquote p { margin: .3rem 0; }
+  .nmbgmr-guide article code { background: #f3ece9; padding: .05rem .3rem; border-radius: 3px; font-size: .88em; }
+  .nmbgmr-guide article pre { background: #2b211e; color: #f4ece8; padding: .8rem 1rem; border-radius: 4px; overflow-x: auto; }
+  .nmbgmr-guide article pre code { background: none; padding: 0; color: inherit; }
+  .nmbgmr-guide article .table-wrap { overflow-x: auto; margin: 1rem 0; }
+  .nmbgmr-guide article table.ui.table { font-size: .92rem; }
+  .nmbgmr-guide article a.shot { display: block; margin: 1rem 0 1.5rem; }
+  .nmbgmr-guide article a.shot img { max-width: 100%; height: auto; border: 1px solid #e3d6d0; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .nmbgmr-guide article ul li input[type=checkbox] { margin-right: .4rem; }
+</style>
+<div class="ui container"><div class="nmbgmr-guide">
+  <nav class="toc" aria-label="{{ _('Contents') }}">
+    <h2>{{ _("Staff guide") }}</h2>
+    {%- for anchor, text in headings %}
+    <a href="#{{ anchor }}">{{ text }}</a>
+    {%- endfor %}
+    <p class="src">{{ _("Source and screenshots:") }} <a href="{{ source }}">GitHub</a></p>
+  </nav>
+  <article>
+    {{ body|safe }}
+  </article>
+</div></div>
+<script>
+  // Highlight the section in view in the contents.
+  (function () {
+    var links = {};
+    document.querySelectorAll(".nmbgmr-guide nav.toc a[href^='#']").forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
+    if (!("IntersectionObserver" in window)) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting || !links[e.target.id]) return;
+        Object.values(links).forEach(function (a) { a.classList.remove("active"); });
+        links[e.target.id].classList.add("active");
+      });
+    }, { rootMargin: "0px 0px -70% 0px" });
+    document.querySelectorAll(".nmbgmr-guide article h2[id]").forEach(function (h) { io.observe(h); });
+  })();
+</script>
+{%- endblock page_body %}

@@ -47,6 +47,9 @@
         <a href="/help/api">{{ _("API & data access") }}</a>
         <a href="/policies/terms">{{ _("Terms of use") }}</a>
         <a href="/policies/privacy">{{ _("Privacy") }}</a>
+        {%- if current_user.is_authenticated %}
+        <a href="/help/guide">{{ _("Staff guide") }}</a>
+        {%- endif %}
       </nav>
       <nav aria-label="{{ _('The Bureau') }}">
         <h2>{{ _("The Bureau") }}</h2>

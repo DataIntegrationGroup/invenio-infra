@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /*
- * Regenerate the screenshots in docs/screenshots/ from a running site.
+ * Regenerate the screenshots in image/app_data/guide/screenshots/ from a running site.
  *
- * Every screenshot is described in docs/screenshots/shots.json (page, window size, what to
+ * Every screenshot is described in image/app_data/guide/screenshots/shots.json (page, window size, what to
  * click or type first, what to crop to). This script opens each page in headless Chromium
- * (Playwright), does those steps and saves docs/screenshots/<name>.png, then records where
- * and when each one was taken in docs/screenshots/captured.json.
+ * (Playwright), does those steps and saves image/app_data/guide/screenshots/<name>.png, then records where
+ * and when each one was taken in image/app_data/guide/screenshots/captured.json.
  *
  *   node scripts/docs_screenshots.js                       # every public shot, from the live site
  *   node scripts/docs_screenshots.js --only home,record-map
@@ -19,7 +19,7 @@
  * shots need that account to have the admin role. Without credentials they're skipped.
  *
  * Needs Playwright with Chromium: `npm install --no-save playwright && npx playwright install
- * chromium` in the repository root (or anywhere on NODE_PATH). See docs/screenshots/README.md.
+ * chromium` in the repository root (or anywhere on NODE_PATH). See image/app_data/guide/screenshots/README.md.
  */
 "use strict";
 
@@ -28,10 +28,11 @@ const { spawnSync } = require("child_process");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
-const SHOT_DIR = path.join(ROOT, "docs", "screenshots");
+const GUIDE_DIR = path.join(ROOT, "image", "app_data", "guide");  // shipped in the image: /help/guide
+const SHOT_DIR = path.join(GUIDE_DIR, "screenshots");
 const MANIFEST = path.join(SHOT_DIR, "shots.json");
 const CAPTURED = path.join(SHOT_DIR, "captured.json");
-const DOCS_DIR = path.join(ROOT, "docs");
+const DOCS_DIRS = [GUIDE_DIR, path.join(ROOT, "docs")];
 
 function parseArgs(argv) {
   const opts = { only: null, skip: null, baseUrl: null, scale: null, list: false, check: false,
@@ -73,17 +74,18 @@ function loadManifest() {
 
 // ----------------------------------------------------------------------------- --check
 
-/** Every docs/**.md image reference to screenshots/<name>.png must be in shots.json and on
+/** Every guide/docs .md image reference to screenshots/<name>.png must be in shots.json and on
  *  disk; every shot in shots.json should be used somewhere. Exit 1 on a broken reference. */
 function check(manifest) {
   const mdFiles = [];
-  (function walk(dir) {
+  function walk(dir) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) { if (p !== SHOT_DIR) walk(p); }  // screenshots/README.md has examples
       else if (e.name.endsWith(".md")) mdFiles.push(p);
     }
-  })(DOCS_DIR);
+  }
+  DOCS_DIRS.forEach(walk);
   const used = new Map();
   for (const f of mdFiles) {
     const text = fs.readFileSync(f, "utf8");
