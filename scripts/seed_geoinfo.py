@@ -420,6 +420,62 @@ def parse_authors(raw):
     return [{"person_or_org": person} for person in people]
 
 
+# ---------------------------------------------------------------------------- author names
+
+def _given_tokens(given):
+    """'Paul W.' -> ('paul', 'w'); 'P.W.' -> ('p', 'w'); 'Paul.' -> ('paul',)."""
+    return tuple(t.strip(".,:;()").casefold() for t in (given or "").replace(".", ". ").split() if t.strip(".,:;()"))
+
+
+def _fits(short, full):
+    """Whether a given name could be a shorter way of writing another: part by part, the
+    same word or its initial ('p' fits 'paul'), with parts allowed missing at the end
+    ('paul' fits 'paul w')."""
+    return len(short) <= len(full) and all(a == b or (len(a) == 1 and b.startswith(a)) for a, b in zip(short, full))
+
+
+def _format_given(tokens, sample):
+    """Given-name tokens in the spelling of `sample` (capitals), initials as 'P.'."""
+    words = {t.strip(".,:;()").casefold(): t.strip(".,:;()") for t in sample.replace(".", ". ").split()}
+    return " ".join(f"{words.get(t, t).upper()}." if len(t) == 1 else words.get(t, t) for t in tokens)
+
+
+def author_name_map(names, ambiguous=None):
+    """{(family, given): count} -> {(family, given): (family, given)} for the names to change.
+    Names left alone because they fit more than one full form are added to `ambiguous`
+    (a dict, if given) with those forms, for someone to review.
+
+    Per family name, the fullest given names (the ones no other given name extends) are the
+    canonical forms. A name merges into one only if it fits exactly one of them: "Bauer, P.
+    W.", "Bauer, P.W.", "Bauer, Paul" and "Bauer, Paul." all fit only "Bauer, Paul W.". A
+    name that fits two ("Allen, B." with both "Allen, Bruce D." and "Allen, Bruce K.") is
+    left alone, and so are names that conflict ("Allen, J. E." / "Allen, John R.")."""
+    families = {}
+    for (family, given), n in names.items():
+        families.setdefault(family.strip(" .,").casefold(), []).append((family, given, n))
+    out = {}
+    for entries in families.values():
+        by_tokens = {}
+        for family, given, n in entries:
+            by_tokens.setdefault(_given_tokens(given), []).append((n, family, given))
+        forms = list(by_tokens)
+        fullest = [f for f in forms if f and not any(g != f and _fits(f, g) for g in forms)]
+        for tokens, spellings in by_tokens.items():
+            targets = [f for f in fullest if _fits(tokens, f)]
+            if len(targets) > 1 and ambiguous is not None:
+                for _, fam, giv in spellings:
+                    ambiguous[(fam, giv)] = sorted(
+                        (max(by_tokens[t])[1], _format_given(t, max(by_tokens[t])[2])) for t in targets)
+            if len(targets) != 1:
+                continue
+            n, family, given = max(by_tokens[targets[0]])  # the most used spelling of the full form
+            canonical = (family, _format_given(targets[0], given))
+            for _, fam, giv in spellings:
+                if (fam, giv) != canonical:
+                    out[(fam, giv)] = canonical
+    return out
+
+
 def parse_size(num, unit):
     mult = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}.get(unit.upper(), 1)
     try:
@@ -1754,6 +1810,69 @@ class Invenio:
                 print(f"  rights set on {done} records ...")
         print(f"rights: {done} {'to set' if dry_run else 'set'}, {skipped} already had rights, {failed} failed")
 
+    def normalize_authors(self, dry_run=False):
+        """Merge spellings of the same author name across imported records (author_name_map):
+        "Bauer, P. W.", "Bauer, Paul", ... -> "Bauer, Paul W.". Creators and contributors are
+        edited in place (no new version); other fields, ORCIDs and affiliations are kept.
+        Prints every merge first; --dry-run stops there. Safe to re-run."""
+        hits = self.all_imported()
+        names = collections.Counter()
+        for hit in hits:
+            for role in ("creators", "contributors"):
+                for c in (hit.get("metadata") or {}).get(role) or []:
+                    p = c.get("person_or_org") or {}
+                    if p.get("type") == "personal" and p.get("family_name"):
+                        names[(p["family_name"], p.get("given_name") or "")] += 1
+        ambiguous = {}
+        mapping = author_name_map(names, ambiguous)
+        merged = {}
+        for old, new in mapping.items():
+            merged.setdefault(new, []).append(old)
+        print(f"{len(names)} author names on {len(hits)} records; {len(mapping)} spellings merge into "
+              f"{len(merged)} names:")
+        for (fam, giv), olds in sorted(merged.items()):
+            print(f"  {fam}, {giv}  <-  " + "; ".join(f"{f}, {g} ({names[(f, g)]})" for f, g in sorted(olds)))
+        todo = [h for h in hits if any(
+            (c.get("person_or_org") or {}).get("type") == "personal"
+            and ((c["person_or_org"].get("family_name"), c["person_or_org"].get("given_name") or "") in mapping)
+            for role in ("creators", "contributors") for c in (h.get("metadata") or {}).get(role) or [])]
+        if ambiguous:
+            print(f"Left alone, {len(ambiguous)} names that fit more than one full name (a typo, a nickname "
+                  "or two people); fix these by hand:")
+            for (fam, giv), forms in sorted(ambiguous.items()):
+                print(f"  {fam}, {giv} ({names[(fam, giv)]})  fits  " + " | ".join(f"{f}, {g}" for f, g in forms))
+        print(f"{len(todo)} records to edit")
+        if dry_run:
+            return
+        done = failed = 0
+        for hit in todo:
+            rid = hit["id"]
+            s, draft = self._call_retry("POST", f"/records/{rid}/draft")
+            if s not in (200, 201):
+                print(f"  ! {rid}: edit failed ({s}): {str(draft)[:200]}")
+                failed += 1
+                continue
+            for role in ("creators", "contributors"):
+                for c in draft["metadata"].get(role) or []:
+                    p = c.get("person_or_org") or {}
+                    new = mapping.get((p.get("family_name"), p.get("given_name") or ""))
+                    if p.get("type") == "personal" and new:
+                        p["family_name"], p["given_name"] = new
+                        p.pop("name", None)  # recomputed from family and given name
+            body = {k: draft[k] for k in ("access", "files", "metadata", "custom_fields", "pids") if k in draft}
+            body["files"] = {k: v for k, v in (draft.get("files") or {}).items() if k in ("enabled", "default_preview")}
+            s, p = self._call_retry("PUT", f"/records/{rid}/draft", body=body)
+            if s == 200:
+                s, p = self._call_retry("POST", f"/records/{rid}/draft/actions/publish")
+            if s not in (200, 202):
+                print(f"  ! {rid}: {s}: {str(p)[:300]} (left as an unpublished edit; re-run to retry)")
+                failed += 1
+                continue
+            done += 1
+            if done % 50 == 0:
+                print(f"  {done} records edited ...")
+        print(f"authors: {done} records edited, {failed} failed")
+
     def _upload_and_publish(self, rid, record, files, discard_if_no_files=False, cover=None):
         """Upload the cover and files, choose the default preview (default_preview()) and
         publish."""
@@ -1933,6 +2052,9 @@ def main():
                     help="don't import supplemental datasets from the GeoInfo Data Repository")
     ap.add_argument("--refresh-undated", action="store_true",
                     help="re-read and update only imported records without a real publication year")
+    ap.add_argument("--normalize-authors", action="store_true",
+                    help="merge spellings of the same author name (Bauer, P. W. / Paul / Paul W.) "
+                         "on imported records, in place; --dry-run lists the merges")
     ap.add_argument("--set-rights", action="store_true",
                     help="add the Bureau's rights statement to imported records that have none (no GeoInfo crawl)")
     ap.add_argument("--dedupe", action="store_true",
@@ -1946,6 +2068,13 @@ def main():
         sys.exit(f"Unknown series {unknown}; choose from {list(SERIES)}")
     if args.numbers and len(series) != 1:
         sys.exit("--numbers needs exactly one --series")
+
+    if args.normalize_authors:
+        base, token = os.environ.get("INVENIO_URL"), os.environ.get("INVENIO_TOKEN")
+        if not base or (not token and not args.dry_run):
+            sys.exit("--normalize-authors needs INVENIO_URL and INVENIO_TOKEN (INVENIO_URL alone with --dry-run)")
+        Invenio(base, token).normalize_authors(dry_run=args.dry_run)
+        return
 
     if args.set_rights:
         base, token = os.environ.get("INVENIO_URL"), os.environ.get("INVENIO_TOKEN")

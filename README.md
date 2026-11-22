@@ -360,6 +360,7 @@ counties from the NMBGMR map portal. It also creates the communities (logos, pag
 | `--refresh-undated` | re-read only records stored with a placeholder date range |
 | `--set-rights` | add the rights statement to imported records that have none (in place, no GeoInfo crawl; retries dropped connections, safe to re-run) |
 | `--dedupe` | delete records imported twice from the same GeoInfo page (keeps the oldest) |
+| `--normalize-authors` | merge spellings of the same author (`Bauer, P. W.`, `Bauer, P.W.`, `Bauer, Paul` -> `Bauer, Paul W.`) on imported records, in place; a name is merged only when it fits exactly one fuller name, and the ones that fit several (typos, nicknames, two people) are listed for review. `--dry-run` first |
 | `--data-services` | create/refresh the Data & Web Services community and service records |
 | `--communities-only` | create/update communities and file records into them |
 | `--cleanup-drafts` | delete leftover unpublished drafts |
