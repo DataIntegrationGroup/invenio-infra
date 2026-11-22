@@ -42,6 +42,7 @@ scripts/
   run_import_job.sh   run seed_geoinfo.py in the cluster as a Kubernetes Job
   parity_check.py     GeoInfo vs Invenio comparison as an interactive HTML report
   stats_check.sh      where view/download counts stop; --fix pushes them through
+  stats_mapping_fix.sh  stats indexes missing fields the code writes (strict_dynamic_mapping_exception); --apply adds them
   reinit_instance.sh  wipe and re-initialize a test instance
   filestore_cleanup.sh  remove the old Filestore volume (one-off)
   community_logos/    community logo sources and PNGs
@@ -232,7 +233,10 @@ place map itself.
 
 - **Views and downloads** go RabbitMQ queue -> event index -> daily aggregates -> the record's
   search document, driven by celery beat. `scripts/stats_check.sh` shows where they stop;
-  `scripts/stats_check.sh --fix` makes a test view and runs every step at once.
+  `scripts/stats_check.sh --fix` makes a test view and runs every step at once. If that fails with
+  `strict_dynamic_mapping_exception` (an index created from an older template, missing a
+  field such as `is_machine`), `scripts/stats_mapping_fix.sh --apply` adds the missing fields
+  and stores the current templates.
 - **Rights:** Bureau publications and GeoInfo datasets carry "In Copyright - Educational Use
   Permitted" (rightsstatements.org), worded from GeoInfo's copyright and permissions pages.
   New imports get it; for existing records: `python3 scripts/seed_geoinfo.py --set-rights`
