@@ -283,6 +283,20 @@ data-services-nmbg@nmt.edu).
 Record pages list other publications covering the same quadrangle(s), then the same
 county(ies), in a sidebar box (`image/templates/nmbgmr/sidebar_facts.html`).
 
+## Front page
+
+`image/templates/nmbgmr/frontpage.html`: search, a strip of numbers, then three panels that
+fit a 1440x900 screen without scrolling: series (plus map search, place lookup and a county
+filter), topics (plus data services) and recently published. The numbers and recent
+publications are rendered on the server from the records search as an anonymous visitor sees
+it, cached 10 minutes (`nmbgmr_site.catalog.front_page`); if search is down the page still
+renders, with links and no numbers. `/authors` lists every author A-Z (cached an hour).
+
+**Announcements** ("maintenance Friday", "new: Bulletin 165"): Administration > Banners
+(`/administration/banners`). Active banners show above the content on every page; on the
+front page a banner pushes the panels about 50 px down, past the bottom of a 1440x900 screen,
+so keep them short-lived.
+
 ## Static pages and communities
 
 Static pages (`image/app_data/pages.yaml`): About, Deposit policy, Terms of use, Privacy policy

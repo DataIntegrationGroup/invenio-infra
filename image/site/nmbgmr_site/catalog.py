@@ -3,7 +3,9 @@ recently published.
 
 UI:   /series                      all series (cards)
       /series/<slug>               one series: cover grid in number order
+      /authors                     every author, A-Z, with publication counts
       /authors/<name>              one author: publications, years, co-authors
+Template global nmbgmr_front(): the front page's counts and recently published.
 API:  /api/nmbgmr/neighbors?id=    previous/next publication in the record's series
       /api/nmbgmr/recent           most recently *published* (by publication date)
 
@@ -13,7 +15,14 @@ hit is what makes large result pages slow.
 """
 
 import re
-from flask import abort, g, jsonify, render_template, request
+from collections import Counter
+from datetime import date
+
+from flask import abort, current_app, g, jsonify, render_template, request
+from flask_principal import AnonymousIdentity
+from invenio_access.permissions import any_user, system_identity
+from invenio_cache import current_cache
+from invenio_communities.proxies import current_communities
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
@@ -49,11 +58,11 @@ _IMAGE = re.compile(r"\.(png|jpe?g|gif|tiff?)$", re.I)
 _TITLE_SUFFIX = re.compile(r"\s*\([^()]*\d[^()]*\)\s*$")  # "Title (Bulletin 29)"
 
 
-def search(extra_filter=None, q="", sort=None, size=100, page=1, fields=LIST_FIELDS):
+def search(extra_filter=None, q="", sort=None, size=100, page=1, fields=LIST_FIELDS, identity=None):
     """Permission-filtered search of published records returning plain dicts."""
     s = current_rdm_records_service._search(
         "search",
-        g.identity,
+        identity or g.identity,
         {"q": q, "sort": "bestmatch" if q else "newest", "page": page, "size": size},
         None,
         extra_filter=extra_filter,
@@ -117,7 +126,84 @@ def _year_range(cards):
     return (years[0], years[-1]) if years else (None, None)
 
 
+def public_identity():
+    """What an anonymous visitor may see: front-page numbers are the same for everyone, so
+    they can be cached once rather than per user."""
+    identity = AnonymousIdentity()
+    identity.provides.add(any_user)
+    return identity
+
+
+FRONT_TTL = 600  # seconds
+
+
+def front_page(community_slugs=()):
+    """Counts and the most recently published records for the front page, rendered on the
+    server (cached FRONT_TTL seconds). None if search is unavailable: the template then
+    shows links instead of numbers."""
+    key = "nmbgmr-front:" + ",".join(community_slugs)
+    data = current_cache.get(key)
+    if data:
+        return data
+    try:
+        ident = public_identity()
+
+        def count(flt=None):
+            return search(flt, size=1, fields=["id"], identity=ident)[0]
+
+        data = {
+            "years": date.today().year - 1946,  # first Open-file Report
+            "records": count(),
+            "mapped": count(dsl.Q("exists", field="custom_fields.nmbgmr:region_of_interest")),
+            "fulltext": count(dsl.Q("exists", field="custom_fields.nmbgmr:fulltext")),
+            "series": {value: count(series_filter(value)) for value, _, _ in SERIES.values()},
+            "communities": {},
+            "recent": [card(h) for h in search(size=4, identity=ident, sort=[
+                {"metadata.publication_date": "desc"}, {"created": "desc"}])[1]],
+        }
+        for slug in community_slugs:
+            try:
+                cid = str(current_communities.service.read(system_identity, slug).id)
+            except Exception:  # noqa: BLE001 - community not created on this instance
+                continue
+            data["communities"][slug] = count(dsl.Q("term", **{"parent.communities.ids": cid}))
+    except Exception:  # noqa: BLE001 - search down or still starting: render without numbers
+        current_app.logger.exception("nmbgmr: front page data")
+        return None
+    current_cache.set(key, data, timeout=FRONT_TTL)
+    return data
+
+
+AUTHORS_TTL = 3600  # seconds
+
+
+def authors():
+    """Every creator name with its number of publications, sorted A-Z (cached an hour).
+    Creator names are a text field in the index (no aggregations), so read them from the
+    records: a few thousand small hits."""
+    key = "nmbgmr-authors"
+    names = current_cache.get(key)
+    if names is None:
+        _, hits = search(size=10000, fields=["metadata.creators.person_or_org.name"], identity=public_identity())
+        counts = Counter()
+        for h in hits:
+            seen = {c.get("person_or_org", {}).get("name") for c in (h.get("metadata") or {}).get("creators") or []}
+            counts.update(n.strip() for n in seen if n and n.strip())
+        names = sorted(counts.items(), key=lambda kv: kv[0].lower())
+        current_cache.set(key, names, timeout=AUTHORS_TTL)
+    return names
+
+
 # ---------------------------------------------------------------------------- UI
+
+
+def authors_index():
+    groups = {}
+    for name, n in authors():
+        letter = name[:1].upper()
+        groups.setdefault(letter if letter.isalpha() else "#", []).append((name, n))
+    return render_template("nmbgmr_site/authors.html", groups=sorted(groups.items()), total=sum(len(v) for v in groups.values()))
+
 
 
 def series_index():

@@ -106,6 +106,7 @@
   .nmbgmr-hero form { margin-bottom: 1rem; }
   .nmbgmr-hero .map-search-link { margin-top: .75rem; }
   .nmbgmr-hero .map-search-link a { color: #fff !important; text-decoration: underline; }
+  .nmbgmr-hero .map-search-link a.cite { margin-left: 1.4rem; }
   .nmbgmr-hero-credit {
     position: absolute; right: .9rem; bottom: .5rem; font-size: .72rem;
     color: rgba(255,255,255,.82) !important; text-decoration: none;
@@ -139,6 +140,17 @@
   /* Front page sections */
   .nmbgmr-section { padding: 2.5rem 0 1rem; }
 
+  /* Authors A-Z (/authors) */
+  .nmbgmr-authors .letters { display: flex; flex-wrap: wrap; gap: .25rem; margin: 1rem 0 1.5rem; position: sticky; top: 0;
+    background: #fff; padding: .5rem 0; z-index: 2; border-bottom: 1px solid #efe4de; }
+  .nmbgmr-authors .letters a { min-width: 2rem; text-align: center; padding: .25rem .4rem; border-radius: 4px; font-weight: 700; }
+  .nmbgmr-authors .letters a:hover { background: var(--nm-sand); }
+  .nmbgmr-authors section { margin-bottom: 1.5rem; scroll-margin-top: 4rem; }
+  .nmbgmr-authors h2 { color: var(--nm-terracotta-dark); font-size: 1.3rem; border-bottom: 2px solid var(--nm-sand-border); padding-bottom: .2rem; }
+  .nmbgmr-authors ul { list-style: none; padding: 0; margin: 0; columns: 4 14rem; column-gap: 2rem; }
+  .nmbgmr-authors li { padding: .15rem 0; break-inside: avoid; }
+  .nmbgmr-authors .n { color: #8a7a74; font-size: .82rem; margin-left: .25rem; }
+
   /* Front page: numbers strip under the hero */
   .nmbgmr-statband { background: #fff; border-bottom: 1px solid #e6d6cd; }
   .nmbgmr-front-stats { list-style: none; margin: 0; padding: .7rem 0; display: flex; flex-wrap: wrap; gap: .4rem 2.75rem; }
@@ -165,13 +177,30 @@
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .nmbgmr-card .count, .nmbgmr-card .sub { font-size: .8rem; color: #7d6c66; }
   .nmbgmr-card.series { justify-content: center; }
-  .nmbgmr-card.maptile { grid-column: 1 / -1; height: 3.2rem; flex-direction: row; align-items: center; gap: .6rem; border-color: var(--nm-teal); background: #eef7f7; }
-  .nmbgmr-card.maptile .name { color: var(--nm-teal); flex: none; }
-  .nmbgmr-card.maptile i.icon { color: var(--nm-teal); font-size: 1.3rem; margin: 0; }
-  .nmbgmr-card.topic { display: grid; grid-template-columns: 32px 1fr; grid-template-rows: auto auto; column-gap: .5rem; row-gap: .1rem; align-items: center; align-content: center; }
+  /* Map search and place lookup: two teal tiles under the series cards */
+  .nmbgmr-card.tile { height: 3.6rem; flex-direction: row; align-items: center; gap: .55rem; border-color: #9cc7c9; background: #eef7f7; }
+  .nmbgmr-card.tile:hover { background: #e1f0f0; border-color: var(--nm-teal); }
+  .nmbgmr-card.tile > span { display: flex; flex-direction: column; min-width: 0; }
+  .nmbgmr-card.tile .name { color: var(--nm-teal); -webkit-line-clamp: 1; }
+  .nmbgmr-card.tile .sub { line-height: 1.2; }
+  .nmbgmr-card.tile i.icon { color: var(--nm-teal); font-size: 1.25rem; margin: 0; flex: none; }
+  .nmbgmr-waysin .more-row { margin-top: auto; padding-top: .7rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+  .nmbgmr-waysin .more-row .more { margin-top: 0; padding-top: 0; }
+  .nmbgmr-waysin .county select { font: inherit; font-size: .86rem; padding: .3rem .5rem; border: 1px solid #c8ab9d; border-radius: 4px;
+    background: #fff; color: var(--nm-ink); max-width: 11rem; cursor: pointer; }
+  .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Topics: one per row, with their description */
+  .nmbgmr-topic-cards { display: flex; flex-direction: column; gap: .45rem; }
+  .nmbgmr-card.topic { height: 3.45rem; display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: auto auto;
+    column-gap: .6rem; row-gap: .05rem; align-items: center; align-content: center; }
   .nmbgmr-card.topic img { grid-row: 1 / span 2; width: 32px; height: 32px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--nm-sand-border); }
-  .nmbgmr-card.topic .name { font-size: .86rem; }
-  .nmbgmr-card.topic .count:empty { display: none; }
+  .nmbgmr-card.topic .name { font-size: .88rem; -webkit-line-clamp: 1; }
+  .nmbgmr-card.topic .name .count { font-weight: 400; margin-left: .3rem; }
+  .nmbgmr-card.topic .desc { font-size: .76rem; color: #6f5f59; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nmbgmr-card.topic.data { border-color: #9cc7c9; background: #f4fafa; }
+  .nmbgmr-card.topic.data .name { color: var(--nm-teal); }
+  .nmbgmr-unavailable { color: #6f5f59; background: var(--nm-sand); border-radius: 6px; padding: .9rem 1rem; }
   .nmbgmr-recent-cards { min-height: 20rem; align-content: start; }
   .nmbgmr-card.pub { height: 11rem; padding: 0 0 .6rem; gap: .1rem; }
   .nmbgmr-card.pub > * { flex-shrink: 0; }

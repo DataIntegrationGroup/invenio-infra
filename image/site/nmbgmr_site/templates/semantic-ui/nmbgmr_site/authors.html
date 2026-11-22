@@ -1,0 +1,26 @@
+{#- /authors: every author A-Z with their number of publications (catalog.authors_index).
+    Each name opens /authors/<name>. -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Authors") %}
+{%- block page_body %}
+<div class="ui container nmbgmr-catalog nmbgmr-authors">
+  <h1 class="ui header">{{ _("Authors") }}</h1>
+  <p class="stats">
+    {{ _("%(n)s authors of Bureau publications and data, A–Z.", n="{:,}".format(total)) }}
+    <a href="/search">{{ _("Search everything") }} &rarr;</a>
+  </p>
+  <nav class="letters" aria-label="{{ _('Jump to letter') }}">
+    {%- for letter, _names in groups %}<a href="#authors-{{ letter }}">{{ letter }}</a>{% endfor %}
+  </nav>
+  {%- for letter, names in groups %}
+  <section id="authors-{{ letter }}">
+    <h2>{{ letter }}</h2>
+    <ul>
+      {%- for name, n in names %}
+      <li><a href="/authors/{{ name | urlencode }}">{{ name }}</a> <span class="n">{{ n }}</span></li>
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endfor %}
+</div>
+{%- endblock page_body %}

@@ -24,33 +24,37 @@
   ("Geologic Maps", "Geologic Map",
    "Published geologic map series."),
 ] %}
-{#- (community slug, title, blurb): slugs from scripts/seed_geoinfo.py. #}
+{#- (community slug, title, blurb): slugs from scripts/seed_geoinfo.py. The data community
+    (nmbgmr-data) has its own tile under the topics. #}
 {%- set topics = [
   ("nm-hydrogeology", "Hydrogeology & Water Resources",
-   "Groundwater, aquifers, springs, water quality and water resources of New Mexico."),
+   "Groundwater, aquifers, springs and water quality."),
   ("nm-geologic-mapping", "Geologic Mapping & Stratigraphy",
-   "Geologic maps, quadrangle studies, stratigraphy and structure of New Mexico."),
+   "Geologic maps, quadrangles, stratigraphy and structure."),
   ("nm-mining-minerals", "Mining & Mineral Resources",
-   "Mines, mining districts, ore deposits and industrial minerals of New Mexico."),
+   "Mines, mining districts, ore deposits, industrial minerals."),
   ("nm-petroleum-energy", "Petroleum & Energy",
-   "Oil, gas, coal, uranium and other energy resources of New Mexico."),
+   "Oil, gas, coal, uranium and other energy resources."),
   ("nm-geothermal", "Geothermal",
-   "Geothermal resources, hot springs and heat flow in New Mexico."),
-  ("nmbgmr-data", "Data & Web Services",
-   "Live water and geoscience data services (APIs) and supplemental datasets."),
+   "Geothermal resources, hot springs and heat flow."),
 ] %}
 {#- Everything a visitor can start from fits on one 1440x900 screen: the hero (search), a
-    strip of numbers, then three columns - series, topics, recently published. Counts are
-    filled in from the search API in the browser (cached per session for an hour); until
-    then the lists show names only. -#}
+    strip of numbers, then three panels - series (plus map, place and county), topics (plus
+    data), recently published. Counts and recent publications are rendered here on the
+    server (catalog.front_page, cached 10 minutes); if search is unavailable the panels
+    show their links without numbers. -#}
+{%- set front = nmbgmr_front(["nmbgmr-data"] + topics | map(attribute=0) | list) %}
+{%- macro num(n) %}{{ "{:,}".format(n) }}{% endmacro %}
 <style>.footer-top .nmbgmr-stats { display: none; }</style>
 <section class="nmbgmr-statband" aria-label="{{ _('What the repository holds') }}">
   <div class="ui container">
-    <ul class="nmbgmr-front-stats" id="nmbgmr-front-stats">
-      <li><b data-stat="records">&ndash;</b><span>{{ _("publications and datasets") }}</span></li>
-      <li><b data-stat="mapped">&ndash;</b><span>{{ _("of them can be found on the map") }}</span></li>
-      <li><b data-stat="fulltext">&ndash;</b><span>{{ _("searchable by the text inside their PDFs") }}</span></li>
-      <li><b data-stat="years">&ndash;</b><span>{{ _("years of New Mexico geology, since 1946") }}</span></li>
+    <ul class="nmbgmr-front-stats">
+      {%- if front and front.records %}
+      <li><b>{{ num(front.records) }}</b><span>{{ _("publications and datasets") }}</span></li>
+      <li><b>{{ (100 * front.mapped / front.records) | round | int }}%</b><span>{{ _("of them can be found on the map") }}</span></li>
+      <li><b>{{ num(front.fulltext) }}</b><span>{{ _("searchable by the text inside their PDFs") }}</span></li>
+      {%- endif %}
+      <li><b>{{ front.years if front else "80+" }}</b><span>{{ _("years of New Mexico geology, since 1946") }}</span></li>
     </ul>
   </div>
 </section>
@@ -64,107 +68,89 @@
         <div class="nmbgmr-cardgrid">
           {#- Series pages (nmbgmr_site.catalog): cover grid in number order. #}
           {%- for title, subject, blurb in series %}
+          {%- set n = front.series[subject] if front else 0 %}
           <a class="nmbgmr-card series" href="/series/{{ title | lower | replace(' ', '-') }}" title="{{ _(blurb) }}">
             <span class="name">{{ _(title) }}</span>
-            <span class="count" data-series="{{ subject }}"></span>
+            {%- if n %}<span class="count">{{ num(n) }} {{ _("publication") if n == 1 else _("publications") }}</span>{% endif %}
           </a>
           {%- endfor %}
-          <a class="nmbgmr-card maptile" href="/map-search">
+          <a class="nmbgmr-card tile map" href="/map-search">
             <i class="map outline icon" aria-hidden="true"></i>
-            <span class="name">{{ _("Map search") }}</span>
-            <span class="sub">{{ _("Find maps and reports covering a place") }}</span>
+            <span><span class="name">{{ _("Map search") }}</span>
+            <span class="sub">{{ _("Draw an area") }}</span></span>
+          </a>
+          <a class="nmbgmr-card tile place" href="/place">
+            <i class="map marker alternate icon" aria-hidden="true"></i>
+            <span><span class="name">{{ _("Look up a place") }}</span>
+            <span class="sub">{{ _("Geology, wells, reports") }}</span></span>
           </a>
         </div>
-        <a class="more" href="/series">{{ _("All series") }} &rarr;</a>
+        <div class="more-row">
+          <a class="more" href="/series">{{ _("All series") }} &rarr;</a>
+          {#- County browsing: the search page filtered on the County facet. #}
+          <form class="county" action="/search" method="get">
+            <label for="nmbgmr-county" class="visually-hidden">{{ _("Browse by county") }}</label>
+            <select id="nmbgmr-county" name="f" onchange="if (this.value) { this.form.submit(); }">
+              <option value="">{{ _("Browse by county…") }}</option>
+              {%- for c in config.NM_COUNTIES %}
+              <option value="nmbgmr_counties:{{ c }}">{{ c }}</option>
+              {%- endfor %}
+            </select>
+            <noscript><button type="submit">{{ _("Go") }}</button></noscript>
+          </form>
+        </div>
       </div>
 
       <div class="col">
         <h2 class="section-title">{{ _("Explore by topic") }}</h2>
-        <div class="nmbgmr-cardgrid">
+        <div class="nmbgmr-topic-cards">
           {#- Icons: 96 px copies of scripts/community_logos (static/images/communities). #}
           {%- for slug, title, blurb in topics %}
-          <a class="nmbgmr-card topic" href="/communities/{{ slug }}" title="{{ _(blurb) }}">
+          {%- set n = front.communities.get(slug) if front else 0 %}
+          <a class="nmbgmr-card topic" href="/communities/{{ slug }}">
             <img src="{{ url_for('static', filename='images/communities/' ~ slug ~ '.png') }}" alt="" width="32" height="32">
-            <span class="name">{{ _(title) }}</span>
-            <span class="count" data-community="{{ slug }}"></span>
+            <span class="name">{{ _(title) }}{% if n %} <span class="count">{{ num(n) }}</span>{% endif %}</span>
+            <span class="desc">{{ _(blurb) }}</span>
           </a>
           {%- endfor %}
+          {%- set n = front.communities.get("nmbgmr-data") if front else 0 %}
+          <a class="nmbgmr-card topic data" href="/communities/nmbgmr-data">
+            <img src="{{ url_for('static', filename='images/communities/nmbgmr-data.png') }}" alt="" width="32" height="32">
+            <span class="name">{{ _("Data & live data services") }}{% if n %} <span class="count">{{ num(n) }}</span>{% endif %}</span>
+            <span class="desc">{{ _("Datasets and live water and well data (APIs).") }}</span>
+          </a>
         </div>
-        <a class="more" href="/communities/nmbgmr">{{ _("All NMBGMR publications") }} &rarr;</a>
+        <a class="more" href="/communities">{{ _("All communities") }} &rarr;</a>
       </div>
 
       <div class="col">
         <h2 class="section-title">{{ _("Recently published") }}</h2>
-        {#- Most recently published (by publication date), from /api/nmbgmr/recent. #}
-        <div class="nmbgmr-cardgrid nmbgmr-recent-cards" id="nmbgmr-recent"></div>
+        {%- if front and front.recent %}
+        <div class="nmbgmr-cardgrid nmbgmr-recent-cards">
+          {%- for c in front.recent %}
+          <a class="nmbgmr-card pub" href="{{ c.url }}">
+            <span class="cover">
+              {%- if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy">
+              {%- else %}<span class="plain">{{ c.series or "" }} {{ c.number or "" }}</span>{% endif -%}
+            </span>
+            <span class="num">{{ c.series or "" }} {{ c.number or "" }}</span>
+            <span class="t">{{ c.title }}</span>
+            <span class="y">{{ c.year }}</span>
+          </a>
+          {%- endfor %}
+        </div>
+        {%- else %}
+        <p class="nmbgmr-unavailable">
+          {{ _("The latest publications can't be listed right now.") }}
+          <a href="/search">{{ _("Browse all publications") }} &rarr;</a>
+        </p>
+        {%- endif %}
         <a class="more" href="/search">{{ _("Search everything") }} &rarr;</a>
       </div>
 
     </div>
   </div>
 </section>
-<script>
-  (function () {
-    if (!window.fetch) { return; }
-    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
-    function get(u) { return fetch(u, { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
-    function fmt(n) { return Number(n).toLocaleString(); }
-
-    // Recently published: small covers (or a series/number block when there's no cover).
-    get("/api/nmbgmr/recent?size=4").then(function (d) {
-      var ul = document.getElementById("nmbgmr-recent");
-      if (!ul || !d || !d.hits.length) { return; }
-      ul.innerHTML = d.hits.map(function (c) {
-        var cover = c.thumb ? '<img src="' + esc(c.thumb) + '" alt="" loading="lazy">'
-          : '<span class="plain">' + esc(c.series || "") + " " + esc(c.number || "") + "</span>";
-        return '<a class="nmbgmr-card pub" href="' + esc(c.url) + '"><span class="cover">' + cover + '</span>' +
-          '<span class="num">' + esc((c.series || "") + " " + (c.number || "")) + '</span>' +
-          '<span class="t">' + esc(c.title) + '</span><span class="y">' + esc(c.year) + "</span></a>";
-      }).join("");
-    });
-
-    // Numbers: the strip under the hero and the per-series / per-topic counts.
-    var KEY = "nmbgmr-front-stats", TTL = 3600 * 1000;
-    var slugs = [].map.call(document.querySelectorAll("[data-community]"), function (e) { return e.dataset.community; });
-    function show(d) {
-      var set = function (k, v) { var e = document.querySelector('[data-stat="' + k + '"]'); if (e && v != null) { e.textContent = v; } };
-      set("years", new Date().getFullYear() - 1946);
-      if (d.records) {
-        set("records", fmt(d.records));
-        if (d.mapped != null) { set("mapped", Math.round(100 * d.mapped / d.records) + "%"); }
-        if (d.fulltext != null) { set("fulltext", fmt(d.fulltext)); }
-      }
-      [].forEach.call(document.querySelectorAll("[data-series]"), function (e) {
-        var n = (d.series || {})[e.dataset.series]; if (n) { e.textContent = fmt(n) + (n === 1 ? " publication" : " publications"); }
-      });
-      [].forEach.call(document.querySelectorAll("[data-community]"), function (e) {
-        var n = (d.communities || {})[e.dataset.community]; if (n) { e.textContent = fmt(n) + (n === 1 ? " record" : " records"); }
-      });
-    }
-    show({});
-    try {
-      var cached = JSON.parse(sessionStorage.getItem(KEY) || "null");
-      if (cached && Date.now() - cached.at < TTL) { show(cached); return; }
-    } catch (e) {}
-    var q = encodeURIComponent("_exists_:custom_fields.nmbgmr\\:fulltext");
-    Promise.all([
-      get("/api/records?size=1"),
-      get("/api/nmbgmr/map-search?size=1&precision=all"),
-      get("/api/records?size=1&q=" + q),
-    ].concat(slugs.map(function (s) { return get("/api/communities/" + s + "/records?size=1"); }))).then(function (res) {
-      var d = { at: Date.now(), series: {}, communities: {} };
-      if (res[0]) {
-        d.records = res[0].hits.total;
-        ((res[0].aggregations || {}).nmbgmr_series || { buckets: [] }).buckets.forEach(function (b) { d.series[b.key] = b.doc_count; });
-      }
-      if (res[1]) { d.mapped = res[1].total; }
-      if (res[2]) { d.fulltext = res[2].hits.total; }
-      slugs.forEach(function (s, i) { var r = res[3 + i]; if (r) { d.communities[s] = r.hits.total; } });
-      show(d);
-      try { sessionStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
-    });
-  })();
-</script>
 {%- endblock intro_section %}
 
 {#- The stock featured-communities carousel and "Recent uploads" list repeat the topics and

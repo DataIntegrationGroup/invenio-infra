@@ -1,6 +1,6 @@
 """Map search: an API endpoint with a bounding-box filter, and the page that uses it.
 
-UI:   GET /map-search, /series, /series/<slug>, /authors/<name>   (catalog.py)
+UI:   GET /map-search, /series, /series/<slug>, /authors, /authors/<name>   (catalog.py)
       GET /place?lat=..&lon=..   what we know about a point (place.py)
 API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=intersects&q=...
       GET|PUT /api/nmbgmr/fulltext/<record id>   (PDF text for full-text search; admins)
@@ -53,6 +53,7 @@ def create_ui_blueprint(app):
     # Publication catalog: series pages and author pages (catalog.py).
     bp.add_url_rule("/series", "series_index", catalog.series_index)
     bp.add_url_rule("/series/<slug>", "series", catalog.series_page)
+    bp.add_url_rule("/authors", "authors", catalog.authors_index)
     bp.add_url_rule("/authors/<path:name>", "author", catalog.author_page)
     # "Ask the library" (ask.py): Gemini answers citing the publications
     bp.add_url_rule("/ask", "ask", ask.ask_page)
@@ -67,7 +68,9 @@ def create_ui_blueprint(app):
 def finalize_app(app):
     """Add "Map search" to the main menu, after Communities; hook in full-text indexing."""
     fulltext.install()
-    # Main menu: Search, Map search, Series, Communities, Ask the library, About. Communities is
+    # Front page numbers and recently published, rendered on the server (catalog.front_page).
+    app.jinja_env.globals["nmbgmr_front"] = catalog.front_page
+    # Main menu: Search, Map search, Series, Authors, Communities, Ask the library, About. Communities is
     # registered by invenio-communities (order 1); registering it again just reorders it.
     current_menu.submenu("main.search").register(endpoint="invenio_search_ui.search", text=_("Search"), order=0)
     current_menu.submenu("main.map_search").register(
@@ -76,6 +79,7 @@ def finalize_app(app):
         order=1,
     )
     current_menu.submenu("main.series").register(endpoint="nmbgmr_site.series_index", text=_("Series"), order=2)
+    current_menu.submenu("main.authors").register(endpoint="nmbgmr_site.authors", text=_("Authors"), order=2.5)
     current_menu.submenu("main.communities").register(
         endpoint="invenio_communities.communities_frontpage", text=_("Communities"), order=3)
     current_menu.submenu("main.ask").register(

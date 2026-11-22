@@ -25,6 +25,8 @@
     </form>
     <p class="map-search-link">
       <a href="/map-search"><i class="map outline icon"></i>{{ _("or find publications on a map") }} &rarr;</a>
+      {#- Researchers' question: can I cite this? Bureau publications carry DOIs (10.58799). #}
+      <a href="/help/cite" class="cite"><i class="quote left icon"></i>{{ _("Citable, with DOIs: how to cite") }} &rarr;</a>
       {%- if config.get("NMBGMR_ASK_ENABLED") %}
       <a href="/ask" style="margin-left:1.2rem"><i class="comments outline icon"></i>{{ _("or ask the library a question") }} &rarr;</a>
       {%- endif %}
