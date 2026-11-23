@@ -123,7 +123,6 @@
     record: {{ _('record') | tojson }}, records: {{ _('records') | tojson }}, showing: {{ _('showing') | tojson }},
     within: {{ _('entirely inside the area') | tojson }}, touching: {{ _('touching the area') | tojson }},
     anyRegion: {{ _('with a mapped or county-level region') | tojson }}, footprint: {{ _('with a mapped footprint') | tojson }},
-    hint: {{ _('Draw an area, search this view or enter keywords to include reports located by county.') | tojson }},
     noSeries: {{ _('Choose at least one series.') | tojson }}, county: {{ _('county-level') | tojson }},
     countyTip: {{ _('Located by the counties it covers, not a mapped footprint') | tojson }},
     place: {{ _('What do we know about this place?') | tojson }},
@@ -264,9 +263,10 @@
     if (!state.series.length) {
       render([], false); summaryEl.textContent = T.noSeries; moreBtn.style.display = "none"; return;
     }
-    // Statewide with no keywords, county-level regions would just tile the state: show the
-    // mapped footprints, and bring in county-level records once there's an area or a query.
-    const withApprox = state.approx && !!(state.bbox || state.q);
+    // The checkbox alone decides whether county-level (approximate) records are included, so
+    // the statewide view (Reset) and an area covering the state give the same count. Their
+    // county outlines are only drawn on hover, so they don't tile the map.
+    const withApprox = state.approx;
     const params = new URLSearchParams({ relation: state.relation, page: state.page, size: state.size,
                                          precision: withApprox ? "all" : "footprint" });
     if (state.bbox) { params.set("bbox", state.bbox.join(",")); }
@@ -286,7 +286,7 @@
       const shown = resultsEl.children.length;
       const where = state.bbox ? (state.relation === "within" ? T.within : T.touching) : (withApprox ? T.anyRegion : T.footprint);
       summaryEl.textContent = d.total + " " + (d.total === 1 ? T.record : T.records) + " " + where +
-        (shown < d.total ? " (" + T.showing + " " + shown + ")" : "") + (!withApprox && state.approx ? ". " + T.hint : "");
+        (shown < d.total ? " (" + T.showing + " " + shown + ")" : "");
       moreBtn.style.display = shown < d.total ? "" : "none";
       if (!append && !state.bbox && features.length) {
         map.fitBounds(boundsOf(features.map((f) => f.geometry)), { padding: 40, maxZoom: 9, duration: 600 });

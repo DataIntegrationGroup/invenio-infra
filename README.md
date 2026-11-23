@@ -184,8 +184,9 @@ year range. Overlays from the NMBGMR map portal (state geologic map 1:500,000, c
 quadrangles) are drawn from its ArcGIS `export` endpoint. Reports, bulletins and circulars
 have no mapped footprint, so the importer gives them a **county-level** region (the outline of
 the counties they name, `nmbgmr:region_precision = county`). Map search lists those with an
-"approximate" label and outlines them only on hover; statewide with no keywords it shows
-mapped footprints only. Record pages draw county-level regions dashed, with a note.
+"approximate" label and outlines them only on hover, statewide too (the "Include county-level
+locations" box alone hides them, so Reset and a statewide area give the same count). Record
+pages draw county-level regions dashed, with a note.
 
 ## Full-text search
 

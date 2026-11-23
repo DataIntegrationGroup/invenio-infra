@@ -155,8 +155,8 @@ submitted to (section 5).
 Geologic maps have **mapped footprints**. Reports, bulletins and circulars usually have only a
 **county-level** region (the outline of the counties they name, or that their PDF text keeps
 naming). Those are listed as *approximate* and outlined only on hover; untick *Include
-county-level locations* to hide them. With no keywords, a statewide view shows mapped
-footprints only.
+county-level locations* to hide them. The count is the same for the statewide view (after
+*Reset*) and for an area drawn around the whole state.
 
 Click an empty spot on the map and choose **What do we know about this place?** to get a place
 page.
