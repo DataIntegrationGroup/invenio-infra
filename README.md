@@ -469,6 +469,7 @@ than as a list.
 |---|---|
 | `--series ofr,bulletin,...` / `--numbers 48,615` | limit to series / specific numbers |
 | `--update` | refresh metadata of already-imported records (regions, abstracts, rights, DOIs) |
+| `--existing-only` | skip publications not yet imported instead of creating them (no GeoInfo fetch for them). `--update --existing-only` refreshes what's there and imports nothing new. Needs `INVENIO_URL` even with `--dry-run` |
 | `--fulltext` | extract PDF text, page by page, for records that have none or have it without page numbers (`--no-fulltext` skips extraction on import) |
 | `--refresh-undated` | re-read only records stored with a placeholder date range |
 | `--set-rights` | add the rights statement to imported records that have none (in place, no GeoInfo crawl; retries dropped connections, safe to re-run) |
@@ -496,6 +497,8 @@ files move at datacenter speed:
 ```bash
 INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --count 10000
 kubectl -n invenio logs -f job/geoinfo-import
+# refresh the metadata of every imported record, without importing new ones:
+INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --update --existing-only --count 10000
 # backfill county-level regions and PDF text for records imported earlier:
 INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --update --fulltext --count 10000
 ```

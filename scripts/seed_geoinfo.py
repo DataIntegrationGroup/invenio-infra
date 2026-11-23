@@ -2487,7 +2487,13 @@ def import_one(inv, series_key, number, args):
     s = SERIES[series_key]
     label = f"{s['name']} {number}"
     url = s["details"].format(number=number)
-    existing = inv.find_imported(url) if inv else None
+    lookup = inv or getattr(args, "lookup", None)  # --dry-run --existing-only: read-only lookup
+    existing = lookup.find_imported(url) if lookup else None
+    if args.existing_only and not existing:
+        # Checked before the GeoInfo fetch: a full --update --existing-only run reads only the
+        # pages of records that are in Invenio.
+        print(f"- {label}: not imported; skipped (--existing-only)")
+        return "not imported"
     try:
         pub = fetch_publication(series_key, number)
     except Exception as e:  # noqa: BLE001
@@ -2600,6 +2606,9 @@ def main():
                     help="first delete unpublished drafts left by earlier failed imports")
     ap.add_argument("--update", action="store_true",
                     help="refresh metadata and custom fields of already-imported records in place")
+    ap.add_argument("--existing-only", action="store_true",
+                    help="only touch publications already imported; skip (don't create) the rest. "
+                         "With --update: refresh existing records without importing new ones")
     ap.add_argument("--fulltext", action="store_true",
                     help="also extract PDF text for already-imported records that have none")
     ap.add_argument("--no-fulltext", action="store_true",
@@ -2664,6 +2673,12 @@ def main():
             print(f"deleted {inv.cleanup_drafts()} leftover drafts")
         for c in [UMBRELLA] + TOPICS + [DATA_COMMUNITY]:
             print(f"community {c['slug']}: {inv.ensure_community(c)}")
+    elif args.existing_only:
+        # A dry run writes nothing, but needs the instance to tell imported from not imported.
+        base = os.environ.get("INVENIO_URL")
+        if not base:
+            sys.exit("--existing-only needs INVENIO_URL, also with --dry-run (to look up what is imported)")
+        args.lookup = Invenio(base, os.environ.get("INVENIO_TOKEN"))
 
     if args.data_services:
         if not inv:
@@ -2716,7 +2731,8 @@ def main():
 
     verb = "previewed" if args.dry_run else "created"
     print(f"\ndone: {totals.get('created', 0)} {verb}, {totals.get('updated', 0)} updated, "
-          f"{totals.get('skipped', 0)} already imported, {totals.get('failed', 0)} failed")
+          f"{totals.get('skipped', 0)} already imported, {totals.get('failed', 0)} failed"
+          + (f", {totals['not imported']} not imported (skipped)" if totals.get("not imported") else ""))
 
 
 if __name__ == "__main__":
