@@ -185,6 +185,8 @@ send people who phone in asking "what's under my property?"
 Use it to answer phone and e-mail requests: send the PDF, or the link (anyone can open it;
 `?print=1` opens the print dialog straight away).
 
+![Printable place report for Socorro](screenshots/place-report.png)
+
 ### Groundwater since a publication
 
 Record pages of publications in **Hydrogeology & Water Resources** or **Data & Web Services**
@@ -199,6 +201,8 @@ with water-level records inside the record's region. It then shows:
 Weaver combines the Bureau's own monitoring network with other agencies'. A report from 1985
 then sits next to what the aquifer has done since. For county-level regions the wells are in
 the same counties, not necessarily the study area, and the section says so.
+
+![Groundwater since publication on Bulletin 162](screenshots/water-panel.png)
 
 ### Ask the library
 
@@ -696,6 +700,8 @@ and full text. Bots are flagged as machine traffic.
 - the most downloaded and most viewed publications, last 30 days or all time;
 - Ask the library questions per day, and, for **administrators only**, the latest questions
   (text and time, no user, kept 30 days).
+
+![Usage dashboard](screenshots/usage.png)
 
 **Download CSV** gives one row per publication with its all-time views and downloads: the
 figures for annual reports and grant applications.
