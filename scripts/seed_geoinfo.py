@@ -2023,15 +2023,41 @@ def default_preview(sizes, series_name):
     return (pdfs[0] if pdfs else None) or cover
 
 
+# The sheet GeoInfo puts in front of New Mexico Geology articles: title, ISSN, "Download from:
+# https://geoinfo.nmt.edu/...", the journal blurb and the Bureau logo. The same for every
+# article, so the cover is the page after it.
+GEOINFO_COVER_SHEET = re.compile(r"Download\s+from:\s*https?://geoinfo\.nmt\.edu", re.I)
+
+
+BLANK_FILLER = re.compile(r"intentionally\s+(?:been\s+)?left\s+blank", re.I)
+
+
+def cover_page_index(doc):
+    """The page to show as the cover: 0, or past GeoInfo's generated cover sheet and any
+    "This page is intentionally left blank" filler after it."""
+    def page_text(i):
+        try:
+            return doc[i].get_textpage().get_text_range() or ""
+        except Exception:  # noqa: BLE001
+            return ""
+    if len(doc) < 2 or not GEOINFO_COVER_SHEET.search(page_text(0)):
+        return 0
+    i = 1
+    while i < len(doc) - 1 and BLANK_FILLER.search(page_text(i)) and len(page_text(i).split()) < 40:
+        i += 1
+    return i
+
+
 def render_cover(content, width=500):
-    """Page 1 of a PDF as a JPEG cover (bytes), or None (no pypdfium2/Pillow, or unreadable)."""
+    """The title page of a PDF as a JPEG cover (bytes): page 1, or page 2 behind GeoInfo's
+    cover sheet. None without pypdfium2/Pillow, or for an unreadable PDF."""
     try:
         import pypdfium2 as pdfium
     except ImportError:
         return None
     try:
         doc = pdfium.PdfDocument(content)
-        page = doc[0]
+        page = doc[cover_page_index(doc)]
         w, _ = page.get_size()
         img = page.render(scale=min(width / w, 4)).to_pil().convert("RGB")
         img.thumbnail((width, int(width * 1.6)))
@@ -2268,17 +2294,18 @@ class Invenio:
         s, p = self.call("GET", f"/nmbgmr/fulltext/{rid}?text=1", timeout=300)
         return (p.get("text") or "") if s == 200 and isinstance(p, dict) else ""
 
-    def ensure_cover(self, rid, max_mb=150):
+    def ensure_cover(self, rid, max_mb=150, force=False):
         """Render a cover from the main PDF's title page for a record whose files include no
-        cover image and that has none rendered yet. Returns "rendered", "has cover", "no pdf",
-        "failed" or None (endpoint not available)."""
+        cover image and that has none rendered yet (force: replace a rendered one). Returns
+        "rendered", "has cover", "no pdf", "failed" or None (endpoint not available)."""
         s, p = self.call("GET", f"/records/{rid}/files")
         entries = p.get("entries", []) if s == 200 and isinstance(p, dict) else []
         if any(re.match(r"cover\.(png|jpe?g|gif)$", e.get("key", ""), re.I) for e in entries):
             return "has cover"
-        s, _ = self.call("GET", f"/nmbgmr/cover/{rid}.jpg")
-        if s == 200:
-            return "has cover"
+        if not force:
+            s, _ = self.call("GET", f"/nmbgmr/cover/{rid}.jpg")
+            if s == 200:
+                return "has cover"
         pdfs = sorted((e for e in entries if e.get("key", "").lower().endswith(".pdf")
                        and (e.get("size") or 0) <= max_mb * 1024 * 1024), key=lambda e: -(e.get("size") or 0))
         if not pdfs:
@@ -2759,7 +2786,7 @@ def import_one(inv, series_key, number, args):
                 print(f"    ! {e}")
         if not args.no_covers:
             try:
-                state = inv.ensure_cover(rid)
+                state = inv.ensure_cover(rid, force=args.rerender_covers)
                 if state == "rendered":
                     print("    cover: rendered from the title page")
                 elif state is None:
@@ -2794,6 +2821,9 @@ def main():
     ap.add_argument("--existing-only", action="store_true",
                     help="only touch publications already imported; skip (don't create) the rest. "
                          "With --update: refresh existing records without importing new ones")
+    ap.add_argument("--rerender-covers", action="store_true",
+                    help="render the title-page cover again for the records processed, replacing the "
+                         "one rendered before (e.g. --existing-only --series nmg --rerender-covers)")
     ap.add_argument("--fulltext", action="store_true",
                     help="also extract PDF text for already-imported records that have none")
     ap.add_argument("--no-fulltext", action="store_true",

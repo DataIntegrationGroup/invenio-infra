@@ -64,7 +64,8 @@
     (function () {
       var files = {{ _files | tojson }};
       var isMap = {{ ((record_ui.get("custom_fields") or {}).get("nmbgmr:series") in ("Open-file Geologic Map", "Geologic Map")) | tojson }};
-      var T = {{ {"cover": _("Cover image"), "sheet": _("Map sheet (PDF)"), "report": _("Report (PDF)"),
+      var isArticle = {{ ((((record_ui.get("metadata") or {}).get("resource_type") or {}).get("id")) == "publication-article") | tojson }};
+      var T = {{ {"cover": _("Cover image"), "sheet": _("Map sheet (PDF)"), "report": _("Report (PDF)"), "article": _("Article (PDF)"),
                   "plate": _("Plate"), "appendix": _("Appendix (PDF)"), "pdf": _("PDF"),
                   "ppkx": _("ArcGIS Pro map package"), "mpk": _("ArcGIS map package (ArcMap)"),
                   "lpk": _("ArcGIS layer package"), "kmz": _("Google Earth (KMZ)"), "gis": _("GIS data (ZIP)"),
@@ -91,7 +92,7 @@
         if (/appendi(x|ces)/.test(n)) { return T.appendix; }
         if (/report|text|booklet/.test(n)) { return T.report; }
         if (/map|sheet/.test(n)) { return T.sheet; }
-        if (k === pdfs[0]) { return isMap ? T.sheet : T.report; }
+        if (k === pdfs[0]) { return isMap ? T.sheet : (isArticle ? T.article : T.report); }
         return T.pdf;
       }
       document.querySelectorAll("#file-list-table tbody tr td:first-child a[href*='/files/']").forEach(function (a) {
