@@ -13,7 +13,9 @@ Crawls https://geoinfo.nmt.edu (index + detail pages) for these series:
 samples each series evenly across its number range (1940s to today), maps every
 publication to InvenioRDM metadata (title, authors, year, abstract, NMBGMR DOI, link back
 to GeoInfo), fills the NMBGMR custom fields (series, number, counties, quadrangles, scale,
-physical description, revision date, region of interest), uploads its files, publishes it,
+physical description, revision date, region of interest, print editions), plus ISBNs,
+supersedes/companion relations, volume authors, co-publishers, STATEMAP funding and file
+captions (README "Sample data from GeoInfo"), uploads its files, publishes it,
 and adds it to communities: an umbrella "NMBGMR Publications" community plus topic
 communities chosen by keywords.
 
@@ -502,14 +504,55 @@ def parse_size(num, unit):
 
 
 def parse_files(page):
+    """The page's download table: URL, size, the table's Last Modified date and, when the page
+    also lists the file with a caption ("Map sheet with shaded relief -- includes map legend
+    and cross sections"), that caption as the file's description."""
     files = []
+    captions = file_captions(page)
     table = re.search(r'(?s)class="DirTable">(.*?)</table>', page)
     if table:
-        for href, num, unit in re.findall(
-                r'(?s)<a href="([^"]+)">[^<]*</a>.*?<td[^>]*>\s*([\d.]+)\s*<span[^>]*>\s*([KMG]?B)\s*</span>',
+        for href, num, unit, stamp in re.findall(
+                r'(?s)<a href="([^"]+)">[^<]*</a>.*?<td[^>]*>\s*([\d.]+)\s*<span[^>]*>\s*([KMG]?B)\s*</span>'
+                r'(?:\s*</td>\s*<td[^>]*>\s*(\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d\d(?::\d\d)?\s*[AP]M)\s*</td>)?',
                 table.group(1)):
-            files.append({"url": urllib.parse.urljoin(GEOINFO, href), "size": parse_size(num, unit)})
+            url = urllib.parse.urljoin(GEOINFO, href)
+            f = {"url": url, "size": parse_size(num, unit)}
+            modified = parse_stamp(stamp)
+            if modified:
+                f["modified"] = modified
+            if captions.get(url):
+                f["description"] = captions[url]
+            files.append(f)
     return files
+
+
+def parse_stamp(stamp):
+    """GeoInfo's "01/17/2025 08:22:47 AM" -> "2025-01-17T08:22:47" (local time, as shown)."""
+    if not stamp:
+        return None
+    stamp = re.sub(r"\s+", " ", stamp.strip())
+    for fmt in ("%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %I:%M %p"):
+        try:
+            return datetime.strptime(stamp, fmt).isoformat()
+        except ValueError:
+            pass
+    return None
+
+
+def file_captions(page):
+    """Download links captioned in words rather than by file name, e.g. GM pages'
+    '<li><a href="...GM80_MtTaylor.pdf">Map sheet with shaded relief</a> &mdash; includes map
+    legend and cross sections <em>(27.00 MB PDF)</em></li>': {absolute URL: caption}."""
+    out = {}
+    for href, inner in re.findall(r'(?s)<li[^>]*>\s*<a href="([^"]+)"[^>]*>(.*?)</li>', page):
+        url = urllib.parse.urljoin(GEOINFO, href)
+        name = urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(url).path))
+        if "/downloads/" not in url and "/docs/" not in url and not re.search(r"\.\w{2,4}$", name):
+            continue
+        caption = re.sub(r"\(\s*[\d.]+\s*[KMG]?B\b[^)]*\)", "", text(inner)).strip(" -—–,;")
+        if caption and caption.lower() != name.lower() and not re.fullmatch(r"(?i)download\w*", caption):
+            out[url] = caption
+    return out
 
 
 def parse_doi(page):
@@ -616,7 +659,7 @@ def parse_monograph(number, page):
     # prefix at all: "A, B, and C [eds], 2017" (Memoirs).
     by_m = re.search(r"(?s)<p(?:\s[^>]*)?>\s*(?:<strong>\s*By:?\s*</strong>\s*)?<strong>\s*"
                      r"(?:(?:Compiled|Edited)\s+)?(?:by:?\b)?(.*?)</strong>", content, re.I)
-    authors, year, physical = "", None, None
+    authors, year, physical, parts = "", None, None, []
     if by_m:
         byline = text(by_m.group(1))
         ym = re.search(r",?\s*\b((?:1[89]|20)\d\d)\b", byline)
@@ -646,11 +689,22 @@ def parse_monograph(number, page):
         body = re.sub(r"(?s)<figure.*?</figure>|<img[^>]*>", "", rest[:end])
         paras = re.findall(r"(?s)<p[^>]*>(.*?)</p>", body)
         paras = [p.strip() for p in paras if text(p)]
+        # A second byline for one part (Circular 209's "With an additional special emphasis
+        # on: <title>, <authors>, 2000, CDROM.") is a part with its authors, not abstract text.
+        for p in list(paras):
+            part = parse_part_byline(p)
+            if part:
+                parts.append(part)
+                paras.remove(p)
+                year = year or part["year"]
+                physical = physical or part["physical"]
         if paras:
             abstract = "".join(f"<p>{p}</p>" for p in paras)
     scale_m = re.search(r"scale\s*1\s*:\s*([\d,]+)", text(by_m.group(1)) if by_m else "", re.I)
     return {"title": title, "authors": authors, "year": year, "abstract": abstract,
-            "physical": physical,
+            "physical": physical, "parts": parts,
+            # "Edited by ..." (the prefix is dropped from the authors); "[eds]" stays in them.
+            "edited": bool(by_m and re.search(r"(?i)\bedited\b", by_m.group(0))),
             "scale": int(scale_m.group(1).replace(",", "")) if scale_m else None}
 
 
@@ -670,6 +724,276 @@ def parse_order_url(page):
     """Link to the NMBGMR bookstore cart for a printed / CD copy, if the item is sold."""
     m = re.search(r'href="(/publications/cart/home\.cfml\?Code=[^"]+)"', page)
     return urllib.parse.urljoin(GEOINFO, html.unescape(m.group(1))) if m else None
+
+
+# ---------------------------------------------------------------- more page metadata
+
+ISBN_RE = re.compile(r"ISBN(?:-1[03])?\s*:?\s*((?:97[89][\s-]?)?\d[\d\s-]{7,14}[\dXx])")
+
+
+def valid_isbn(raw):
+    """Checksum test, so a typo on a page doesn't make Invenio reject the whole record."""
+    d = re.sub(r"[\s-]", "", raw).upper()
+    if len(d) == 10 and re.fullmatch(r"\d{9}[\dX]", d):
+        return sum((10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(d)) % 11 == 0
+    if len(d) == 13 and d.isdigit():
+        return sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(d)) % 10 == 0
+    return False
+
+
+def parse_isbns(page):
+    """ISBNs printed with the bookstore items (GM 80 lists the same one per format): unique,
+    as printed (hyphenated), checksum-valid only."""
+    out = {}
+    for raw in ISBN_RE.findall(page_content(page)):
+        isbn = re.sub(r"\s+", "", raw).strip("-")
+        if valid_isbn(isbn):
+            out.setdefault(re.sub(r"-", "", isbn).upper(), isbn)
+    return list(out.values())
+
+
+def page_content(page):
+    """The publication part of a page: PageContent up to the site-wide sidebar boxes."""
+    start = page.find('<div id="PageContent">')
+    content = page[start:] if start >= 0 else page
+    for marker in ("Job Openings", "Postcards from the Field", "<footer"):
+        end = content.find(marker)
+        if end > 0:
+            content = content[:end]
+    return content
+
+
+def _product_region(page):
+    """The bookstore block under the description: from the end of the PubDescription (or the
+    start of the page content) up to the downloads."""
+    content = page_content(page)
+    desc = content.find('name="PubDescription"')
+    start = content.find("InstanceEndEditable", desc) if desc >= 0 else 0
+    region = content[max(start, 0):]
+    ends = [i for i in (region.find("Also available"), region.find('class="DirTable"'),
+                        region.find('name="download'), region.find('id="download'))
+            if i > 0]
+    return region[:min(ends)] if ends else region
+
+
+def parse_editions(page):
+    """Formats sold by the bookstore, one per cart link: [{code, isbn, price, format}].
+    GM 80: GM00080F "One 62\" x 44\" folded sheet + 66 page booklet" and GM00080R (rolled);
+    B-162: B00162, $10.00, "CD or DVD-ROM format". The price is GeoInfo's at import time."""
+    region = _product_region(page)
+    links = list(re.finditer(r'href="/publications/cart/home\.cfml\?Code=([^"&]+)"', region))
+    editions = []
+    for i, m in enumerate(links):
+        before = region[links[i - 1].end() if i else 0:m.start()]
+        after = region[m.end():links[i + 1].start() if i + 1 < len(links) else len(region)]
+        if i + 1 < len(links):  # the next item's own heading ("<strong>GM00080R</strong>")
+            nxt = after.rfind('<div class="smallertext"')
+            after = after[:nxt] if nxt >= 0 else after
+            nxt = after.rfind("<div><strong>")
+            after = after[:nxt] if nxt >= 0 else after
+        price_m = list(re.finditer(r"<strong>\s*\$\s*([\d,]+(?:\.\d\d)?)\s*</strong>", before[-600:]))
+        isbns = [i_ for i_ in ISBN_RE.findall(before) if valid_isbn(i_)]
+        formats = [html.unescape(t) for t in re.findall(r'<img[^>]+title="([^"]*format[^"]*)"', after, re.I)]
+        for em in re.findall(r"(?s)<em>(.*?)</em>", after):
+            note = text(em)
+            if note and not re.search(r"(?i)supersed|also available|free download", note):
+                formats.append(note)
+        edition = {
+            "code": urllib.parse.unquote(html.unescape(m.group(1))).strip(),
+            "isbn": re.sub(r"\s+", "", isbns[-1]) if isbns else None,
+            "price": price_m[-1].group(1).replace(",", "") if price_m else None,
+            "format": "; ".join(dict.fromkeys(formats)) or None,
+        }
+        editions.append({k: v for k, v in edition.items() if v})
+    return editions
+
+
+# References to other Bureau publications: "OFR-591", "Bulletin-162", "Memoirs 46 and 47",
+# "B-162". Single letters only with a hyphen ("B-162", not the "C" in "C. E. Chapin 1989").
+_SERIES_REF = re.compile(
+    r"\b(Open[- ]file\s+Reports?|OFR|OF-GM|Open[- ]file\s+Geologic\s+Maps?|Bulletins?|Circulars?|"
+    r"Memoirs?|GM|[BCM](?=-\d))[\s-]*(?:no\.\s*)?(\d+[A-Z]?(?:\s*(?:,|and|&)\s*\d+[A-Z]?)*)\b")
+_SERIES_WORD = {"open-file report": "ofr", "open file report": "ofr", "ofr": "ofr", "of-gm": "ofgm",
+                "open-file geologic map": "ofgm", "open file geologic map": "ofgm", "bulletin": "bulletin",
+                "b": "bulletin", "circular": "circular", "c": "circular", "memoir": "memoir", "m": "memoir",
+                "gm": "gm"}
+_RELATION_CUES = [  # (sentence pattern, relation from this record's side)
+    (re.compile(r"(?i)\bsuperseded\s+by\b"), "isobsoletedby"),
+    (re.compile(r"(?i)\bsupersedes\b|\breplaces\b"), "obsoletes"),
+    (re.compile(r"(?i)\bcompanion\b|\bare a set\b|\bset includes\b|\bpart of (?:a|the) set\b"), "other"),
+]
+
+
+def pub_url(series_key, number):
+    return SERIES[series_key]["details"].format(number=number)
+
+
+def _pub_from_href(href):
+    """GeoInfo publication link -> (series key, number), or None."""
+    path = urllib.parse.urlparse(urllib.parse.urljoin(GEOINFO, html.unescape(href)))
+    if path.netloc and path.netloc != urllib.parse.urlparse(GEOINFO).netloc:
+        return None
+    full = path.path + ("?" + path.query if path.query else "")
+    m = re.search(r"/openfile/details\.cfml\?Volume=([\w-]+)", full, re.I)
+    if m and "/ofgm/" not in full:
+        return "ofr", m.group(1)
+    m = re.search(r"/ofgm/details\.cfml\?volume=(\d+[A-Za-z]?)", full, re.I)
+    if m:
+        return "ofgm", m.group(1)
+    m = re.search(r"/(?:monographs/(bulletins|circulars|memoirs)|maps/geologic/(gm))/(\d+[A-Za-z]?)/", full)
+    if m:
+        return {"bulletins": "bulletin", "circulars": "circular", "memoirs": "memoir"}.get(m.group(1), "gm"), m.group(3)
+    return None
+
+
+def _pubs_in_text(sentence):
+    out = []
+    for word, nums in _SERIES_REF.findall(sentence):
+        key = _SERIES_WORD.get(re.sub(r"\s+", " ", word.lower()).rstrip("s").replace("open file", "open-file"))
+        key = key or _SERIES_WORD.get(re.sub(r"\s+", " ", word.lower()))
+        if key:
+            out += [(key, n) for n in re.findall(r"\d+[A-Z]?", nums)]
+    return out
+
+
+def parse_relations(page, series_key, number):
+    """Supersedes / superseded by / companion and set relations to other Bureau publications,
+    from links and series references in the sentences that state them:
+    B-162 "Supersedes OFR-591" -> [("obsoletes", <OFR 591 URL>)], OFR 591 "Superseded by
+    Bulletin-162" -> isobsoletedby, M-46 "This set includes Bulletin 131, and Memoirs 46 and 47.
+    Bulletin 134 is a companion to this set." -> other."""
+    content = re.sub(r"(?s)<(script|style).*?</\1>|<!--.*?-->", "", page_content(page))
+    self_key = (series_key, str(number).lstrip("0") or "0")
+    found = {}
+    for block in re.split(r"(?i)</p>|</div>|</li>|<br\s*/?>|</h\d>", content):
+        if not re.search(r"(?i)supersed|replaces|companion|\bset\b", text(block)):
+            continue
+        for sentence in re.split(r"(?<=[.;])\s+(?=[A-Z<])", block):
+            plain = text(sentence)
+            relation = next((rel for pat, rel in _RELATION_CUES if pat.search(plain)), None)
+            if not relation:
+                continue
+            refs = [_pub_from_href(h) for h in re.findall(r'href="([^"]+)"', sentence)]
+            refs = [r for r in refs if r] + _pubs_in_text(plain)
+            for key, num in refs:
+                if (key, num.lstrip("0") or "0") == self_key:
+                    continue
+                found.setdefault(pub_url(key, num), relation)
+    return [(rel, url) for url, rel in found.items()]
+
+
+BUREAU_NAME = re.compile(r"(?i)bureau of (?:geology|mines)|\bNMBGMR\b|\bNMBMMR\b")
+# Series of other publishers a Bureau publication also appears in: "NMBGMR, Memoir 50 and NMGS
+# Special Publication 13".
+_CO_SERIES = re.compile(
+    r"\b(NMGS|New Mexico Geological Society|USGS|U\.\s?S\. Geological Survey)\s+"
+    r"(Special Publication|Guidebook|Professional Paper|Bulletin|Open-File Report|Circular)\s+(?:no\.\s*)?([\w.-]*\d[\w.-]*)")
+
+
+def parse_copublication(page):
+    """Co-publishers ("published jointly by the New Mexico Bureau of Geology & Mineral
+    Resources and the New Mexico Geological Society") and other series numbers ("NMGS Special
+    Publication 13"): (publishers other than the Bureau, ["NMGS Special Publication 13"])."""
+    plain = text(_pub_description(page_content(page)))
+    publishers = []
+    for m in re.finditer(r"(?i)\b(?:(?:co-?)?published|produced)\s+jointly\s+(?:by|with)\s+(.+?)(?:\.(?:\s|$)|$)|"
+                         r"\bco-?published\s+(?:by|with)\s+(.+?)(?:\.(?:\s|$)|$)", plain):
+        names = re.split(r",\s*(?:and\s+)?|\s+and\s+(?=the\b|[A-Z])", m.group(1) or m.group(2))
+        for name in names:
+            name = re.sub(r"(?i)^the\s+", "", name.strip(" ,.;"))
+            if name and not BUREAU_NAME.search(name) and name not in publishers:
+                publishers.append(name)
+    series = []
+    for org, kind, num in _CO_SERIES.findall(plain):
+        org = "NMGS" if org.startswith("New Mexico") else ("USGS" if org.startswith("U") else org)
+        label = f"{org} {kind} {num.rstrip('.')}"
+        if label not in series:
+            series.append(label)
+    return publishers, series
+
+
+def _split_title_authors(entry):
+    """'Petroleum Geology — Ronald F. Broadhead' -> ("Petroleum Geology", "Ronald F. Broadhead")."""
+    parts = re.split(r"\s+[—–\u0097]\s+|\s+--\s+", entry, maxsplit=1)
+    if len(parts) != 2:
+        return None
+    title, authors = (p.strip(" ,.;") for p in parts)
+    people = parse_authors(authors)
+    # Every name has a given name or initials: rules out "Title — a subtitle" lists.
+    if not title or not people or any(p["person_or_org"].get("type") != "personal"
+                                      or not p["person_or_org"].get("given_name") for p in people):
+        return None
+    return title, authors
+
+
+def parse_contents(page):
+    """Volumes or chapters listed with their authors in the description, e.g. Memoir 50's
+    '<ol style="list-style:upper-alpha;"><li><strong>Petroleum Geology</strong> &mdash;
+    <em>Ronald F. Broadhead</em></li>...': [{label, title, authors}]."""
+    desc = _pub_description(page_content(page))
+    contents = []
+    for ol in re.finditer(r"(?s)<(ol|ul)([^>]*)>(.*?)</\1>", desc):
+        alpha = "alpha" in ol.group(2)
+        items = []
+        for i, li in enumerate(re.findall(r"(?s)<li[^>]*>(.*?)</li>", ol.group(3))):
+            parsed = _split_title_authors(text(li))
+            if parsed:
+                label = (chr(ord("A") + i) if "upper" in ol.group(2) else chr(ord("a") + i)) if alpha else None
+                items.append({"label": label, "title": parsed[0], "authors": parsed[1]})
+        if len(items) >= 2:  # a list of parts, not one stray dash
+            contents += items
+    return contents
+
+
+def parse_part_byline(para_html):
+    """A second byline for a part of the publication, as on Circular 209: "With an additional
+    special emphasis on: The Morrow Play, Adam Rewis and Brian S. Brister, 2000, CDROM.
+    (see documentation)" -> {"title", "authors", "year", "physical"} or None."""
+    t = re.sub(r"\(\s*see [^)]*\)", "", text(para_html)).strip()
+    m = re.match(r"(?i)^with\s+(?:an?\s+)?(?:additional\s+)?(?:special\s+)?"
+                 r"(?:emphasis|section|chapter|part|contribution|appendix)\w*\b[^:]*:\s*(.+)$", t)
+    if not m:
+        return None
+    rest = m.group(1).strip(" .")
+    year = physical = None
+    ym = re.search(r",\s*((?:1[89]|20)\d\d)\b\s*,?\s*(.*)$", rest)
+    if ym and _plausible_year(ym.group(1)):
+        year, physical = ym.group(1), ym.group(2).strip(" ,.") or None
+        rest = rest[:ym.start()]
+    title, _, authors = rest.partition(", ")
+    if not authors or not parse_authors(authors):
+        return None
+    return {"title": title.strip(), "authors": authors.strip(), "year": year, "physical": physical}
+
+
+STATEMAP_FUNDING = {
+    "funder": {"name": "U.S. Geological Survey"},
+    "award": {"title": {"en": "STATEMAP (National Cooperative Geologic Mapping Program)"}},
+}
+GIS_EXTENSIONS = {".mpk": "ArcGIS map package", ".ppkx": "ArcGIS Pro project package",
+                  ".lpk": "ArcGIS layer package", ".lpkx": "ArcGIS Pro layer package",
+                  ".gdb": "file geodatabase", ".kmz": "Google Earth KMZ", ".shp": "shapefile"}
+
+
+def parse_notes(page, series_key, files):
+    """Statements on the page that apply to this publication: STATEMAP funding ("cooperatively
+    funded by the USGS through the STATEMAP program"), the open-file peer-review caveat and the
+    GIS formats (with GeoInfo's GeMS data-model note when the map ships GIS data)."""
+    plain = text(page_content(page))
+    funded = bool(re.search(r"(?i)funded\b[^.]{0,120}\bSTATEMAP\b", plain))
+    review = None
+    if series_key == "ofgm" and re.search(r"(?i)not undergone the highest level of external peer review", plain):
+        review = ("This is an Open-file Geologic Map: it has not undergone the highest level of external "
+                  "peer review, so that the geologic information is available as soon as possible. "
+                  "It is presented \"as is\".")
+    gis = []
+    for f in files:
+        name = urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path)).lower()
+        ext = ".gdb" if re.search(r"\.gdb(?:\.zip)?$|gdb\.zip$", name) else os.path.splitext(name)[1]
+        if ext in GIS_EXTENSIONS and GIS_EXTENSIONS[ext] not in gis:
+            gis.append(GIS_EXTENSIONS[ext])
+    gems = bool(gis) and bool(re.search(r"(?i)GeMS compliant geodatabase", plain))
+    return {"statemap": funded, "review": review, "gis": gis, "gems": gems}
 
 
 def fetch_publication(series_key, number):
@@ -696,7 +1020,17 @@ def fetch_publication(series_key, number):
         "footprint": None,
         "cover": cover,
         "order_url": parse_order_url(page),
+        "isbns": parse_isbns(page),
+        "editions": parse_editions(page),
+        "relations": parse_relations(page, series_key, number),
+        "edited": parsed.get("edited", False),
+        # Volumes / chapters with their own authors: listed ones (Memoir 50), then a part with
+        # a byline of its own (Circular 209).
+        "contents": parse_contents(page) + [
+            {"label": None, "title": p_["title"], "authors": p_["authors"]} for p_ in parsed.get("parts") or []],
     }
+    pub["copublishers"], pub["co_series"] = parse_copublication(page)
+    pub["notes"] = parse_notes(page, series_key, pub["files"])
     # A bold note mistaken for the byline ("Bulletin 131 and Memoirs 46 and 47 are a set"):
     # take the authors from the series index instead.
     if re.search(r"(?i)\b(?:bulletins?|memoirs?|circulars?)\s+\d|\bare a set\b|\bcompanion\b", pub["authors"] or ""):
@@ -991,6 +1325,24 @@ def to_invenio(pub, with_files):
                                  [t["title"] for t in TOPICS if t["slug"] in topics_for(pub)]),
         "rights": [BUREAU_RIGHTS],
     }
+    meta["identifiers"] += [{"identifier": i, "scheme": "isbn"} for i in pub.get("isbns") or []]
+    meta["related_identifiers"] += [
+        {"identifier": u, "scheme": "url", "relation_type": {"id": rel},
+         "resource_type": {"id": SERIES[k]["resource_type"]} if (k := _series_of_url(u)) else None}
+        for rel, u in pub.get("relations") or []]
+    meta["related_identifiers"] = [{k: v for k, v in r.items() if v} for r in meta["related_identifiers"]]
+    if pub.get("edited") or re.search(r"[\[(]\s*eds?\.?\s*[\])]|\beditors?\b", pub.get("authors") or "", re.I):
+        for c in creators:
+            if c["person_or_org"].get("type") == "personal":
+                c["role"] = {"id": "editor"}
+    contributors = contributors_for(pub, creators)
+    if contributors:
+        meta["contributors"] = contributors
+    extra = additional_descriptions(pub)
+    if extra:
+        meta["additional_descriptions"] = extra
+    if (pub.get("notes") or {}).get("statemap"):
+        meta["funding"] = [STATEMAP_FUNDING]
     # The NMBGMR DOI (10.58799/...) becomes the record's DOI, registered externally (by the
     # Bureau with DataCite), so Invenio shows it, cites it and exports it; nothing is minted.
     meta["description"] = pub["abstract"] or generated_description(pub)
@@ -1004,6 +1356,7 @@ def to_invenio(pub, with_files):
         "nmbgmr:quadrangles": pub.get("quadrangles") or None,
         "nmbgmr:scale": pub.get("scale"),
         "nmbgmr:print_order_url": pub.get("order_url"),
+        "nmbgmr:print_editions": pub.get("editions") or None,
     }
     fp = pub.get("footprint")
     if fp:
@@ -1034,6 +1387,73 @@ def to_invenio(pub, with_files):
         "metadata": meta,
         "custom_fields": {k: v for k, v in cf.items() if v not in (None, "", [])},
     }
+
+
+def _series_of_url(url):
+    for key in SERIES:
+        if re.fullmatch(re.escape(SERIES[key]["details"]).replace(r"\{number\}", r"[\w-]+"), url):
+            return key
+    return None
+
+
+def _person_key(person):
+    p = person["person_or_org"]
+    return (fold(p.get("family_name") or p.get("name") or "").lower(),
+            fold((p.get("given_name") or "")[:1]).lower())
+
+
+def contributors_for(pub, creators):
+    """Authors of volumes / parts who aren't already creators, and co-publishers. Invenio's
+    roles have no "chapter author" or "co-publisher", so both carry the role "other"; the
+    table of contents (additional_descriptions) says who wrote what."""
+    seen = {_person_key(c) for c in creators}
+    out = []
+    for part in pub.get("contents") or []:
+        for person in parse_authors(part["authors"]):
+            key = _person_key(person)
+            if key not in seen:
+                seen.add(key)
+                out.append({**person, "role": {"id": "other"}})
+    for name in pub.get("copublishers") or []:
+        out.append({"person_or_org": {"type": "organizational", "name": name}, "role": {"id": "other"}})
+    return out
+
+
+def additional_descriptions(pub):
+    """Contents, series information (other series numbers, co-publishers), file captions and
+    technical notes (GIS formats, GeMS), and the open-file review caveat."""
+    out = []
+    h = html.escape
+    if pub.get("contents"):
+        items = "".join(
+            f"<li>{h(p['label'] + '. ') if p.get('label') else ''}<strong>{h(p['title'])}</strong> &mdash; "
+            f"{h(p['authors'])}</li>" for p in pub["contents"])
+        out.append({"type": {"id": "table-of-contents"}, "description": f"<ul>{items}</ul>"})
+    series_bits = []
+    if pub.get("co_series"):
+        series_bits.append(f"Also published as {_join(pub['co_series'])}.")
+    if pub.get("copublishers"):
+        series_bits.append(f"Published jointly by the {PUBLISHER} and the {_join(pub['copublishers'])}.")
+    if series_bits:
+        out.append({"type": {"id": "series-information"}, "description": "<p>" + h(" ".join(series_bits)) + "</p>"})
+    notes = pub.get("notes") or {}
+    tech = []
+    captioned = [f for f in pub.get("files") or [] if f.get("description")]
+    if captioned:
+        tech.append("<p>Files:</p><ul>" + "".join(
+            f"<li><code>{h(urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f['url']).path)))}</code>"
+            f" &mdash; {h(f['description'])}</li>" for f in captioned) + "</ul>")
+    if notes.get("gis"):
+        gis = f"<p>GIS data: {h(_join(notes['gis']))}."
+        if notes.get("gems"):
+            gis += (" The geodatabase follows the USGS GeMS data model, with NMBGMR's variations "
+                    "(see the GeoInfo page).")
+        tech.append(gis + "</p>")
+    if tech:
+        out.append({"type": {"id": "technical-info"}, "description": "".join(tech)})
+    if notes.get("review"):
+        out.append({"type": {"id": "other"}, "description": f"<p>{h(notes['review'])}</p>"})
+    return out
 
 
 def pick_files(pub, max_mb, max_files):
@@ -1640,7 +2060,13 @@ class Invenio:
             content = download(f["url"])
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(f"download from GeoInfo failed: {e}") from e
-        s, p = self.call("POST", f"/records/{rid}/draft/files", body=[{"key": key}])
+        # GeoInfo's caption and Last Modified date travel with the file (shown in the API's
+        # file entries). Published files are locked, so only new uploads get them; the
+        # captions also go in the record's technical-info description, which --update refreshes.
+        meta = {k: v for k, v in (("description", f.get("description")),
+                                  ("geoinfo_last_modified", f.get("modified"))) if v}
+        entry = {"key": key, **({"metadata": meta} if meta else {})}
+        s, p = self.call("POST", f"/records/{rid}/draft/files", body=[entry])
         if s not in (200, 201):
             raise RuntimeError(f"init {key} ({s}): {p}")
         try:
@@ -2094,6 +2520,14 @@ def import_one(inv, series_key, number, args):
         print(f"    custom_fields: {cf}")
         if pub.get("supplements"):
             print(f"    supplemental data: {', '.join(REPOSITORY.format(rid=r) for r in pub['supplements'])}")
+        extra = {"isbn": pub.get("isbns"), "relations": pub.get("relations"),
+                 "contents": [p["title"] for p in pub.get("contents") or []],
+                 "co-published": pub.get("copublishers"), "also as": pub.get("co_series"),
+                 "funding": "STATEMAP" if m.get("funding") else None,
+                 "notes": [d["type"]["id"] for d in m.get("additional_descriptions") or []]}
+        extra = {k: v for k, v in extra.items() if v}
+        if extra:
+            print(f"    more: {extra}")
         print(f"    cover: {pub.get('cover')} | description: "
               f"{'GeoInfo abstract' if pub['abstract'] else 'generated: ' + text(record['metadata']['description'])[:110]}")
         return "created"

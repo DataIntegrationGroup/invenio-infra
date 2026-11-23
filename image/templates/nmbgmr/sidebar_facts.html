@@ -14,7 +14,7 @@
 {%- set order_url = custom_fields.get("nmbgmr:print_order_url") %}
 {%- set roi = custom_fields.get("nmbgmr:region_of_interest") %}
 {%- set shown = facts | select("in", custom_fields) | list %}
-{%- if shown or order_url or roi %}
+{%- if shown or order_url or roi or custom_fields.get("nmbgmr:print_editions") %}
 <div class="sidebar-container nmbgmr-facts">
   <h2 class="ui medium top attached header mt-0">{{ _("NMBGMR publication") }}</h2>
   <div class="ui segment bottom attached rdm-sidebar">
@@ -58,6 +58,17 @@
       <a class="ui fluid primary labeled icon button nmbgmr-order" href="{{ order_url }}" rel="noopener">
         <i class="shopping cart icon" aria-hidden="true"></i>{{ _("Order a print or CD/DVD copy") }}
       </a>
+    {%- endif %}
+    {#- Formats the bookstore sells (nmbgmr:print_editions, from GeoInfo). Prices are stored
+        but not shown: they were GeoInfo's at import time. #}
+    {%- set editions = custom_fields.get("nmbgmr:print_editions") or [] %}
+    {%- if editions %}
+      <dl class="nmbgmr-facts-list nmbgmr-editions">
+        <dt>{{ _("Print editions") }}</dt>
+        {%- for e in editions %}
+        <dd>{{ e.format or _("Printed copy") }} <span style="color:#777">({{ e.code }}{% if e.isbn %}, ISBN {{ e.isbn }}{% endif %})</span></dd>
+        {%- endfor %}
+      </dl>
     {%- endif %}
     {%- if roi %}
       {%- set field_cfg = cfg_by_name.get("nmbgmr:region_of_interest") %}

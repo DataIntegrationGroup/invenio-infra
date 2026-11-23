@@ -414,6 +414,7 @@ County are search facets.
 | `nmbgmr:region_of_interest` | **geo_shape** | WKT `POLYGON`/`MULTIPOLYGON`, WGS84 lon lat. Upload form: map widget to draw a rectangle/polygon or pick USGS 7.5' quadrangles / counties. Record page: interactive map |
 | `nmbgmr:region_precision` | keyword | `footprint` (default) or `county` (approximate, from the counties named) |
 | `nmbgmr:fulltext` | text, index only | PDF text for full-text search; never stored on the record (see Full-text search) |
+| `nmbgmr:print_editions` | object list `{code, isbn, price, format}` | formats the bookstore sells, from GeoInfo (`GM00080F`, "One 62\" x 44\" folded sheet + 66 page booklet"). Not in the upload form; the sidebar lists format, code and ISBN. The price is stored as GeoInfo showed it at import, and not displayed |
 
 The region of interest is indexed as an OpenSearch `geo_shape`, so it supports spatial
 queries (intersects/within) directly against the index. `scripts/seed_geoinfo.py` fills it
@@ -435,6 +436,31 @@ authors, year, abstract (or a generated description from catalog metadata), DOI,
 fields above, the cover or map image (as the record's preview), the bookstore order link and
 its files (over `--max-file-mb`, default 250, skipped). Maps get footprints, quadrangles and
 counties from the NMBGMR map portal. It also creates the communities (logos, pages, policies).
+
+It also reads these fields from each page:
+
+| On the GeoInfo page | In the record |
+|---|---|
+| ISBN | `metadata.identifiers` (scheme `isbn`, checksum-checked) |
+| "Supersedes OFR-591" / "Superseded by Bulletin-162" | related identifier `obsoletes` / `isobsoletedby`, pointing at the other GeoInfo page |
+| "Bulletin 134 is a companion", "This set includes ..." | related identifier `other` |
+| bookstore items: product code, ISBN, price, format ("CD or DVD-ROM format", "Boxed set, Volumes A-F") | `nmbgmr:print_editions` |
+| volumes or parts with their own authors (Memoir 50's A-F; Circular 209's "With an additional special emphasis on: ...") | `table-of-contents` description; their authors as contributors (role `other`) |
+| "[eds]" / "Edited by" | creators get the role `editor` |
+| "published jointly by ... and the New Mexico Geological Society", "NMGS Special Publication 13" | co-publisher as a contributor (role `other`), both in a `series-information` description |
+| "cooperatively funded by the USGS through the STATEMAP program" | `metadata.funding` (U.S. Geological Survey, STATEMAP) |
+| file captions ("Map sheet with shaded relief"), Last Modified dates | file entry `metadata` (`description`, `geoinfo_last_modified`) on upload. Captions also go in a `technical-info` description |
+| GIS files (.mpk, .ppkx, .lpk, geodatabase, KMZ); the GeMS note on map pages | `technical-info` description |
+| OF-GM "has not undergone the highest level of external peer review" | `other` description |
+
+Invenio locks the files of published records, so file `metadata` is set only on new uploads.
+`--update` refreshes everything else on records imported earlier. Before the first import or
+`--update` with this version, deploy the image and run
+`invenio rdm-records custom-fields init -f nmbgmr:print_editions`; until then the instance
+rejects records that carry `nmbgmr:print_editions`.
+
+Not read: the chapter lists that some Memoirs give in prose (Memoir 46's excursions) rather
+than as a list.
 
 `--count N` takes an evenly spaced sample of N publications per series (default 20); use
 `--count 10000` for everything. Re-running never duplicates records.
