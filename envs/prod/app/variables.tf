@@ -40,18 +40,6 @@ variable "invenio_init" {
   default     = false
 }
 
-variable "site_name" {
-  description = "Site name (browser titles, emails, logo alt text)."
-  type        = string
-  default     = "NMBGMR Data Repository"
-}
-
-variable "frontpage_title" {
-  description = "Headline on the front page hero."
-  type        = string
-  default     = "Data & Publications Repository"
-}
-
 variable "api_docs_path" {
   description = "Path on this site that the bare /api URL redirects to."
   type        = string
