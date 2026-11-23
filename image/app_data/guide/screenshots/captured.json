@@ -143,6 +143,14 @@
     ],
     "captured": "2026-11-22"
   },
+  "place-report": {
+    "url": "https://136-81-238-209.sslip.io/place/report?lat=34.06&lon=-106.9",
+    "viewport": [
+      1100,
+      1400
+    ],
+    "captured": "2026-11-23"
+  },
   "record-citation": {
     "url": "https://136-81-238-209.sslip.io/records/49893-r7c29",
     "viewport": [
@@ -214,5 +222,21 @@
       800
     ],
     "captured": "2026-11-22"
+  },
+  "usage": {
+    "url": "https://136-81-238-209.sslip.io/usage",
+    "viewport": [
+      1280,
+      1000
+    ],
+    "captured": "2026-11-23"
+  },
+  "water-panel": {
+    "url": "https://136-81-238-209.sslip.io/records/mxez1-2t952",
+    "viewport": [
+      1280,
+      800
+    ],
+    "captured": "2026-11-23"
   }
 }
