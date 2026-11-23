@@ -104,7 +104,9 @@ export function hydrograph(el, pts, opts = {}) {
     marker = '<line x1="' + mx + '" x2="' + mx + '" y1="' + m.t + '" y2="' + (H - m.b) + '" stroke="' + MARK_LINE + '" stroke-width="1"/>' +
       // Label at the foot of the line, clear of the data (depth increases downward, so the
       // bottom of the plot is the deepest water, which the line reaches last if at all).
-      (opts.markerLabel ? '<text x="' + (+mx + 4) + '" y="' + (H - m.b - 4) + '" font-size="10" fill="' + INK + '">' + esc(opts.markerLabel) + "</text>" : "");
+      // Left of the line when the line is near the right edge, so the label isn't cut off.
+      (opts.markerLabel ? '<text x="' + (+mx > W * 0.65 ? +mx - 4 : +mx + 4) + '" y="' + (H - m.b - 4) + '" font-size="10" fill="' + INK +
+        '" text-anchor="' + (+mx > W * 0.65 ? "end" : "start") + '">' + esc(opts.markerLabel) + "</text>" : "");
   }
   el.innerHTML = head +
     '<div class="hg-plot" style="position:relative"><svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="' +

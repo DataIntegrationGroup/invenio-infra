@@ -1,10 +1,9 @@
-{#- Footer (option B, "strata"). Selected via THEME_FOOTER_TEMPLATE = "nmbgmr/footer.html".
+{#- Footer. Selected via THEME_FOOTER_TEMPLATE = "nmbgmr/footer.html".
     The stock bottom bar ("Powered by InvenioRDM", language selector) follows it, restyled
     dark in styles.html. The numbers are filled in from the API (cached for an hour per
     browser); until then the strip shows only labels and links. The front page leaves the
     strip out: the same numbers are in its own strip under the hero. -#}
 <div class="footer-top">
-  <div class="nmbgmr-strata" aria-hidden="true"></div>
   {%- if request.path != "/" %}
   <div class="nmbgmr-cta">
     <div class="ui container">

@@ -32,9 +32,13 @@
   header .when { margin-left: auto; text-align: right; font-size: 8.5pt; color: var(--muted); }
   .where { margin: 6px 0 6px; font-size: 10.5pt; }
   .where b { font-weight: 600; }
-  .map { position: relative; width: 100%; aspect-ratio: 16 / 6.2; border: 1px solid var(--rule); overflow: hidden; background: #dde3e2; }
+  .map { position: relative; width: 100%; aspect-ratio: 16 / 4.8; border: 1px solid var(--rule); overflow: hidden; background: #dde3e2; }
   .map img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .map img.geo { opacity: .6; }
+  .inset { position: relative; width: 100%; aspect-ratio: 16 / 8; margin-top: 6px; border: 1px solid var(--rule); overflow: hidden; background: #dde3e2; }
+  .inset img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .inset img.geo { opacity: .85; }
+  .inset .pin { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #e0603f; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+  .inset .cap { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.88); padding: 1px 6px; font-size: 7pt; color: var(--muted); }
   .map .pin { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #e0603f; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
   .map .well { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--teal); border: 2px solid #fff;
                color: #fff; font: 700 8pt/14px sans-serif; text-align: center; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
@@ -64,7 +68,7 @@
   ol.refs a { color: var(--ink); text-decoration: none; }
   ol.refs .doi { color: #1d6f75; }
   .more { font-size: 8pt; color: var(--muted); margin-top: 2px; }
-  footer { break-inside: avoid; margin-top: 10px; border-top: 1px solid var(--rule); padding-top: 6px; font-size: 7.5pt; color: var(--muted); display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
+  footer { break-inside: avoid; margin-top: 8px; border-top: 1px solid var(--rule); padding-top: 5px; font-size: 7pt; color: var(--muted); display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
   footer b { color: var(--ink); }
   @media print {
     body { background: #fff; }
@@ -97,13 +101,14 @@
   <div class="map" id="rp-map" role="img" aria-label="{{ _('Satellite image with the state geologic map, the location and nearby wells') }}">
     <span class="credit">USGS The National Map · NMBGMR map portal</span>
   </div>
-  <div class="legend"><span class="lp">{{ _("This location") }}</span><span class="lw">{{ _("Wells with water-level records (numbered as in the table)") }}</span><span class="lg">{{ _("Geologic map of New Mexico, 1:500,000") }}</span></div>
+  <div class="legend"><span class="lp">{{ _("This location") }}</span><span class="lw">{{ _("Wells with water-level records (numbered as in the table)") }}</span></div>
 
   <div class="cols">
     <section>
       <h2>{{ _("Geology at the surface") }}</h2>
       <div id="rp-geology" class="muted small">{{ _("Looking up the state geologic map…") }}</div>
-      <p class="small muted" style="margin-top:6px">{{ _("From the 1:500,000 state map: a regional picture. The geologic maps listed below are more detailed where they exist.") }}</p>
+      <div class="inset" id="rp-inset" role="img" aria-label="{{ _('The state geologic map around this location') }}">
+        <span class="pin"></span><span class="cap">{{ _("State geologic map, 1:500,000, about 30 km across: a regional picture. The geologic maps listed below are more detailed.") }}</span></div>
     </section>
     <section>
       <h2>{{ _("Groundwater nearby") }}</h2>
@@ -128,19 +133,19 @@
   <h2>{{ _("Reports about this area") }} <span class="muted">({{ reports_total }})</span></h2>
   {%- if reports %}
   <ol class="refs">
-    {%- for c in reports[:4] %}
+    {%- for c in reports[:3] %}
     <li>{{ c.who ~ ", " if c.who }}{{ c.year }}, <a href="{{ config.SITE_UI_URL }}{{ c.url }}">{{ c.title }}</a>: {{ c.series_label }}.
       {%- if c.doi %} <span class="doi">https://doi.org/{{ c.doi }}</span>{% endif %}</li>
     {%- endfor %}
   </ol>
-  <div class="more">{{ _("Located by the counties they cover, so about the area rather than this exact spot.") }}{% if reports_total > 4 %} {{ _("%(n)s more on the place page.", n=reports_total - 4) }}{% endif %}</div>
+  <div class="more">{{ _("Located by the counties they cover, so about the area rather than this exact spot.") }}{% if reports_total > 3 %} {{ _("%(n)s more on the place page.", n=reports_total - 3) }}{% endif %}</div>
   {%- else %}
   <p class="small muted">{{ _("None.") }}</p>
   {%- endif %}
 
   <footer>
-    <div><b>{{ _("About this report.") }}</b> {{ _("Compiled automatically from public data for a first look at a location. It is not a site investigation: geology and water levels can change over short distances, and well data are reported by their owners and agencies. For decisions about a property, consult a licensed professional geologist or hydrologist.") }}</div>
-    <div><b>{{ _("Sources.") }}</b> {{ _("Geology, county and quadrangle: NMBGMR map portal (maps.nmt.edu). Wells and water levels: Weaver API, New Mexico Water Data Initiative (Bureau and agency monitoring networks). Publications: NMBGMR Data Repository.") }}<br>
+    <div><b>{{ _("About this report.") }}</b> {{ _("A first look compiled automatically from public data, not a site investigation: geology and water levels vary over short distances. For decisions about a property, consult a licensed geologist or hydrologist.") }}</div>
+    <div><b>{{ _("Sources.") }}</b> {{ _("Geology: NMBGMR map portal. Wells: Weaver API, NM Water Data Initiative. Publications: NMBGMR Data Repository.") }}<br>
       {{ _("Online:") }} {{ page_url }}</div>
   </footer>
 </div>
@@ -167,7 +172,7 @@
   // table (6-24 km of ground), drawn as export images once the wells are known.
   const mapEl = document.getElementById("rp-map");
   const R = 6378137, toX = (lon) => R * lon * Math.PI / 180, toY = (lat) => R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
-  const ASPECT = 6.2 / 16, cos = Math.cos(LAT * Math.PI / 180), cx = toX(LON), cy = toY(LAT);
+  const ASPECT = 4.8 / 16, cos = Math.cos(LAT * Math.PI / 180), cx = toX(LON), cy = toY(LAT);
   let box, wM, hM, groundKm;
   const pct = (lon, lat) => [((toX(lon) - box[0]) / wM) * 100, ((box[3] - toY(lat)) / hM) * 100];
   const imgLoaded = [];
@@ -182,10 +187,9 @@
     wM = groundKm * 1000 / cos; hM = wM * ASPECT;
     box = [cx - wM / 2, cy - hM / 2, cx + wM / 2, cy + hM / 2];
     const exp = (base, fmt) => base + "/MapServer/export?" + new URLSearchParams({
-      bbox: box.map((v) => v.toFixed(1)).join(","), bboxSR: "3857", imageSR: "3857", size: "1600,620",
+      bbox: box.map((v) => v.toFixed(1)).join(","), bboxSR: "3857", imageSR: "3857", size: "1600,480",
       format: fmt, transparent: "true", dpi: "144", f: "image" });
-    // Geology on top of the satellite image: prepend in reverse order.
-    for (const [src, cls] of [[exp(PORTAL + "State_Geologic_Map_1_500_000", "png32"), "geo"], [exp(USGS + "USGSImageryOnly", "jpg"), "sat"]]) {
+    for (const [src, cls] of [[exp(USGS + "USGSImageryOnly", "jpg"), "sat"]]) {
       const img = new Image(); img.className = cls; img.alt = "";
       // A layer that fails to load is dropped, not shown as a broken-image icon.
       imgLoaded.push(new Promise((ok) => { img.onload = ok; img.onerror = () => { img.remove(); ok(); }; }));
@@ -200,6 +204,20 @@
     // Scale bar: a round distance about a fifth of the map width.
     const bar = [1, 2, 5, 10].reduce((b, k) => (k <= groundKm / 4 ? k : b), 1);
     mapEl.insertAdjacentHTML("beforeend", '<span class="scale">' + bar + ' km<i style="width:' + (bar / groundKm * mapEl.clientWidth).toFixed(0) + 'px"></i></span>');
+  }
+
+  // ---- geology inset: the 1:500,000 state map draws its units only at 1:100,000 or smaller
+  // scales, so it gets its own regional view (~30 km) instead of an overlay on the local map.
+  {
+    const inset = document.getElementById("rp-inset"), wI = 30000 / cos, hI = wI * 8 / 16;
+    const ib = [cx - wI / 2, cy - hI / 2, cx + wI / 2, cy + hI / 2].map((v) => v.toFixed(1)).join(",");
+    const iexp = (base, fmt) => base + "/MapServer/export?" + new URLSearchParams({
+      bbox: ib, bboxSR: "3857", imageSR: "3857", size: "640,320", format: fmt, transparent: "true", dpi: "96", f: "image" });
+    for (const [src, cls] of [[iexp(PORTAL + "State_Geologic_Map_1_500_000", "png32"), "geo"], [iexp(USGS + "USGSImageryOnly", "jpg"), "sat"]]) {
+      const img = new Image(); img.className = cls; img.alt = "";
+      imgLoaded.push(new Promise((ok) => { img.onload = ok; img.onerror = () => { img.remove(); ok(); }; }));
+      img.src = src; inset.prepend(img);
+    }
   }
 
   // ---- geology, county, quadrangle
@@ -236,16 +254,17 @@
     wellsEl.classList.remove("muted");
     wellsEl.innerHTML = "<table><thead><tr><th></th><th>" + esc(T.well) + "</th><th>" + esc(T.dist) + "</th><th>" + esc(T.depth) +
       "</th><th>" + esc(T.n) + "</th></tr></thead><tbody>" + near.map((w, i) =>
-        '<tr><td><span class="no">' + (i + 1) + "</span></td><td>" + esc(w.name) + (w.source ? '<br><span class="muted">' + esc(w.source) + "</span>" : "") +
+        // One line per well: name and source, distance, latest depth (month), records (first year).
+        '<tr><td><span class="no">' + (i + 1) + "</span></td><td>" + esc(w.name) + (w.source ? ' <span class="muted">' + esc(w.source) + "</span>" : "") +
         '</td><td class="n">' + w.km.toFixed(1) + ' km</td><td class="n">' +
-        (w.latest != null ? w.latest.toFixed(1) + " " + esc(w.units) + '<br><span class="muted">' + esc(w.last || "") + "</span>" : "–") +
-        '</td><td class="n">' + (w.n || "–") + (w.first ? '<br><span class="muted">' + esc(T.since + " " + w.first.slice(0, 4)) + "</span>" : "") + "</td></tr>").join("") +
+        (w.latest != null ? w.latest.toFixed(1) + " " + esc(w.units) + ' <span class="muted">' + esc((w.last || "").slice(0, 7)) + "</span>" : "–") +
+        '</td><td class="n">' + (w.n || "–") + (w.first ? ' <span class="muted">' + esc(T.since + " " + w.first.slice(0, 4)) + "</span>" : "") + "</td></tr>").join("") +
       "</tbody></table>";
     drawMap(near);
     const pick = near.find((w) => w.n >= 5) || near.find((w) => w.n > 1) || near[0];
     const no = near.indexOf(pick) + 1;
     const { pts, units } = await series(pick);
-    hydrograph(hydroEl, pts, { units, width: 460, height: 118, title: T.hydro + " " + no + " (" + units + "): " + pick.name });
+    hydrograph(hydroEl, pts, { units, width: 460, height: 92, title: T.hydro + " " + no + " (" + units + "): " + pick.name });
   }).catch(() => { wellsEl.textContent = T.weaver; if (!box) { drawMap([]); } });
 
   // ---- print

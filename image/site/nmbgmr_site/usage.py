@@ -134,8 +134,11 @@ def usage_page():
     d30, d60 = today - timedelta(days=29), today - timedelta(days=59)
     tomorrow = today + timedelta(days=1)
     windows = {k: (_window_total(k, d30, tomorrow), _window_total(k, d60, d30)) for k in KINDS}
+    # All-time totals from the same daily aggregates as the 30-day figures, so the tiles agree
+    # (the records index's per-record stats, used for the breakdowns, lag by up to an hour).
+    all_v, all_d = _window_total("views", date(2000, 1, 1), tomorrow), _window_total("downloads", date(2000, 1, 1), tomorrow)
 
-    series, n_records, all_d, all_v = _totals_by("custom_fields.nmbgmr:series", 20)
+    series, n_records, _, _ = _totals_by("custom_fields.nmbgmr:series", 20)
     counties, _, _, _ = _totals_by("custom_fields.nmbgmr:counties", 15)
     asked = ask.asked_per_day(30)
     is_admin = Permission(superuser_access).allows(g.identity)
