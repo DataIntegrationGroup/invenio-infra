@@ -284,6 +284,54 @@
       "auth": true,
       "settle": 1000,
       "caption": "Applications: personal access tokens for the importer and API scripts"
+    },
+    {
+      "name": "place-report",
+      "path": "/place/report?lat=34.06&lon=-106.9",
+      "viewport": [
+        1100,
+        1400
+      ],
+      "waitFor": "#rp-status",
+      "steps": [
+        {
+          "waitFor": "text=Ready to print."
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "selector": ".page",
+      "caption": "Printable place report (Socorro): map, geology, nearby wells, hydrograph, publications with DOIs. Needs Weaver, USGS and maps.nmt.edu reachable"
+    },
+    {
+      "name": "water-panel",
+      "path": "/records/mxez1-2t952",
+      "settle": 2000,
+      "steps": [
+        {
+          "scrollTo": "#nmbgmr-water"
+        },
+        {
+          "waitFor": "#nmbgmr-water .headline"
+        },
+        {
+          "wait": 2000
+        }
+      ],
+      "selector": "#nmbgmr-water",
+      "caption": "Bulletin 162: groundwater in its area since publication (Weaver API)"
+    },
+    {
+      "name": "usage",
+      "path": "/usage",
+      "auth": true,
+      "viewport": [
+        1280,
+        1000
+      ],
+      "settle": 1500,
+      "caption": "Usage dashboard: totals, monthly views and downloads, series and counties, top publications"
     }
   ]
 }

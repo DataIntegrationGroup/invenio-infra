@@ -2,11 +2,13 @@
 
 UI:   GET /map-search, /series, /series/<slug>, /authors, /authors/<name>   (catalog.py)
       GET /place?lat=..&lon=..   what we know about a point (place.py)
+      GET /place/report?lat=..&lon=..   the same as a printable one-page report (PDF via print)
 API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=intersects&q=...
       GET|PUT /api/nmbgmr/fulltext/<record id>   (PDF text for full-text search; admins)
       GET /api/nmbgmr/snippets?q=...&ids=a,b,c  (where q matched inside each record's PDF text)
       GET /ask, POST /api/nmbgmr/ask {"question"}  (answers from the publications; ask.py)
       GET /help/guide                               (the staff guide, signed in; guide.py)
+      GET /usage, /usage.csv                        (usage dashboard, signed in; usage.py)
       GET /nmbgmr/goto/<id>?text=...           (UI: open the PDF at the page with that passage)
       GET /api/nmbgmr/cover/<id>.jpg, PUT /api/nmbgmr/cover/<id>  (title-page covers; covers.py)
 
@@ -22,7 +24,7 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import ask, catalog, covers, fulltext, guide, place
+from . import ask, catalog, covers, fulltext, guide, place, usage, water
 from .search import (
     PRECISIONS,
     RELATIONS,
@@ -61,8 +63,12 @@ def create_ui_blueprint(app):
     bp.add_url_rule("/ask", "ask", ask.ask_page)
     # "What do we know about this place?" (place.py)
     bp.add_url_rule("/place", "place", place.place_page)
+    bp.add_url_rule("/place/report", "place_report", place.place_report)
     # The staff guide, rendered from app_data/guide (guide.py); signed-in users only.
     bp.add_url_rule("/help/guide", "guide", guide.guide_page)
+    # Usage dashboard for managers (usage.py); signed-in users.
+    bp.add_url_rule("/usage", "usage", usage.usage_page)
+    bp.add_url_rule("/usage.csv", "usage_csv", usage.usage_csv)
     bp.add_url_rule("/help/guide/screenshots/<name>", "guide_screenshot", guide.guide_screenshot)
     # Browsers and crawlers ask for these at the site root; pages link /static/favicon.ico.
     bp.add_url_rule("/favicon.ico", "favicon",
@@ -82,6 +88,8 @@ def finalize_app(app):
     app.jinja_env.globals["nmbgmr_front"] = catalog.front_page
     # Cover thumbnail URL for a record (og:image on record pages, templates/nmbgmr/record_detail.html).
     app.jinja_env.globals["nmbgmr_thumb"] = catalog.thumb
+    # Record pages: groundwater in the record's area since publication (water.py).
+    app.jinja_env.globals["nmbgmr_water_panel"] = water.water_panel
     # Main menu: Map search, Series, Authors, Communities, Ask the library (signed-in users
     # only, like the page itself: ask.py), About. Communities is
     # registered by invenio-communities (order 1); registering it again just reorders it.

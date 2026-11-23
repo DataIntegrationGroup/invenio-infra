@@ -172,6 +172,34 @@ to water and a hydrograph (the NM Water Data Initiative's
 reports about the area. `/place` with no point opens a clickable state map. This is the page to
 send people who phone in asking "what's under my property?"
 
+**Printable report.** *Printable report (PDF)* next to the coordinates opens
+`/place/report?lat=..&lon=..`: the same answer as one letter-size page to print or save as PDF
+(the browser's print dialog). It has:
+- a satellite map with the state geologic map, the point and the five nearest wells, numbered;
+- the geologic unit;
+- a table of those wells with their latest depth to water;
+- the hydrograph of the nearest well with a history;
+- the geologic maps and reports to cite, with DOIs;
+- a note that it is not a site investigation.
+
+Use it to answer phone and e-mail requests: send the PDF, or the link (anyone can open it;
+`?print=1` opens the print dialog straight away).
+
+### Groundwater since a publication
+
+Record pages of publications in **Hydrogeology & Water Resources** or **Data & Web Services**
+that have a region of interest get a **Groundwater in this area since publication** section
+under the citation. When it scrolls into view, the browser asks the Weaver API for every well
+with water-level records inside the record's region. It then shows:
+- how many wells there are, and how many were measured in the last three years;
+- the median change in depth to water since the publication year, at the wells measured
+  within two years of publication and recently;
+- up to four small hydrographs with the publication date marked.
+
+Weaver combines the Bureau's own monitoring network with other agencies'. A report from 1985
+then sits next to what the aquifer has done since. For county-level regions the wells are in
+the same counties, not necessarily the study area, and the section says so.
+
 ### Ask the library
 
 `/ask` answers a plain-language question from passages of the publications. Google Gemini, in
@@ -655,6 +683,22 @@ scheduled tasks, so new activity shows up within about an hour.
 
 What is not counted: the in-page PDF preview, and the importer fetching PDFs back for covers
 and full text. Bots are flagged as machine traffic.
+
+### The usage dashboard
+
+**Usage dashboard** in the footer (signed-in users) opens `/usage`:
+
+- totals, views and downloads in the last 30 days compared with the 30 before, and questions
+  to Ask the library;
+- views and downloads per month for two years (complete months; the current month's count so
+  far is given in words), with the numbers as a table;
+- views and downloads by series and by county (top 15);
+- the most downloaded and most viewed publications, last 30 days or all time;
+- Ask the library questions per day, and, for **administrators only**, the latest questions
+  (text and time, no user, kept 30 days).
+
+**Download CSV** gives one row per publication with its all-time views and downloads: the
+figures for annual reports and grant applications.
 
 If counts stop moving, an operator runs `scripts/stats_check.sh` to see which stage stopped
 (`--fix` pushes everything through). The other two stats scripts and their caveats are in the

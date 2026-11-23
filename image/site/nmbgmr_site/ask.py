@@ -375,6 +375,49 @@ def _over_limit():
     return None
 
 
+# ---------------------------------------------------------------------------- usage
+
+ASKED_KEY = "nmbgmr-ask:asked:{day}"  # questions asked that day (kept ~13 months)
+RECENT_KEY = "nmbgmr-ask:recent"      # the latest questions, for the usage dashboard
+RECENT_MAX, RECENT_DAYS = 200, 30
+
+
+def _remember(question):
+    """Count the question for the usage dashboard (usage.py) and keep it in a short list of
+    recent questions: text and time only, no user, kept 30 days like the logs (the privacy
+    policy says so)."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    _count(ASKED_KEY.format(day=now.date().isoformat()), 400 * 86400)
+    try:
+        cutoff = (now - datetime.timedelta(days=RECENT_DAYS)).isoformat()
+        recent = [r for r in (current_cache.get(RECENT_KEY) or []) if r.get("t", "") >= cutoff]
+        current_cache.set(RECENT_KEY, [{"t": now.isoformat(timespec="minutes"), "q": question}, *recent][:RECENT_MAX],
+                          timeout=RECENT_DAYS * 86400)
+    except Exception:  # noqa: BLE001 - statistics never stop an answer
+        pass
+
+
+def asked_per_day(days):
+    """[(date, questions)] for the last `days` days, oldest first."""
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    out = []
+    for i in range(days - 1, -1, -1):
+        d = today - datetime.timedelta(days=i)
+        try:
+            n = int(current_cache.get(ASKED_KEY.format(day=d.isoformat())) or 0)
+        except Exception:  # noqa: BLE001
+            n = 0
+        out.append((d, n))
+    return out
+
+
+def recent_questions():
+    try:
+        return current_cache.get(RECENT_KEY) or []
+    except Exception:  # noqa: BLE001
+        return []
+
+
 # ---------------------------------------------------------------------------- views
 
 
@@ -390,6 +433,7 @@ def ask_api():
     limited = _over_limit()
     if limited:
         return jsonify({"status": 429, "message": limited}), 429
+    _remember(question)
     started = time.monotonic()
     plan = plan_search(question)
     planned = time.monotonic()

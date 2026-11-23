@@ -242,6 +242,30 @@ the maps covering the spot and the reports about the area. Reached by clicking m
 from "What else do we know about this place?" under a record's region map, or by clicking the
 place map itself.
 
+`/place/report?lat=..&lon=..` is the same as a printable one-page report (letter; save as PDF
+from the print dialog, `?print=1` opens it). It is standalone HTML
+(`nmbgmr_site/templates/semantic-ui/nmbgmr_site/place_report.html`), with the map drawn from
+static ArcGIS `export` images rather than MapLibre, because WebGL canvases often print blank.
+The water-level code it shares with record pages is `image/static/nmbgmr/water.js`.
+
+**Groundwater since publication** (`templates/nmbgmr/water_now.html`, `nmbgmr_site/water.py`):
+record pages in `nm-hydrogeology` or `nmbgmr-data` with a region of interest show the wells
+inside the region (Weaver `nm_waterlevels_summary`), the median change in depth to water since
+the publication year, and small hydrographs with the publication date marked. It is fetched
+by the browser only when the section scrolls into view.
+
+## Usage dashboard
+
+`/usage` (signed-in users; footer link) for managers:
+- monthly views and downloads, from the daily `stats-record-view-*` / `stats-file-download-*`
+  aggregates (`unique_count`);
+- totals by series and county, and the most viewed and downloaded records (all time from the
+  records index's `stats.all_versions`, last 30 days from the aggregates);
+- Ask questions per day, from a counter `ask.py` keeps in Redis for about 13 months.
+
+Administrators also see the latest questions (text and time, no user, 30 days, as the privacy
+policy says). `/usage.csv` exports every publication's all-time counts (`nmbgmr_site/usage.py`).
+
 ## Usage statistics, rights, policies
 
 - **Views and downloads** go RabbitMQ queue -> event index -> daily aggregates -> the record's

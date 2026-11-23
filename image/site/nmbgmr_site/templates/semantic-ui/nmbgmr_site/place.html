@@ -52,6 +52,8 @@
   {%- if has_point %}
   <p class="where" id="pl-where">
     {{ "%.5f"|format(lat) }}, {{ "%.5f"|format(lon) }}<span id="pl-admin"></span>
+    <a class="ui small basic button" id="pl-report" style="margin-left:.8rem;vertical-align:1px"
+       href="/place/report?lat={{ lat }}&lon={{ lon }}"><i class="print icon"></i>{{ _("Printable report (PDF)") }}</a>
   </p>
   {%- else %}
   <p class="where">{{ _("Click anywhere in New Mexico to see the geology there, the nearest wells and water levels, and the Bureau publications that cover it.") }}</p>

@@ -1,0 +1,258 @@
+{#- /place/report?lat=..&lon=..: a one-page, printable "geology and groundwater at this
+    location" report (place.py place_report). Standalone (no site header/footer) so it prints
+    as a clean letter page; the browser's print dialog saves it as PDF (?print=1 opens the
+    dialog once everything has loaded).
+    Server: the publications covering the point, with DOIs. Browser: geology, county and
+    quadrangle (NMBGMR map portal), the map (static ArcGIS export images, which print
+    reliably where a WebGL map would not), nearby wells and a hydrograph (Weaver API,
+    static/nmbgmr/water.js). -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ _("Geology and groundwater at") }} {{ "%.4f"|format(lat) }}, {{ "%.4f"|format(lon) }} · NMBGMR</title>
+<link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}">
+<style>
+  @page { size: letter; margin: 0.45in 0.5in; }
+  :root { --ink: #3b2a25; --muted: #6b5a55; --faint: #8a7a74; --rule: #e6d8d2; --rust: #a34a36; --teal: #008f99; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ece6e3; color: var(--ink); font: 10pt/1.38 "Inter", "Helvetica Neue", Arial, sans-serif; }
+  .toolbar { position: sticky; top: 0; z-index: 2; display: flex; gap: .6rem; align-items: center; justify-content: center;
+             padding: .6rem; background: #3b2a25; color: #fff; font-size: 10.5pt; }
+  .toolbar button, .toolbar a { font: inherit; border: 1px solid #fff; border-radius: 4px; padding: .3rem .8rem;
+             background: #fff; color: var(--ink); cursor: pointer; text-decoration: none; }
+  .toolbar a { background: transparent; color: #fff; }
+  .toolbar .status { opacity: .8; font-size: 9.5pt; }
+  .page { width: 8.5in; min-height: 11in; margin: 1rem auto 2rem; padding: 0.45in 0.5in; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  header { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid var(--rust); padding-bottom: 8px; }
+  header img { height: 42px; }
+  header .t1 { font-size: 7.5pt; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  header h1 { margin: 0; font-size: 16pt; line-height: 1.2; }
+  header .when { margin-left: auto; text-align: right; font-size: 8.5pt; color: var(--muted); }
+  .where { margin: 6px 0 6px; font-size: 10.5pt; }
+  .where b { font-weight: 600; }
+  .map { position: relative; width: 100%; aspect-ratio: 16 / 6.2; border: 1px solid var(--rule); overflow: hidden; background: #dde3e2; }
+  .map img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .map img.geo { opacity: .6; }
+  .map .pin { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #e0603f; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+  .map .well { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--teal); border: 2px solid #fff;
+               color: #fff; font: 700 8pt/14px sans-serif; text-align: center; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+  .map .scale { position: absolute; left: 8px; bottom: 8px; background: rgba(255,255,255,.88); padding: 2px 6px 3px; font-size: 7.5pt; border-radius: 2px; }
+  .map .scale i { display: block; height: 4px; border: 1px solid var(--ink); border-top: 0; margin-top: 2px; }
+  .map .credit { position: absolute; right: 6px; bottom: 6px; background: rgba(255,255,255,.85); padding: 1px 5px; font-size: 6.5pt; color: var(--muted); border-radius: 2px; }
+  .legend { display: flex; gap: 14px; margin: 4px 0 0; font-size: 8pt; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+  .legend .lp::before { background: #e0603f; } .legend .lw::before { background: var(--teal); }
+  .legend .lg::before { border-radius: 2px; background: linear-gradient(90deg, #f3c7a0, #c5e0c2, #c9c3e6); }
+  h2 { font-size: 9pt; letter-spacing: .1em; text-transform: uppercase; color: var(--rust); margin: 9px 0 4px; border-bottom: 1px solid var(--rule); padding-bottom: 3px; }
+  .cols { display: grid; grid-template-columns: 1fr 1.35fr; gap: 18px; }
+  .unit { font-size: 11pt; font-weight: 600; }
+  .unit .code { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; background: #f3e6e1; font-size: 8.5pt; color: var(--rust); }
+  .muted { color: var(--muted); }
+  .small { font-size: 8.5pt; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+  th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--rule); padding: 2px 4px; }
+  td { padding: 2px 4px; border-bottom: 1px solid #f3ece9; vertical-align: top; }
+  td.n { text-align: right; white-space: nowrap; }
+  td .no { display: inline-block; width: 15px; height: 15px; border-radius: 50%; background: var(--teal); color: #fff; font: 700 7.5pt/15px sans-serif; text-align: center; }
+  .hg .hg-title { font-size: 8.5pt; font-weight: 600; margin: 6px 0 2px; }
+  .hg .hg-empty { font-size: 8.5pt; color: var(--muted); }
+  .hg svg text { font-family: inherit; }
+  ol.refs { margin: 0; padding-left: 16px; font-size: 8.5pt; }
+  ol.refs li { margin-bottom: 3px; break-inside: avoid; }
+  ol.refs a { color: var(--ink); text-decoration: none; }
+  ol.refs .doi { color: #1d6f75; }
+  .more { font-size: 8pt; color: var(--muted); margin-top: 2px; }
+  footer { break-inside: avoid; margin-top: 10px; border-top: 1px solid var(--rule); padding-top: 6px; font-size: 7.5pt; color: var(--muted); display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
+  footer b { color: var(--ink); }
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none; }
+    .page { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+    a { color: inherit; }
+    h2, .hg, table { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <button type="button" id="rp-print">{{ _("Print or save as PDF") }}</button>
+  <a href="/place?lat={{ lat }}&lon={{ lon }}">{{ _("Back to the place page") }}</a>
+  <span class="status" id="rp-status">{{ _("Loading map, geology and wells…") }}</span>
+</div>
+
+<div class="page">
+  <header>
+    <img src="{{ url_for('static', filename='images/nmbgmr-logo.png') }}" alt="NMBGMR">
+    <div>
+      <div class="t1">{{ _("New Mexico Bureau of Geology & Mineral Resources") }}</div>
+      <h1>{{ _("Geology and groundwater at this location") }}</h1>
+    </div>
+    <div class="when">{{ today }}<br>{{ _("Data & Publications Repository") }}</div>
+  </header>
+
+  <p class="where"><b>{{ "%.5f"|format(lat) }}, {{ "%.5f"|format(lon) }}</b> <span class="muted">(WGS84)</span><span id="rp-admin"></span></p>
+
+  <div class="map" id="rp-map" role="img" aria-label="{{ _('Satellite image with the state geologic map, the location and nearby wells') }}">
+    <span class="credit">USGS The National Map · NMBGMR map portal</span>
+  </div>
+  <div class="legend"><span class="lp">{{ _("This location") }}</span><span class="lw">{{ _("Wells with water-level records (numbered as in the table)") }}</span><span class="lg">{{ _("Geologic map of New Mexico, 1:500,000") }}</span></div>
+
+  <div class="cols">
+    <section>
+      <h2>{{ _("Geology at the surface") }}</h2>
+      <div id="rp-geology" class="muted small">{{ _("Looking up the state geologic map…") }}</div>
+      <p class="small muted" style="margin-top:6px">{{ _("From the 1:500,000 state map: a regional picture. The geologic maps listed below are more detailed where they exist.") }}</p>
+    </section>
+    <section>
+      <h2>{{ _("Groundwater nearby") }}</h2>
+      <div id="rp-wells" class="muted small">{{ _("Looking for wells within 10 km…") }}</div>
+      <div class="hg" id="rp-hydro"></div>
+    </section>
+  </div>
+
+  <h2>{{ _("Geologic maps covering this spot") }} <span class="muted">({{ maps_total }})</span></h2>
+  {%- if maps %}
+  <ol class="refs">
+    {%- for c in maps[:4] %}
+    <li>{{ c.who ~ ", " if c.who }}{{ c.year }}, <a href="{{ config.SITE_UI_URL }}{{ c.url }}">{{ c.title }}</a>: {{ c.series_label }}{{ ", " ~ c.scale if c.scale }}.
+      {%- if c.doi %} <span class="doi">https://doi.org/{{ c.doi }}</span>{% endif %}</li>
+    {%- endfor %}
+  </ol>
+  {%- if maps_total > 4 %}<div class="more">{{ _("and %(n)s more on the place page.", n=maps_total - 4) }}</div>{% endif %}
+  {%- else %}
+  <p class="small muted">{{ _("No geologic map in the repository covers this exact spot yet.") }}</p>
+  {%- endif %}
+
+  <h2>{{ _("Reports about this area") }} <span class="muted">({{ reports_total }})</span></h2>
+  {%- if reports %}
+  <ol class="refs">
+    {%- for c in reports[:4] %}
+    <li>{{ c.who ~ ", " if c.who }}{{ c.year }}, <a href="{{ config.SITE_UI_URL }}{{ c.url }}">{{ c.title }}</a>: {{ c.series_label }}.
+      {%- if c.doi %} <span class="doi">https://doi.org/{{ c.doi }}</span>{% endif %}</li>
+    {%- endfor %}
+  </ol>
+  <div class="more">{{ _("Located by the counties they cover, so about the area rather than this exact spot.") }}{% if reports_total > 4 %} {{ _("%(n)s more on the place page.", n=reports_total - 4) }}{% endif %}</div>
+  {%- else %}
+  <p class="small muted">{{ _("None.") }}</p>
+  {%- endif %}
+
+  <footer>
+    <div><b>{{ _("About this report.") }}</b> {{ _("Compiled automatically from public data for a first look at a location. It is not a site investigation: geology and water levels can change over short distances, and well data are reported by their owners and agencies. For decisions about a property, consult a licensed professional geologist or hydrologist.") }}</div>
+    <div><b>{{ _("Sources.") }}</b> {{ _("Geology, county and quadrangle: NMBGMR map portal (maps.nmt.edu). Wells and water levels: Weaver API, New Mexico Water Data Initiative (Bureau and agency monitoring networks). Publications: NMBGMR Data Repository.") }}<br>
+      {{ _("Online:") }} {{ page_url }}</div>
+  </footer>
+</div>
+
+<script type="module">
+  import { esc, getJSON, wellsIn, series, hydrograph, distKm } from "{{ url_for('static', filename='nmbgmr/water.js') }}";
+
+  const LAT = {{ lat | tojson }}, LON = {{ lon | tojson }};
+  const AUTO_PRINT = {{ auto_print | tojson }};
+  const PORTAL = "https://maps.nmt.edu/server/rest/services/";
+  const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services/";
+  const T = {
+    none: {{ _("No unit found here on the state map.") | tojson }},
+    portal: {{ _("Couldn't reach the map portal.") | tojson }},
+    noWells: {{ _("No wells with water-level records within 10 km.") | tojson }},
+    weaver: {{ _("Couldn't reach the Weaver API.") | tojson }},
+    well: {{ _("Well") | tojson }}, dist: {{ _("Distance") | tojson }}, depth: {{ _("Latest depth to water") | tojson }},
+    n: {{ _("Records") | tojson }}, since: {{ _("since") | tojson }}, quad: {{ _("7.5′ quadrangle") | tojson }},
+    hydro: {{ _("Depth to water, well") | tojson }}, done: {{ _("Ready to print.") | tojson }},
+  };
+  const status = document.getElementById("rp-status");
+
+  // ---- static map: a Web Mercator box around the point, wide enough for the wells in the
+  // table (6-24 km of ground), drawn as export images once the wells are known.
+  const mapEl = document.getElementById("rp-map");
+  const R = 6378137, toX = (lon) => R * lon * Math.PI / 180, toY = (lat) => R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+  const ASPECT = 6.2 / 16, cos = Math.cos(LAT * Math.PI / 180), cx = toX(LON), cy = toY(LAT);
+  let box, wM, hM, groundKm;
+  const pct = (lon, lat) => [((toX(lon) - box[0]) / wM) * 100, ((box[3] - toY(lat)) / hM) * 100];
+  const imgLoaded = [];
+  function drawMap(wells) {
+    // Half-extents in ground km needed to show every well with a margin.
+    let needX = 3, needY = 3 * ASPECT;
+    for (const w of wells) {
+      needX = Math.max(needX, Math.abs(toX(w.lon) - cx) * cos / 1000 * 1.15);
+      needY = Math.max(needY, Math.abs(toY(w.lat) - cy) * cos / 1000 * 1.2);
+    }
+    groundKm = Math.min(24, Math.max(6, 2 * needX, 2 * needY / ASPECT));
+    wM = groundKm * 1000 / cos; hM = wM * ASPECT;
+    box = [cx - wM / 2, cy - hM / 2, cx + wM / 2, cy + hM / 2];
+    const exp = (base, fmt) => base + "/MapServer/export?" + new URLSearchParams({
+      bbox: box.map((v) => v.toFixed(1)).join(","), bboxSR: "3857", imageSR: "3857", size: "1600,620",
+      format: fmt, transparent: "true", dpi: "144", f: "image" });
+    // Geology on top of the satellite image: prepend in reverse order.
+    for (const [src, cls] of [[exp(PORTAL + "State_Geologic_Map_1_500_000", "png32"), "geo"], [exp(USGS + "USGSImageryOnly", "jpg"), "sat"]]) {
+      const img = new Image(); img.className = cls; img.alt = "";
+      imgLoaded.push(new Promise((ok) => { img.onload = img.onerror = ok; }));
+      img.src = src; mapEl.prepend(img);
+    }
+    const [px, py] = pct(LON, LAT);
+    mapEl.insertAdjacentHTML("beforeend", '<span class="pin" style="left:' + px + "%;top:" + py + '%"></span>');
+    wells.forEach((w, i) => {
+      const [x, y] = pct(w.lon, w.lat);
+      mapEl.insertAdjacentHTML("beforeend", '<span class="well" style="left:' + x + "%;top:" + y + '%">' + (i + 1) + "</span>");
+    });
+    // Scale bar: a round distance about a fifth of the map width.
+    const bar = [1, 2, 5, 10].reduce((b, k) => (k <= groundKm / 4 ? k : b), 1);
+    mapEl.insertAdjacentHTML("beforeend", '<span class="scale">' + bar + ' km<i style="width:' + (bar / groundKm * mapEl.clientWidth).toFixed(0) + 'px"></i></span>');
+  }
+
+  // ---- geology, county, quadrangle
+  const pointQuery = (service, layer, fields) => getJSON(PORTAL + service + "/MapServer/" + layer + "/query?" + new URLSearchParams({
+    geometry: LON + "," + LAT, geometryType: "esriGeometryPoint", inSR: "4326", spatialRel: "esriSpatialRelIntersects",
+    outFields: fields, returnGeometry: "false", f: "json" })).then((d) => ((d.features || [])[0] || {}).attributes || null);
+  const geo = document.getElementById("rp-geology");
+  const geology = pointQuery("State_Geologic_Map_1_500_000", 147, "MapUnit,Name,FullName,Age,Description,GeoMaterial").then((a) => {
+    if (!a) { geo.textContent = T.none; return; }
+    geo.classList.remove("muted");
+    const desc = a.Description && a.Description !== a.Name ? a.Description : "";
+    geo.innerHTML = '<div class="unit">' + esc(a.FullName || a.Name) + (a.MapUnit ? '<span class="code">' + esc(a.MapUnit) + "</span>" : "") + "</div>" +
+      (a.Age ? "<div>" + esc(a.Age) + "</div>" : "") +
+      (a.GeoMaterial && a.GeoMaterial !== a.Name && a.GeoMaterial !== a.FullName ? '<div class="muted">' + esc(a.GeoMaterial) + "</div>" : "") +
+      (desc ? '<div class="small" style="margin-top:4px">' + esc(desc) + "</div>" : "");
+  }).catch(() => { geo.textContent = T.portal; });
+  const admin = Promise.all([
+    pointQuery("Boundaries/Geographic_Resources", 4, "NAME").catch(() => null),
+    pointQuery("Boundaries/Geographic_Resources", 5, "NAME").catch(() => null),
+  ]).then(([county, quad]) => {
+    const bits = [];
+    if (county && county.NAME) { bits.push("<b>" + esc(String(county.NAME).replace(/\s+County$/i, "")) + " County</b>"); }
+    if (quad && quad.NAME) { bits.push(esc(T.quad) + " <b>" + esc(quad.NAME) + "</b>"); }
+    if (bits.length) { document.getElementById("rp-admin").innerHTML = " · " + bits.join(" · "); }
+  });
+
+  // ---- wells within 10 km, the 5 nearest, and the hydrograph of the nearest with a history
+  const wellsEl = document.getElementById("rp-wells"), hydroEl = document.getElementById("rp-hydro");
+  const d = 0.09, dLon = 0.11;
+  const wells = wellsIn([LON - dLon, LAT - d, LON + dLon, LAT + d], 500).then(async (all) => {
+    const near = all.map((w) => ({ ...w, km: distKm(LON, LAT, w.lon, w.lat) })).filter((w) => w.km <= 10)
+      .sort((a, b) => a.km - b.km).slice(0, 5);
+    if (!near.length) { wellsEl.textContent = T.noWells; drawMap([]); return; }
+    wellsEl.classList.remove("muted");
+    wellsEl.innerHTML = "<table><thead><tr><th></th><th>" + esc(T.well) + "</th><th>" + esc(T.dist) + "</th><th>" + esc(T.depth) +
+      "</th><th>" + esc(T.n) + "</th></tr></thead><tbody>" + near.map((w, i) =>
+        '<tr><td><span class="no">' + (i + 1) + "</span></td><td>" + esc(w.name) + (w.source ? '<br><span class="muted">' + esc(w.source) + "</span>" : "") +
+        '</td><td class="n">' + w.km.toFixed(1) + ' km</td><td class="n">' +
+        (w.latest != null ? w.latest.toFixed(1) + " " + esc(w.units) + '<br><span class="muted">' + esc(w.last || "") + "</span>" : "–") +
+        '</td><td class="n">' + (w.n || "–") + (w.first ? '<br><span class="muted">' + esc(T.since + " " + w.first.slice(0, 4)) + "</span>" : "") + "</td></tr>").join("") +
+      "</tbody></table>";
+    drawMap(near);
+    const pick = near.find((w) => w.n >= 5) || near.find((w) => w.n > 1) || near[0];
+    const no = near.indexOf(pick) + 1;
+    const { pts, units } = await series(pick);
+    hydrograph(hydroEl, pts, { units, width: 460, height: 118, title: T.hydro + " " + no + " (" + units + "): " + pick.name });
+  }).catch(() => { wellsEl.textContent = T.weaver; if (!box) { drawMap([]); } });
+
+  // ---- print
+  document.getElementById("rp-print").addEventListener("click", () => window.print());
+  Promise.allSettled([geology, admin, wells]).then(() => Promise.allSettled(imgLoaded)).then(() => {
+    status.textContent = T.done;
+    if (AUTO_PRINT) { setTimeout(() => window.print(), 300); }
+  });
+</script>
+</body>
+</html>

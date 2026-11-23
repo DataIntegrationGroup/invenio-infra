@@ -1,0 +1,110 @@
+{#- Record page, main column: "Groundwater in this area since publication".
+    For records in a water community with a region of interest (nmbgmr_site/water.py). The
+    browser asks the Weaver API (static/nmbgmr/water.js) for the wells inside the record's
+    region, picks those monitored from around the publication date to now, and shows how
+    depth to water changed since then: a one-line summary plus small hydrographs with the
+    publication date marked. Nothing is fetched until the panel scrolls into view. -#}
+{%- set _wp = nmbgmr_water_panel(record_ui) %}
+{%- if _wp %}
+<section id="nmbgmr-water" class="nmbgmr-main-section" aria-labelledby="nmbgmr-water-heading">
+  <style>
+    #nmbgmr-water .lede { margin: .2rem 0 .7rem; }
+    #nmbgmr-water .headline { font-size: 1.08rem; line-height: 1.45; margin: .4rem 0 .8rem; }
+    #nmbgmr-water .headline b { font-weight: 600; }
+    #nmbgmr-water .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1.2rem; }
+    @media (max-width: 700px) { #nmbgmr-water .grid { grid-template-columns: 1fr; } }
+    #nmbgmr-water .card { border: 1px solid #ecd3c7; border-radius: 6px; padding: .5rem .6rem .3rem; }
+    #nmbgmr-water .hg-title { font-size: .85rem; font-weight: 600; line-height: 1.3; }
+    #nmbgmr-water .hg-title .sub { display: block; font-weight: 400; color: #6b5a55; }
+    #nmbgmr-water .muted, #nmbgmr-water .src { color: #6b5a55; font-size: .85rem; }
+    #nmbgmr-water .src { margin-top: .6rem; }
+    #nmbgmr-water .hg-empty { color: #6b5a55; font-size: .85rem; }
+  </style>
+  <h2 id="nmbgmr-water-heading">{{ _("Groundwater in this area since publication") }}</h2>
+  <p class="lede muted">{{ _("Water levels measured since this publication in wells inside its area (outlined in the sidebar map), from the state's integrated water data. Depth to water: higher is deeper.") }}</p>
+  <div id="nmbgmr-water-body" class="muted">{{ _("Water levels load when you scroll here…") }}</div>
+  <p class="src">{{ _("Source:") }} <a href="https://weaver-api.newmexicowaterdata.org" rel="noopener">Weaver API</a>,
+    {{ _("New Mexico Water Data Initiative: the Bureau's monitoring network and other agencies'.") }}
+    {%- if _wp.county %} {{ _("This publication's area is the counties it covers, so the wells are in the same counties, not necessarily its study area.") }}{% endif %}</p>
+</section>
+<script type="module">
+  import { esc, wellsIn, series, valueNear, hydrograph, wktRings, inRings, ringsBBox } from "{{ url_for('static', filename='nmbgmr/water.js') }}";
+
+  const WKT = {{ _wp.wkt | tojson }}, PUB = {{ _wp.date | tojson }};
+  const T = {
+    loading: {{ _("Looking for wells in this area…") | tojson }},
+    none: {{ _("No wells with water-level records inside this publication's area.") | tojson }},
+    failed: {{ _("Couldn't reach the Weaver API just now.") | tojson }},
+    published: {{ _("Published") | tojson }}, since: {{ _("since") | tojson }},
+    deeper: {{ _("deeper") | tojson }}, shallower: {{ _("shallower") | tojson }}, ft: {{ _("ft") | tojson }},
+    noPair: {{ _("no measurement near the publication date") | tojson }},
+    place: {{ _("See the wells on a place page") | tojson }},
+  };
+  const body = document.getElementById("nmbgmr-water-body");
+  const pubDate = new Date((PUB.length === 4 ? PUB + "-07-01" : PUB.length === 7 ? PUB + "-15" : PUB) + "T00:00:00");
+  const pubYear = pubDate.getFullYear(), now = new Date(), recent = now.getFullYear() - 3;
+  const median = (xs) => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const fmtFt = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + " " + T.ft;
+
+  async function load() {
+    body.textContent = T.loading;
+    const rings = wktRings(WKT);
+    if (!rings.length) { body.textContent = T.none; return; }
+    const all = (await wellsIn(ringsBBox(rings), 1000)).filter((w) => inRings(rings, w.lon, w.lat));
+    if (!all.length) { body.textContent = T.none; return; }
+    const measuredRecently = all.filter((w) => w.last && +w.last.slice(0, 4) >= recent).length;
+    // Wells with a history around the publication date and a recent measurement, the
+    // longest records first; else whatever has the most measurements.
+    let picks = all.filter((w) => w.n >= 3 && w.first && +w.first.slice(0, 4) <= pubYear + 1 && w.last && +w.last.slice(0, 4) >= recent);
+    if (!picks.length) { picks = all.filter((w) => w.n >= 3); }
+    picks = picks.sort((a, b) => b.n - a.n).slice(0, 6);
+    const got = await Promise.all(picks.map((w) => series(w).then((s) => ({ w, ...s })).catch(() => null)));
+    const rows = got.filter((r) => r && r.pts.length).map((r) => {
+      const then = valueNear(r.pts, pubDate, 2), last = r.pts[r.pts.length - 1];
+      const fresh = last.t.getFullYear() >= recent;
+      return { ...r, then, last, change: then && fresh && +last.t > +then.t ? last.v - then.v : null };
+    });
+    const changed = rows.filter((r) => r.change != null);
+    rows.sort((a, b) => (b.change != null) - (a.change != null) || b.pts.length - a.pts.length);
+    body.classList.remove("muted");
+    let html = '<p class="headline">';
+    html += "<b>" + all.length + "</b> " + (all.length === 1 ? "well" : "wells") + " in this area " + (all.length === 1 ? "has" : "have") +
+      " water-level records; <b>" + measuredRecently + "</b> " + (measuredRecently === 1 ? "was" : "were") + " measured in the last three years.";
+    if (changed.length) {
+      const med = median(changed.map((r) => r.change));
+      const deeper = changed.filter((r) => r.change > 0).length;
+      html += " Since " + pubYear + ", at the " + (changed.length === 1 ? "well" : changed.length + " wells") +
+        " measured then and now, depth to water changed by " + (changed.length > 1 ? "a median of " : "") + "<b>" + esc(fmtFt(med)) + "</b> (" +
+        (med > 0 ? "water levels fell" : med < 0 ? "water levels rose" : "no change") + ")" +
+        (changed.length < 2 ? "." : deeper === changed.length ? ": deeper at all " + deeper + "."
+          : deeper === 0 ? ": shallower at all " + changed.length + "." : ": deeper at " + deeper + ", shallower at " + (changed.length - deeper) + ".");
+    }
+    html += "</p>";
+    html += '<div class="grid">' + rows.slice(0, 4).map((r, i) => '<div class="card" id="nmbgmr-water-' + i + '"></div>').join("") + "</div>";
+    body.innerHTML = html;
+    rows.slice(0, 4).forEach((r, i) => {
+      const sub = (r.w.source ? r.w.source + " · " : "") + (r.change != null ? fmtFt(r.change) + " " + T.since + " " + pubYear
+        : r.then ? "" : T.noPair);
+      hydrograph(document.getElementById("nmbgmr-water-" + i), r.pts, {
+        units: r.units, width: 300, height: 130, small: true, marker: pubDate, markerLabel: T.published + " " + pubYear,
+        title: r.w.name,
+      });
+      const title = document.querySelector("#nmbgmr-water-" + i + " .hg-title");
+      if (title && sub) { title.insertAdjacentHTML("beforeend", '<span class="sub">' + esc(sub) + "</span>"); }
+    });
+    // A place page at the middle of a mapped footprint: the nearest wells with their own hydrographs.
+    if (!{{ _wp.county | tojson }}) {
+      const [x0, y0, x1, y1] = ringsBBox(rings);
+      body.insertAdjacentHTML("beforeend", '<p style="margin:.6rem 0 0"><a href="/place?lat=' + ((y0 + y1) / 2).toFixed(5) + "&lon=" +
+        ((x0 + x1) / 2).toFixed(5) + '">' + esc(T.place) + " →</a></p>");
+    }
+  }
+
+  const section = document.getElementById("nmbgmr-water");
+  const start = () => load().catch(() => { body.textContent = T.failed; });
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: "300px" });
+    io.observe(section);
+  } else { start(); }
+</script>
+{%- endif %}

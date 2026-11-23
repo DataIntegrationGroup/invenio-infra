@@ -1,0 +1,264 @@
+{#- /usage: repository usage for managers (usage.py). Signed-in users; the latest Ask
+    questions only for administrators. Charts are plain SVG drawn below: one measure per
+    axis, 2px lines, legend + end labels for the two series, crosshair / per-bar tooltips,
+    and every chart has its numbers in a table. -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Repository usage") %}
+{%- macro delta(now, before) -%}
+  {%- if before > 0 -%}
+    {%- set pct = ((now - before) / before * 100) | round | int -%}
+    <span class="delta">{{ "▲" if pct > 0 else ("▼" if pct < 0 else "•") }} {{ "%+d" | format(pct) }}% {{ _("vs the 30 days before") }}</span>
+  {%- elif now > 0 -%}
+    <span class="delta">{{ _("none in the 30 days before") }}</span>
+  {%- endif -%}
+{%- endmacro %}
+{%- macro bar_table(rows, label, field) %}
+  {%- set top = (rows | map(attribute="downloads") | max) if rows else 0 %}
+  {%- set topv = (rows | map(attribute="views") | max) if rows else 0 %}
+  <table class="bars">
+    <thead><tr><th>{{ label }}</th><th class="n">{{ _("Records") }}</th><th class="n">{{ _("Views") }}</th><th class="bar-h">{{ _("Downloads") }}</th></tr></thead>
+    <tbody>
+    {%- for r in rows %}
+      <tr>
+        <td><a href="/search?{{ {"q": "custom_fields.nmbgmr\\:" ~ field ~ ':"' ~ r.key ~ '"'} | urlencode }}">{{ r.key }}</a></td>
+        <td class="n">{{ "{:,}".format(r.records) }}</td>
+        <td class="n">{{ "{:,}".format(r.views) }}</td>
+        <td class="bar"><span class="b" style="width:{{ (r.downloads / top * 100) if top else 0 }}%"></span><span class="v">{{ "{:,}".format(r.downloads) }}</span></td>
+      </tr>
+    {%- else %}
+      <tr><td colspan="4" class="muted">{{ _("Nothing yet.") }}</td></tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+{%- endmacro %}
+{%- macro top_table(rows, measure) %}
+  <ol class="top">
+  {%- for r in rows %}
+    <li><a href="{{ r.url }}">{{ r.title }}</a>
+      <span class="meta">{{ [r.label, r.year] | select | join(" · ") }}</span>
+      <span class="n">{{ "{:,}".format(r.n if r.n is not none else r[measure]) }}</span></li>
+  {%- else %}
+    <li class="muted">{{ _("Nothing counted yet.") }}</li>
+  {%- endfor %}
+  </ol>
+{%- endmacro %}
+{%- block page_body %}
+<style>
+  .nmbgmr-usage { padding: 1.5rem 0 3rem; color: #3b2a25; }
+  .nmbgmr-usage h1 { margin-bottom: .2rem; }
+  .nmbgmr-usage .lede { color: #6b5a55; margin-bottom: 1.2rem; }
+  .nmbgmr-usage .head { display: flex; align-items: flex-start; gap: 1rem; }
+  .nmbgmr-usage .head .ui.button { margin-left: auto; white-space: nowrap; flex-shrink: 0; }
+  .nmbgmr-usage .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .8rem; margin-bottom: 1.6rem; }
+  .nmbgmr-usage .tile { border: 1px solid #ecd3c7; border-radius: 6px; padding: .7rem .9rem; background: #fff; }
+  .nmbgmr-usage .tile .label { font-size: .85rem; color: #6b5a55; }
+  .nmbgmr-usage .tile .value { font-size: 1.7rem; font-weight: 600; line-height: 1.25; }
+  .nmbgmr-usage .tile .delta { font-size: .8rem; color: #6b5a55; }
+  .nmbgmr-usage section { margin-bottom: 1.8rem; }
+  .nmbgmr-usage h2 { font-size: 1.15rem; border-bottom: 1px solid #ecd3c7; padding-bottom: .3rem; margin-bottom: .6rem; }
+  .nmbgmr-usage h2 .muted { font-weight: 400; font-size: .9rem; }
+  .nmbgmr-usage .muted { color: #6b5a55; }
+  .nmbgmr-usage .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; }
+  @media (max-width: 900px) { .nmbgmr-usage .two { grid-template-columns: 1fr; } }
+  .nmbgmr-usage .legend { display: flex; gap: 1.2rem; font-size: .85rem; margin: .2rem 0 .3rem; }
+  .nmbgmr-usage .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: 3px; margin-right: 6px; background: var(--c); }
+  .nmbgmr-usage .chart { position: relative; }
+  .nmbgmr-usage .tip { position: absolute; pointer-events: none; background: #3b2a25; color: #fff; font-size: .8rem; padding: .3rem .55rem;
+                       border-radius: 4px; white-space: nowrap; transform: translate(-50%, -110%); z-index: 2; line-height: 1.35; }
+  .nmbgmr-usage details { font-size: .85rem; margin-top: .3rem; }
+  .nmbgmr-usage details table, .nmbgmr-usage table.bars { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .nmbgmr-usage th { text-align: left; font-weight: 600; color: #6b5a55; border-bottom: 1px solid #ecd3c7; padding: .25rem .4rem; }
+  .nmbgmr-usage td { padding: .25rem .4rem; border-bottom: 1px solid #f3ece9; }
+  .nmbgmr-usage .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .nmbgmr-usage th.bar-h { width: 40%; }
+  .nmbgmr-usage td.bar { position: relative; }
+  .nmbgmr-usage td.bar .b { display: inline-block; height: 12px; background: #008f99; border-radius: 0 4px 4px 0; vertical-align: -1px; min-width: 2px; max-width: calc(100% - 4.5rem); }
+  .nmbgmr-usage td.bar .v { margin-left: .4rem; font-variant-numeric: tabular-nums; }
+  .nmbgmr-usage .seg { display: inline-flex; border: 1px solid #d9c2b8; border-radius: 4px; overflow: hidden; margin-left: .6rem; vertical-align: 2px; }
+  .nmbgmr-usage .seg button { border: 0; background: #fff; padding: .15rem .6rem; font-size: .8rem; cursor: pointer; color: #3b2a25; }
+  .nmbgmr-usage .seg button[aria-pressed="true"] { background: #3b2a25; color: #fff; }
+  .nmbgmr-usage ol.top { margin: 0; padding-left: 1.4rem; }
+  .nmbgmr-usage ol.top li { padding: .3rem 0; border-bottom: 1px solid #f3ece9; display: grid; grid-template-columns: 1fr auto; column-gap: .8rem; }
+  .nmbgmr-usage ol.top li .meta { grid-column: 1; font-size: .8rem; color: #6b5a55; }
+  .nmbgmr-usage ol.top li .n { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 600; }
+  .nmbgmr-usage .questions { list-style: none; padding: 0; margin: 0; font-size: .9rem; }
+  .nmbgmr-usage .questions li { padding: .3rem 0; border-bottom: 1px solid #f3ece9; }
+  .nmbgmr-usage .questions time { color: #6b5a55; font-size: .8rem; margin-right: .6rem; font-variant-numeric: tabular-nums; }
+</style>
+
+<div class="ui container nmbgmr-usage">
+  <div class="head">
+    <div>
+      <h1 class="ui header">{{ _("Repository usage") }}</h1>
+      <p class="lede">{{ _("Unique views and downloads, counted the way record pages count them (previews and the importer's own fetches excluded). New activity appears within about an hour.") }}</p>
+    </div>
+    <a class="ui small basic button" href="/usage.csv"><i class="download icon"></i>{{ _("Download CSV (every publication)") }}</a>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="label">{{ _("Publications and datasets") }}</div><div class="value">{{ "{:,}".format(n_records) }}</div></div>
+    <div class="tile"><div class="label">{{ _("Views, all time") }}</div><div class="value">{{ "{:,}".format(all_views) }}</div></div>
+    <div class="tile"><div class="label">{{ _("Downloads, all time") }}</div><div class="value">{{ "{:,}".format(all_downloads) }}</div></div>
+    <div class="tile"><div class="label">{{ _("Views, last 30 days") }}</div><div class="value">{{ "{:,}".format(windows.views[0]) }}</div>{{ delta(windows.views[0], windows.views[1]) }}</div>
+    <div class="tile"><div class="label">{{ _("Downloads, last 30 days") }}</div><div class="value">{{ "{:,}".format(windows.downloads[0]) }}</div>{{ delta(windows.downloads[0], windows.downloads[1]) }}</div>
+    {%- if ask_enabled %}
+    <div class="tile"><div class="label">{{ _("Questions to Ask the library, last 30 days") }}</div><div class="value">{{ "{:,}".format(asked_30) }}</div></div>
+    {%- endif %}
+  </div>
+
+  <section>
+    <h2>{{ _("Views and downloads per month") }} <span class="muted">({{ _("last 24 months") }})</span></h2>
+    {%- set _now = monthly[-1] %}
+    <div class="legend"><span style="--c:#b2482f">{{ _("Views") }}</span><span style="--c:#008f99">{{ _("Downloads") }}</span>
+      <em class="muted" style="font-style:normal;margin-left:auto">{{ _("This month so far (not plotted):") }} {{ "{:,}".format(_now.views) }} {{ _("views") }}, {{ "{:,}".format(_now.downloads) }} {{ _("downloads") }}</em></div>
+    <div class="chart" id="us-monthly"></div>
+    <details><summary>{{ _("Show as a table") }}</summary>
+      <table><thead><tr><th>{{ _("Month") }}</th><th class="n">{{ _("Views") }}</th><th class="n">{{ _("Downloads") }}</th></tr></thead><tbody>
+      {%- for r in monthly | reverse %}<tr><td>{{ r.month }}</td><td class="n">{{ "{:,}".format(r.views) }}</td><td class="n">{{ "{:,}".format(r.downloads) }}</td></tr>{% endfor %}
+      </tbody></table></details>
+  </section>
+
+  <div class="two">
+    <section>
+      <h2>{{ _("By series") }} <span class="muted">({{ _("all time") }})</span></h2>
+      {{ bar_table(series, _("Series"), "series") }}
+    </section>
+    <section>
+      <h2>{{ _("By county") }} <span class="muted">({{ _("top 15, all time; a publication covering several counties counts in each") }})</span></h2>
+      {{ bar_table(counties, _("County"), "counties") }}
+    </section>
+  </div>
+
+  <div class="two">
+    <section class="us-top">
+      <h2>{{ _("Most downloaded") }}
+        <span class="seg" role="group"><button type="button" data-w="30" aria-pressed="true">{{ _("Last 30 days") }}</button><button type="button" data-w="all" aria-pressed="false">{{ _("All time") }}</button></span></h2>
+      <div data-w="30">{{ top_table(top_downloads_30, "downloads") }}</div>
+      <div data-w="all" hidden>{{ top_table(top_downloads, "downloads") }}</div>
+    </section>
+    <section class="us-top">
+      <h2>{{ _("Most viewed") }}
+        <span class="seg" role="group"><button type="button" data-w="30" aria-pressed="true">{{ _("Last 30 days") }}</button><button type="button" data-w="all" aria-pressed="false">{{ _("All time") }}</button></span></h2>
+      <div data-w="30">{{ top_table(top_views_30, "views") }}</div>
+      <div data-w="all" hidden>{{ top_table(top_views, "views") }}</div>
+    </section>
+  </div>
+
+  {%- if ask_enabled %}
+  <section>
+    <h2>{{ _("Ask the library: questions per day") }} <span class="muted">({{ _("last 30 days") }})</span></h2>
+    <div class="chart" id="us-asked"></div>
+    <details><summary>{{ _("Show as a table") }}</summary>
+      <table><thead><tr><th>{{ _("Day") }}</th><th class="n">{{ _("Questions") }}</th></tr></thead><tbody>
+      {%- for r in asked | reverse %}<tr><td>{{ r.day }}</td><td class="n">{{ r.n }}</td></tr>{% endfor %}
+      </tbody></table></details>
+    {%- if recent_questions is not none %}
+    <h3 style="font-size:1rem;margin-top:1.2rem">{{ _("Latest questions") }} <span class="muted" style="font-weight:400;font-size:.85rem">({{ _("administrators only; text and time, no user; kept 30 days") }})</span></h3>
+    <ul class="questions">
+      {%- for r in recent_questions %}
+      <li><time>{{ r.t[:16] | replace("T", " ") }}</time><a href="/ask?q={{ r.q | urlencode }}">{{ r.q }}</a></li>
+      {%- else %}
+      <li class="muted">{{ _("No questions yet.") }}</li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+  </section>
+  {%- endif %}
+</div>
+
+<script>
+  (function () {
+    var VIEWS = "#b2482f", DOWNLOADS = "#008f99", INK = "#3b2a25", MUTED = "#8a7a74", GRID = "#eee6e2";
+    var fmt = function (n) { return Number(n).toLocaleString("en-US"); };
+    var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+    function ticks(max, n) {
+      if (max <= 0) { return [0, 1]; }
+      var s = Math.pow(10, Math.floor(Math.log10(max / n))), step = [1, 2, 5, 10].map(function (k) { return k * s; }).find(function (k) { return max / k <= n; }) || s * 10;
+      step = Math.max(1, step); var out = []; for (var v = 0; v <= max + step * 0.999; v += step) { out.push(v); } return out;
+    }
+    var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var monName = function (k) { return MON[+k.slice(5) - 1] + " " + k.slice(0, 4); };
+
+    // ---- monthly views and downloads: two lines, one axis (both are counts)
+    (function () {
+      // Complete months only: the current month is still being counted and would read as a drop.
+      var data = {{ monthly[:-1] | tojson }}, el = document.getElementById("us-monthly");
+      var W = 900, H = 260, m = { l: 48, r: 96, t: 12, b: 26 };
+      var max = Math.max.apply(null, data.map(function (d) { return Math.max(d.views, d.downloads); }).concat([1]));
+      var yT = ticks(max, 4), top = yT[yT.length - 1];
+      var x = function (i) { return m.l + i / Math.max(1, data.length - 1) * (W - m.l - m.r); };
+      var y = function (v) { return H - m.b - v / top * (H - m.t - m.b); };
+      var line = function (key) { return data.map(function (d, i) { return (i ? "L" : "M") + x(i).toFixed(1) + "," + y(d[key]).toFixed(1); }).join(""); };
+      var last = data.length - 1;
+      var svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Views and downloads per month">';
+      yT.forEach(function (v) { svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + GRID + '"/><text x="' + (m.l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="11" fill="' + MUTED + '">' + fmt(v) + "</text>"; });
+      // Year labels at each January; the first month too, unless a January follows within 3 months.
+      var firstJan = data.findIndex(function (d) { return d.month.slice(5) === "01"; });
+      data.forEach(function (d, i) { if (d.month.slice(5) === "01" || (i === 0 && (firstJan < 0 || firstJan > 3))) { svg += '<text x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="11" fill="' + MUTED + '">' + (d.month.slice(5) === "01" ? d.month.slice(0, 4) : MON[+d.month.slice(5) - 1] + " " + d.month.slice(2, 4)) + "</text>"; } });
+      [["views", VIEWS, "Views"], ["downloads", DOWNLOADS, "Downloads"]].forEach(function (s) {
+        svg += '<path d="' + line(s[0]) + '" fill="none" stroke="' + s[1] + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+        svg += '<circle cx="' + x(last) + '" cy="' + y(data[last][s[0]]) + '" r="4" fill="' + s[1] + '" stroke="#fff" stroke-width="2"/>';
+      });
+      // End labels, nudged apart only if they would overlap.
+      var ly = { views: y(data[last].views), downloads: y(data[last].downloads) };
+      if (Math.abs(ly.views - ly.downloads) < 14) { var mid = (ly.views + ly.downloads) / 2, up = ly.views <= ly.downloads ? "views" : "downloads"; ly[up] = mid - 7; ly[up === "views" ? "downloads" : "views"] = mid + 7; }
+      svg += '<text x="' + (x(last) + 9) + '" y="' + (ly.views + 4) + '" font-size="11" fill="' + INK + '">Views ' + fmt(data[last].views) + "</text>";
+      svg += '<text x="' + (x(last) + 9) + '" y="' + (ly.downloads + 4) + '" font-size="11" fill="' + INK + '">Downloads ' + fmt(data[last].downloads) + "</text>";
+      svg += '<line class="xh" y1="' + m.t + '" y2="' + (H - m.b) + '" stroke="' + INK + '" visibility="hidden"/>';
+      svg += '<rect x="' + m.l + '" y="0" width="' + (W - m.l - m.r) + '" height="' + H + '" fill="transparent"/></svg><div class="tip" hidden></div>';
+      el.innerHTML = svg;
+      var sv = el.querySelector("svg"), xh = sv.querySelector(".xh"), tip = el.querySelector(".tip");
+      sv.addEventListener("mousemove", function (e) {
+        var r = sv.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width;
+        var i = Math.max(0, Math.min(last, Math.round((sx - m.l) / (W - m.l - m.r) * last))), d = data[i];
+        xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("visibility", "visible");
+        tip.hidden = false; tip.innerHTML = "<b>" + esc(monName(d.month)) + "</b><br>Views " + fmt(d.views) + "<br>Downloads " + fmt(d.downloads);
+        tip.style.left = (x(i) * r.width / W) + "px"; tip.style.top = (y(Math.max(d.views, d.downloads)) * r.height / H) + "px";
+      });
+      sv.addEventListener("mouseleave", function () { xh.setAttribute("visibility", "hidden"); tip.hidden = true; });
+    })();
+
+    // ---- questions per day: columns, single series
+    (function () {
+      var el = document.getElementById("us-asked"); if (!el) { return; }
+      var data = {{ asked | tojson }}, W = 900, H = 180, m = { l: 40, r: 10, t: 12, b: 24 };
+      var max = Math.max.apply(null, data.map(function (d) { return d.n; }).concat([1])), yT = ticks(max, 4), top = yT[yT.length - 1];
+      var bw = (W - m.l - m.r) / data.length, w = Math.min(18, bw - 2);
+      var y = function (v) { return H - m.b - v / top * (H - m.t - m.b); };
+      var svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Questions per day">';
+      yT.forEach(function (v) { svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + GRID + '"/><text x="' + (m.l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="11" fill="' + MUTED + '">' + fmt(v) + "</text>"; });
+      data.forEach(function (d, i) {
+        var cx = m.l + bw * i + bw / 2, h = H - m.b - y(d.n);
+        if (d.n > 0) {  // 4px rounded top, square at the baseline
+          var x0 = cx - w / 2, r = Math.min(4, w / 2, h);
+          svg += '<path d="M' + x0 + "," + (H - m.b) + "V" + (y(d.n) + r) + "Q" + x0 + "," + y(d.n) + " " + (x0 + r) + "," + y(d.n) + "H" + (x0 + w - r) +
+            "Q" + (x0 + w) + "," + y(d.n) + " " + (x0 + w) + "," + (y(d.n) + r) + "V" + (H - m.b) + 'Z" fill="' + DOWNLOADS + '"/>';
+        }
+        if ((data.length - 1 - i) % 7 === 0) { /* weekly, ending on today */ svg += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle" font-size="11" fill="' + MUTED + '">' + d.day.slice(5) + "</text>"; }
+        svg += '<rect class="hit" data-i="' + i + '" x="' + (m.l + bw * i) + '" y="' + m.t + '" width="' + bw + '" height="' + (H - m.t - m.b) + '" fill="transparent"/>';
+      });
+      svg += "</svg><div class=\"tip\" hidden></div>";
+      el.innerHTML = svg;
+      var sv = el.querySelector("svg"), tip = el.querySelector(".tip");
+      sv.querySelectorAll(".hit").forEach(function (h) {
+        h.addEventListener("mouseenter", function () {
+          var d = data[+h.dataset.i], r = sv.getBoundingClientRect();
+          tip.hidden = false; tip.innerHTML = "<b>" + esc(d.day) + "</b><br>" + fmt(d.n) + (d.n === 1 ? " question" : " questions");
+          tip.style.left = ((+h.getAttribute("x") + bw / 2) * r.width / W) + "px"; tip.style.top = (y(d.n) * r.height / H) + "px";
+        });
+      });
+      sv.addEventListener("mouseleave", function () { tip.hidden = true; });
+    })();
+
+    // ---- last 30 days / all time switches
+    document.querySelectorAll(".nmbgmr-usage section.us-top").forEach(function (sec) {
+      sec.querySelectorAll(".seg button").forEach(function (b) {
+        b.addEventListener("click", function () {
+          sec.querySelectorAll(".seg button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+          sec.querySelectorAll("div[data-w]").forEach(function (d) { d.hidden = d.dataset.w !== b.dataset.w; });
+        });
+      });
+    });
+  })();
+</script>
+{%- endblock page_body %}
