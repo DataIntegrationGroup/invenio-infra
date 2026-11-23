@@ -187,7 +187,8 @@
     // Geology on top of the satellite image: prepend in reverse order.
     for (const [src, cls] of [[exp(PORTAL + "State_Geologic_Map_1_500_000", "png32"), "geo"], [exp(USGS + "USGSImageryOnly", "jpg"), "sat"]]) {
       const img = new Image(); img.className = cls; img.alt = "";
-      imgLoaded.push(new Promise((ok) => { img.onload = img.onerror = ok; }));
+      // A layer that fails to load is dropped, not shown as a broken-image icon.
+      imgLoaded.push(new Promise((ok) => { img.onload = ok; img.onerror = () => { img.remove(); ok(); }; }));
       img.src = src; mapEl.prepend(img);
     }
     const [px, py] = pct(LON, LAT);
