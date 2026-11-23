@@ -482,7 +482,9 @@ def explain(issue, ctx):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--series", default=",".join(geo.SERIES), help="comma-separated: " + ",".join(geo.SERIES))
+    # The journal (nmg) has no numbered index pages to compare against; see seed_geoinfo.py.
+    report_series = [k for k, v in geo.SERIES.items() if not v.get("journal")]
+    ap.add_argument("--series", default=",".join(report_series), help="comma-separated: " + ",".join(report_series))
     ap.add_argument("--deep", action="store_true", help="also read each publication page (DOIs, file lists)")
     ap.add_argument("--refresh", action="store_true", help="--deep: re-read pages already in the cache")
     ap.add_argument("--cache", default=".parity-cache.json", help="--deep page cache (default %(default)s)")
@@ -499,7 +501,7 @@ def main():
             base = None
     base = (base or DEFAULT_URL).rstrip("/")
     token = os.environ.get("INVENIO_TOKEN")
-    series = [s.strip() for s in args.series.split(",") if s.strip() in geo.SERIES]
+    series = [s.strip() for s in args.series.split(",") if s.strip() in report_series]
     started = time.monotonic()
 
     print(f"Invenio: {base}", file=sys.stderr)

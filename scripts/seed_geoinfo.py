@@ -9,6 +9,8 @@ Crawls https://geoinfo.nmt.edu (index + detail pages) for these series:
     ofgm       Open-file Geologic Maps   /publications/maps/geologic/ofgm/
     memoir     Memoirs                   /publications/monographs/memoirs/
     gm         Geologic Maps (GM series) /publications/maps/geologic/gm/
+    nmg        New Mexico Geology        /publications/periodicals/nmg/backissues/
+               (the journal: one record per article with a DOI, number = DOI suffix)
 
 samples each series evenly across its number range (1940s to today), maps every
 publication to InvenioRDM metadata (title, authors, year, abstract, NMBGMR DOI, link back
@@ -150,8 +152,22 @@ SERIES = {
         "cf_series": "Geologic Map",
         "footprint_type": "GM",
     },
+    # The Bureau's journal: one record per article with a DOI (10.58799/NMG-v44n1.1), from
+    # the back-issue list. The number is the DOI's suffix ("v44n1.1"); see nmg_articles().
+    "nmg": {
+        "name": "New Mexico Geology",
+        "resource_type": "publication-article",
+        "cf_series": "New Mexico Geology",
+        "journal": True,
+        "plural": "New Mexico Geology articles",
+    },
 }
 MAP_SERIES = ("ofgm", "gm")
+JOURNAL_SERIES = ("nmg",)
+
+
+def plural(series_key):
+    return SERIES[series_key].get("plural") or SERIES[series_key]["name"] + "s"
 SERIES_BY_NAME = {v["cf_series"]: k for k, v in SERIES.items()}
 # Geologic maps were imported as "image" before the "image-map" resource type existed
 # (image/app_data/vocabularies/resource_types.yaml); --tidy-metadata retypes them.
@@ -297,17 +313,31 @@ def http(method, url, *, token=None, body=None, data=None, content_type=None, ti
 _last_fetch = 0.0
 
 
+FETCH_RETRIES = 4  # GeoInfo resets connections under sustained crawling
+
+
 def fetch_page(url):
+    """GET a GeoInfo page, one request per CRAWL_DELAY. Dropped connections, timeouts and
+    5xx/429 answers are retried with a growing pause (5, 10, 20 s); other HTTP errors (404)
+    are raised at once."""
     global _last_fetch
-    wait = CRAWL_DELAY - (time.monotonic() - _last_fetch)
-    if wait > 0:
-        time.sleep(wait)
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            return resp.read().decode("utf-8", errors="replace")
-    finally:
-        _last_fetch = time.monotonic()
+    for attempt in range(FETCH_RETRIES):
+        wait = CRAWL_DELAY - (time.monotonic() - _last_fetch)
+        if wait > 0:
+            time.sleep(wait)
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or attempt == FETCH_RETRIES - 1:
+                raise
+        except (urllib.error.URLError, OSError, http_client.HTTPException):
+            if attempt == FETCH_RETRIES - 1:
+                raise
+        finally:
+            _last_fetch = time.monotonic()
+        time.sleep(5 * 2 ** attempt)
 
 
 def text(fragment):
@@ -354,6 +384,8 @@ def index_authors(series_key, number):
 
 
 def list_numbers(series_key, quiet=False):
+    if series_key == "nmg":
+        return list(nmg_articles())
     s = SERIES[series_key]
     numbers, start = [], 0
     while True:
@@ -825,6 +857,8 @@ _RELATION_CUES = [  # (sentence pattern, relation from this record's side)
 
 
 def pub_url(series_key, number):
+    if series_key == "nmg":
+        return nmg_article(number)["url"]
     return SERIES[series_key]["details"].format(number=number)
 
 
@@ -997,6 +1031,8 @@ def parse_notes(page, series_key, files):
 
 
 def fetch_publication(series_key, number):
+    if series_key == "nmg":
+        return fetch_nmg_article(number)
     s = SERIES[series_key]
     url = s["details"].format(number=number)
     page = fetch_page(url)
@@ -1071,6 +1107,136 @@ def fetch_publication(series_key, number):
                 print(f"    ! {s['name']} {number}: title names {', '.join(named)} County but the "
                       f"footprint lies in {', '.join(pub['counties']) or 'no county'}; check and add "
                       "a SOURCE_CORRECTIONS entry", file=sys.stderr)
+    return pub
+
+
+# --------------------------------------------------------------------------- New Mexico Geology
+
+NMG_BASE = GEOINFO + "/publications/periodicals/nmg"
+NMG_LIST = NMG_BASE + "/backissues/home.cfml?FromYear=1979&ToYear={year}&Submit=Search"
+NMG_COUNTY_LIST = NMG_LIST + "&NMcounty={county}"
+# "Print ISSN: 0196-948X (prior to 2015)  Online ISSN: 2837-6420" (back-issue page)
+NMG_ISSN_PRINT, NMG_ISSN_ONLINE, NMG_ONLINE_FROM = "0196-948X", "2837-6420", 2015
+_NMG = {}            # number ("v44n1.1") -> article, from the back-issue list
+_NMG_COUNTIES = None  # DOI -> [counties], from the list filtered by county
+
+
+def parse_nmg_list(page):
+    """The back-issue list: every volume ("<h3>Volume: 44, <em>2023</em>"), number
+    ("<h4>Number: 1") and article (<li>: title linked to its PDF, size, pages, an optional
+    abstract page, "&mdash; authors", Data Repository links, DOI). Only articles with a DOI
+    are kept: covers, columns and abstract digests have none. -> {number: article}"""
+    content = page_content(page)
+    out = {}
+    vols = list(re.finditer(r"<h3>\s*Volume:\s*(\d+)\s*,\s*<em>\s*((?:19|20)\d\d)\s*</em>", content))
+    for vi, vm in enumerate(vols):
+        vol_html = content[vm.end():vols[vi + 1].start() if vi + 1 < len(vols) else len(content)]
+        nums = list(re.finditer(r"<h4[^>]*>\s*Number:\s*(\d+)", vol_html))
+        for ni, nm in enumerate(nums):
+            issue_html = vol_html[nm.end():nums[ni + 1].start() if ni + 1 < len(nums) else len(vol_html)]
+            for li in re.findall(r"(?s)<li>(.*?)</li>", issue_html):
+                doi_m = re.search(r"doi\.org/(10\.58799/NMG-(v\d+n\d+\.\d+))", li)
+                link = re.search(r'(?s)<strong>\s*<a href="([^"]+\.pdf)"[^>]*>(.*?)</a>', li, re.I)
+                # "Gallery of Geology ... [only available in print]": a DOI but no PDF.
+                bare = None if link else re.search(r"(?s)<strong>(.*?)</strong>", li)
+                if not doi_m or not (link or bare):
+                    continue
+                size_m = re.search(r"\(\s*([\d.]+)\s*([KMG]?B)\s*PDF\s*\)", li)
+                # "pp. 1-23.", "p. 24.", and split articles: "pp. 1, 3-6.", "pp. 1-3,13-15."
+                pages_m = re.search(r"\bpp?\.\s*([0-9A-Za-z]+(?:\s*[-\u2013,]+\s*[0-9A-Za-z]+)*)\s*\.", text(li))
+                details = re.search(r'href="(/publications/periodicals/nmg/details\.cfml\?id=\d+)"', li)
+                authors_m = re.search(r"(?s)&mdash;(.*?)</div>", li)
+                pdf = urllib.parse.urljoin(GEOINFO, html.unescape(link.group(1))) if link else None
+                pages = None
+                if pages_m:
+                    pages = re.sub(r"\s*,\s*", ", ", re.sub(r"\s*[-\u2013]+\s*", "-", pages_m.group(1)))
+                out[doi_m.group(2)] = {
+                    "doi": doi_m.group(1),
+                    "volume": vm.group(1), "year": vm.group(2), "issue": nm.group(1),
+                    "title": text((link or bare).group(2 if link else 1)).rstrip(" ,."),
+                    "authors": text(re.sub(r"(?s)<span.*?</span>", "", authors_m.group(1))) if authors_m else "",
+                    "pages": pages,
+                    "pdf": pdf,
+                    "size": parse_size(*size_m.groups()) if size_m else 0,
+                    "details": urllib.parse.urljoin(GEOINFO, html.unescape(details.group(1))) if details else None,
+                    "supplements": sorted(set(re.findall(r"repository/index\.cfml?\?rid=(\d+)", li))),
+                    "cover": "[Cover]" in li,
+                    "print_only": bool(re.search(r"(?i)only available in print", li)),
+                    "_issue": (vm.group(1), nm.group(1)),
+                }
+    for number, a in out.items():
+        # The GeoInfo page for the article: its abstract page, else its PDF, else (print-only)
+        # its issue in the back-issue list. Each is unique per article.
+        vol, issue = a.pop("_issue")
+        a["url"] = a["details"] or a["pdf"] or (
+            f"{NMG_BASE}/backissues/home.cfml?Volume={vol}&Number={issue}#NMG-{number}")
+    return out
+
+
+def nmg_articles():
+    if not _NMG:
+        _NMG.update(parse_nmg_list(fetch_page(NMG_LIST.format(year=datetime.now().year))))
+        if not _NMG:
+            raise RuntimeError("no articles found in the New Mexico Geology back-issue list")
+    return _NMG
+
+
+def nmg_article(number):
+    return nmg_articles()[number]
+
+
+def nmg_counties():
+    """GeoInfo indexes articles by county; the back-issue search filters by it. One list
+    per county (33 requests, once per run) -> {DOI: [counties]}."""
+    global _NMG_COUNTIES
+    if _NMG_COUNTIES is None:
+        found = {}
+        for county in NM_COUNTIES:
+            try:
+                page = fetch_page(NMG_COUNTY_LIST.format(year=datetime.now().year,
+                                                          county=urllib.parse.quote(fold(county))))
+            except Exception as e:  # noqa: BLE001
+                print(f"    ! New Mexico Geology county list for {county}: {e}", file=sys.stderr)
+                continue
+            for doi in set(re.findall(r"doi\.org/(10\.58799/NMG-v\d+n\d+\.\d+)", page_content(page))):
+                found.setdefault(doi, []).append(county)
+        _NMG_COUNTIES = found
+    return _NMG_COUNTIES
+
+
+def parse_nmg_abstract(page):
+    """'<h3>Abstract:</h3> <div>...</div>' (or 'Summary:') on an article's page."""
+    m = re.search(r"(?s)<h3[^>]*>\s*(?:Abstract|Summary)\s*:?\s*</h3>\s*<div>(.*?)</div>\s*<p", page_content(page))
+    return m.group(1).strip() if m and text(m.group(1)) else None
+
+
+def fetch_nmg_article(number):
+    a = nmg_article(number)
+    abstract = None
+    if a["details"]:
+        try:
+            abstract = parse_nmg_abstract(fetch_page(a["details"]))
+        except Exception as e:  # noqa: BLE001
+            print(f"    ! New Mexico Geology {number}: abstract page: {e}", file=sys.stderr)
+    year = int(a["year"])
+    pub = {
+        "series": "nmg", "number": number, "url": a["url"],
+        "title": a["title"], "authors": a["authors"], "year": a["year"], "abstract": abstract,
+        "doi": a["doi"], "supplements": a["supplements"],
+        "files": [{"url": a["pdf"], "size": a["size"]}] if a["pdf"] else [],
+        "physical": None, "revised": None, "scale": None, "footprint": None, "cover": None,
+        # Print-only articles: GeoInfo links back issues to its subscription page.
+        "order_url": GEOINFO + "/publications/subscribe/home.cfml" if a.get("print_only") else None,
+        "isbns": [], "editions": [], "relations": [], "edited": False,
+        "contents": [], "copublishers": [], "co_series": [], "notes": {},
+        "journal": {"title": "New Mexico Geology", "volume": a["volume"], "issue": a["issue"],
+                    **({"pages": a["pages"]} if a.get("pages") else {}),
+                    "issn": NMG_ISSN_ONLINE if year >= NMG_ONLINE_FROM else NMG_ISSN_PRINT},
+    }
+    named = counties_in_text(f"{pub['title']} {text(abstract or '')}")
+    indexed = nmg_counties().get(a["doi"], [])
+    pub["counties"] = [c for c in NM_COUNTIES if c in set(named) | set(indexed)]
+    pub["quadrangles"] = quadrangles_in_title(pub["title"])
     return pub
 
 
@@ -1289,6 +1455,13 @@ def generated_description(pub):
     counties = pub.get("counties") or []
     where = (f"{_join(counties)} {'County' if len(counties) == 1 else 'counties'}, New Mexico"
              if counties else "New Mexico")
+    if pub["series"] in JOURNAL_SERIES:
+        j = pub.get("journal") or {}
+        text_ = f"Article in {s['name']}, v. {j.get('volume')}, no. {j.get('issue')}"
+        text_ += f", p. {j['pages']}" if j.get("pages") else ""
+        text_ += f" ({pub['year']})" if pub.get("year") else ""
+        text_ += f", covering {where}." if counties else "."
+        return f"<p>{html.escape(text_)}</p>"
     if pub["series"] in MAP_SERIES:
         quads = pub.get("quadrangles") or []
         subject = (f"the {_join(quads)} 7.5-minute {'quadrangle' if len(quads) == 1 else 'quadrangles'}"
@@ -1311,7 +1484,8 @@ def to_invenio(pub, with_files):
         {"person_or_org": {"type": "organizational", "name": PUBLISHER}}]
     meta = {
         "resource_type": {"id": s["resource_type"]},
-        "title": f"{pub['title']} ({s['name']} {pub['number']})",
+        # Article titles stand alone; the journal citation is in journal:journal.
+        "title": pub["title"] if s.get("journal") else f"{pub['title']} ({s['name']} {pub['number']})",
         "publication_date": pub["year"] or UNKNOWN_YEAR,
         "creators": creators,
         "publisher": PUBLISHER,
@@ -1357,6 +1531,7 @@ def to_invenio(pub, with_files):
         "nmbgmr:scale": pub.get("scale"),
         "nmbgmr:print_order_url": pub.get("order_url"),
         "nmbgmr:print_editions": pub.get("editions") or None,
+        "journal:journal": pub.get("journal"),
     }
     fp = pub.get("footprint")
     if fp:
@@ -1391,7 +1566,7 @@ def to_invenio(pub, with_files):
 
 def _series_of_url(url):
     for key in SERIES:
-        if re.fullmatch(re.escape(SERIES[key]["details"]).replace(r"\{number\}", r"[\w-]+"), url):
+        if "details" in SERIES[key] and re.fullmatch(re.escape(SERIES[key]["details"]).replace(r"\{number\}", r"[\w-]+"), url):
             return key
     return None
 
@@ -1975,7 +2150,12 @@ class Invenio:
 
     # ---- records
 
-    def find_imported(self, url):
+    def find_imported(self, url, doi=None):
+        if doi:  # journal articles: the DOI is stable; the GeoInfo URL can change (new detail page)
+            q = urllib.parse.quote(f'pids.doi.identifier:"{doi}"')
+            status, payload = self.call("GET", f"/records?q={q}&size=1")
+            if status == 200 and payload["hits"]["hits"]:
+                return payload["hits"]["hits"][0]
         q = urllib.parse.quote(f'metadata.identifiers.identifier:"{url}"')
         status, payload = self.call("GET", f"/records?q={q}&size=1")
         if status == 200 and payload["hits"]["hits"]:
@@ -2486,9 +2666,14 @@ def import_one(inv, series_key, number, args):
     """Returns 'created' | 'updated' | 'skipped' | 'failed'."""
     s = SERIES[series_key]
     label = f"{s['name']} {number}"
-    url = s["details"].format(number=number)
+    try:
+        url = pub_url(series_key, number)
+    except KeyError:
+        print(f"! {label}: not in the GeoInfo list")
+        return "failed"
     lookup = inv or getattr(args, "lookup", None)  # --dry-run --existing-only: read-only lookup
-    existing = lookup.find_imported(url) if lookup else None
+    doi = nmg_article(number)["doi"] if series_key == "nmg" else None
+    existing = lookup.find_imported(url, doi=doi) if lookup else None
     if args.existing_only and not existing:
         # Checked before the GeoInfo fetch: a full --update --existing-only run reads only the
         # pages of records that are in Invenio.
@@ -2593,7 +2778,7 @@ def import_one(inv, series_key, number, args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm",
+    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg",
                     help=f"comma-separated series to import ({', '.join(SERIES)})")
     ap.add_argument("--count", type=int, default=20, help="publications to sample per series")
     ap.add_argument("--numbers", help="specific numbers instead of a sample (needs a single --series)")
@@ -2720,10 +2905,10 @@ def main():
         if args.numbers:
             picked = [n.strip() for n in args.numbers.split(",") if n.strip()]
         else:
-            print(f"Listing {SERIES[key]['name']}s on GeoInfo...", file=sys.stderr)
+            print(f"Listing {plural(key)} on GeoInfo...", file=sys.stderr)
             numbers = list_numbers(key)
             picked = sample(numbers, args.count)
-            print(f"{len(numbers)} {SERIES[key]['name']}s; sampled {len(picked)}: {', '.join(picked)}",
+            print(f"{len(numbers)} {plural(key)}; sampled {len(picked)}: {', '.join(picked)}",
                   file=sys.stderr)
         for number in picked:
             r = import_one(inv, key, number, args)

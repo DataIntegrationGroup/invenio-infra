@@ -39,6 +39,8 @@ SERIES = {
     "open-file-geologic-maps": ("Open-file Geologic Map", "Open-file Geologic Maps",
                                 "1:24,000-scale geologic maps of USGS 7.5-minute quadrangles."),
     "geologic-maps": ("Geologic Map", "Geologic Maps", "Published geologic map series."),
+    "new-mexico-geology": ("New Mexico Geology", "New Mexico Geology",
+                           "The Bureau's journal: articles on New Mexico geology since 1979."),
 }
 SLUG_BY_SERIES = {v[0]: k for k, v in SERIES.items()}
 

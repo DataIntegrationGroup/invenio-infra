@@ -13,10 +13,18 @@ from invenio_records_resources.services.records.components import ServiceCompone
 NUMBER_FIELD = "nmbgmr:number"
 SORT_FIELD = "nmbgmr:number_sort"
 _LEADING_DIGITS = re.compile(r"\s*(\d+)")
+# New Mexico Geology articles are numbered by their DOI suffix: "v44n1.24" = volume 44,
+# number 1, starting on page 24.
+_JOURNAL_NUMBER = re.compile(r"\s*v(\d+)n(\d+)\.(\d+)\s*$")
 
 
 def number_sort_key(number):
-    """'615' -> 615, '377T' -> 377, '0042' -> 42, None/'' / 'n.a.' -> None."""
+    """'615' -> 615, '377T' -> 377, '0042' -> 42, 'v44n1.24' -> 4401024 (volume, number,
+    first page), None/'' / 'n.a.' -> None."""
+    j = _JOURNAL_NUMBER.match(str(number or ""))
+    if j:
+        vol, issue, page = (int(g) for g in j.groups())
+        return vol * 100000 + issue * 1000 + page
     m = _LEADING_DIGITS.match(str(number or ""))
     return int(m.group(1)) if m else None
 

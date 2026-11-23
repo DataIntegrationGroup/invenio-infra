@@ -414,6 +414,7 @@ County are search facets.
 | `nmbgmr:region_of_interest` | **geo_shape** | WKT `POLYGON`/`MULTIPOLYGON`, WGS84 lon lat. Upload form: map widget to draw a rectangle/polygon or pick USGS 7.5' quadrangles / counties. Record page: interactive map |
 | `nmbgmr:region_precision` | keyword | `footprint` (default) or `county` (approximate, from the counties named) |
 | `nmbgmr:fulltext` | text, index only | PDF text for full-text search; never stored on the record (see Full-text search) |
+| `journal:journal` | InvenioRDM's journal field `{title, volume, issue, pages, issn}` | New Mexico Geology articles; its own "Journal" section in the upload form and on record pages |
 | `nmbgmr:print_editions` | object list `{code, isbn, price, format}` | formats the bookstore sells, from GeoInfo (`GM00080F`, "One 62\" x 44\" folded sheet + 66 page booklet"). Not in the upload form; the sidebar lists format, code and ISBN. The price is stored as GeoInfo showed it at import, and not displayed |
 
 The region of interest is indexed as an OpenSearch `geo_shape`, so it supports spatial
@@ -431,7 +432,8 @@ kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fiel
 
 `scripts/seed_geoinfo.py` imports New Mexico Bureau of Geology publications from
 [GeoInfo](https://geoinfo.nmt.edu/publications/): Open-file Reports, Bulletins, Circulars,
-Memoirs, Open-file Geologic Maps and the GM map series. Per publication it records title,
+Memoirs, Open-file Geologic Maps, the GM map series and the journal New Mexico Geology (see
+below). Per publication it records title,
 authors, year, abstract (or a generated description from catalog metadata), DOI, the custom
 fields above, the cover or map image (as the record's preview), the bookstore order link and
 its files (over `--max-file-mb`, default 250, skipped). Maps get footprints, quadrangles and
@@ -461,6 +463,38 @@ rejects records that carry `nmbgmr:print_editions`.
 
 Not read: the chapter lists that some Memoirs give in prose (Memoir 46's excursions) rather
 than as a list.
+
+### New Mexico Geology
+
+`--series nmg` imports the Bureau's journal, one record per article that has a DOI (451,
+1979 to today), from the back-issue list (one page). Each record is a journal article
+(`publication-article`) with:
+
+- the article's DOI (`10.58799/NMG-v44n1.24`) and its PDF;
+- InvenioRDM's own `journal:journal` field: title, volume, issue, pages ("1, 3-6" for split
+  articles) and ISSN (print `0196-948X` before 2015, online `2837-6420` from 2015), which
+  citations and DataCite/OAI exports use;
+- series "New Mexico Geology" and number = the DOI's suffix (`v44n1.24`: volume 44, number 1,
+  first page 24), sorted in that order;
+- the abstract from the article's GeoInfo page where it has one (22 do); otherwise the import
+  takes one from the PDF text, as for the other series;
+- counties from GeoInfo's own county index (the back-issue search filtered by each county, 33
+  requests per run) plus those named in the title or abstract, giving a county-level region for
+  Map search;
+- its Data Repository datasets as supplements.
+
+Covers, columns and abstract digests without a DOI are left out. The one print-only article
+(v35n4.103) is imported without a file and links to GeoInfo's subscription page. Records are
+matched on the DOI, so a re-run never duplicates one even if GeoInfo adds an abstract page.
+`parity_check.py` covers the numbered series only.
+
+Before the first import, deploy the image, then:
+
+```bash
+kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fields init -f journal:journal
+kubectl -n invenio exec deploy/invenio-worker -- invenio rdm pages create --force   # About page lists the journal
+INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --series nmg --count 10000
+```
 
 `--count N` takes an evenly spaced sample of N publications per series (default 20); use
 `--count 10000` for everything. Re-running never duplicates records.
