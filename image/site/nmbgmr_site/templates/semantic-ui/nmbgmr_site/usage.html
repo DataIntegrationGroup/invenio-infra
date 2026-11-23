@@ -183,6 +183,10 @@
     (function () {
       // Complete months only: the current month is still being counted and would read as a drop.
       var data = {{ monthly[:-1] | tojson }}, el = document.getElementById("us-monthly");
+      if (!data.some(function (d) { return d.views || d.downloads; })) {
+        el.innerHTML = '<p class="muted">' + esc({{ _("Nothing counted in a complete month yet: the chart starts once a full month has been counted.") | tojson }}) + "</p>";
+        return;
+      }
       var W = 900, H = 260, m = { l: 48, r: 96, t: 12, b: 26 };
       var max = Math.max.apply(null, data.map(function (d) { return Math.max(d.views, d.downloads); }).concat([1]));
       var yT = ticks(max, 4), top = yT[yT.length - 1];
