@@ -70,7 +70,35 @@ Presenter, date. Background: the home-page hero photo.
 - GeoInfo's publications pages are hand-built; search is limited to titles and catalog fields.
 - Users want to find publications by place and by content, and cite them reliably.
 - Data (not just reports) needs a home with DOIs and open access.
+- Every new publication is typed in by hand three times: GeoInfo, the bookstore's Lightspeed
+  inventory and NMMaps (slide 2b).
 - *Speaker note:* keep it to the problem; no technology yet.
+
+### 2b. One publication, typed in three times
+- Diagram: a new publication (e.g. the next Open-file Report) with three arrows out of the
+  publications office, each one a person typing the same title, authors, series, number, year
+  and price into a different system: **GeoInfo** (the catalog pages), **Lightspeed** (bookstore
+  inventory, for print and CD sales) and **NMMaps**. The DOI is registered by hand in DataCite
+  Fabrica as well.
+- Points:
+  - Three copies of the same record drift apart: a typo fixed in one stays in the others, and
+    nothing says which one is right.
+  - Each step is a chance to skip one. The repository found that the most recent Open-file
+    Reports (about 629 on) and Open-file Geologic Maps (about 305 on) have no DOI on GeoInfo
+    (**check against Fabrica before presenting**: registered but never posted, or never
+    registered).
+  - Staff time per publication: **[owner to fill in: who keys what, minutes per publication]**.
+- The proposal: **enter a publication once, in the repository**, through a publications-office
+  review step, and let the other systems take it from there:
+  - DOI registered from the repository with the Bureau's own prefix and numbering (10.58799/OFR-652),
+    instead of by hand in Fabrica;
+  - GeoInfo's publication pages read from the repository (or are retired and redirect to it);
+  - Lightspeed and NMMaps get the new item from the repository's API or an export, instead of
+    being keyed again (**to confirm with whoever runs each: what each needs, and how it
+    accepts new items**).
+- *Speaker note:* this is the workflow argument, and it matters more to the publications office
+  than any of the search features. Today the repository is a fourth copy: it imports from
+  GeoInfo after the fact. Launching it without changing that adds work instead of removing it.
 
 ### 3. What we built (one sentence + three pillars)
 "A searchable, map-enabled repository holding the Bureau's publication catalog, built on
@@ -173,6 +201,10 @@ Slide is just a title and the URL, then switch to the browser.
   locally before they go live.
 
 ### 11. What's left before launch (decisions needed)
+- **Publishing workflow (slide 2b):** is the repository where new publications are entered?
+  If yes: DOI registration from the repository, a publications-office review community with
+  per-series upload forms, and feeds to GeoInfo, Lightspeed and NMMaps. If no, it stays a copy
+  of GeoInfo and adds a step.
 - **Address:** a real domain, e.g. repository.nmbgmr.nmt.edu (needs DNS from NMT IT).
 - **Sign-in:** NMT accounts (Microsoft) and/or ORCID for staff and authors.
 - **Email:** an outgoing mail service for sign-up and review notifications.
@@ -250,3 +282,7 @@ At 1280x800, device scale 2, from the live site:
 - Cost figure for slide 10.
 - Should slide 11 name a target launch date?
 - Any manager-specific interests (e.g. data products, bookstore sales, partner agencies)?
+- Slide 2b: who keys each publication into GeoInfo, Lightspeed and NMMaps today, and how long
+  it takes; who runs Lightspeed and NMMaps, and can they take new items from a feed or import?
+- Slide 2b: are the recent Open-file Reports and Open-file Geologic Maps without a DOI on
+  GeoInfo registered in Fabrica?
