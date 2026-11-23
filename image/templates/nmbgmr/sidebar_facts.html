@@ -101,7 +101,7 @@
   <h2 class="ui medium top attached header mt-0">{{ _("Bookstore") }} <span class="ui mini label">{{ _("admin") }}</span></h2>
   <div class="ui segment bottom attached rdm-sidebar">
     {%- for e in ls_items %}
-      <div><code>{{ e.sku }}</code> <span style="color:#777">Lightspeed #{{ e.item_id }}</span></div>
+      <div><code>{{ e.sku }}</code> <span style="color:#777">Lightspeed #{{ e.item_id }}</span>{% if e.demo %} <span class="ui mini label">{{ _("demo") }}</span>{% endif %}</div>
     {%- else %}
       <p style="color:#5c4a44">{{ _("Not registered for sale in Lightspeed.") }}</p>
     {%- endfor %}

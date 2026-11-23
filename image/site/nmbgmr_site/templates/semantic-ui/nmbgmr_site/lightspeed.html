@@ -11,6 +11,11 @@
   <div class="ui {{ 'positive' if category == 'success' else 'negative' }} message">{{ message }}</div>
   {%- endfor %}
 
+  {%- if demo %}
+  <div class="ui info message"><i class="flask icon"></i><strong>{{ _("Demo mode.") }}</strong>
+    {{ _("Nothing is sent to Lightspeed: items are created in a stand-in inside this site, with made-up item numbers, and marked \"demo\" on the record. They are ignored and replaced once the real Lightspeed account is connected.") }}</div>
+  {%- endif %}
+  {%- if not demo %}
   <div class="ui {{ 'positive' if connected else 'warning' }} message">
     {%- if connected %}
       <i class="check icon"></i>{{ _("Connected to Lightspeed.") }}
@@ -21,6 +26,7 @@
       <div style="margin-top:.4rem;font-size:.9em">{{ _("Sign in with a Lightspeed employee login that may edit inventory.") }}</div>
     {%- endif %}
   </div>
+  {%- endif %}
 
   <form class="ui form" method="get" action="{{ url_for('nmbgmr_site.lightspeed') }}">
     <div class="fields">
@@ -63,7 +69,7 @@
         <td>{{ r.date }}</td>
         <td>
           {%- for e in r["items"] %}
-            <div><code>{{ e.sku }}</code> <span style="color:#777">#{{ e.item_id }}</span></div>
+            <div><code>{{ e.sku }}</code> <span style="color:#777">#{{ e.item_id }}</span>{% if e.demo %} <span class="ui mini label">{{ _("demo") }}</span>{% endif %}</div>
           {%- else %}
             <span style="color:#777">{{ _("not registered") }}</span>
           {%- endfor %}

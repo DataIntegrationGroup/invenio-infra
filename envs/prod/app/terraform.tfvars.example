@@ -25,5 +25,6 @@ invenio_init = true
 # API client in Lightspeed with redirect URI https://<hostname>/nmbgmr/lightspeed/callback,
 # then add the client secret to Secret Manager (see lightspeed.tf).
 # lightspeed_enabled     = true
+# lightspeed_demo        = true   # try it first: a stand-in Lightspeed, no account needed
 # lightspeed_client_id   = "..."
 # lightspeed_category_id = ""   # e.g. the bookstore's "Maps" category

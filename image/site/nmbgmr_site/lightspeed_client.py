@@ -295,3 +295,39 @@ class LightspeedClient:
         if existing:
             return existing[0], False
         return self.create_item(payload), True
+
+
+class DemoLightspeedClient(LightspeedClient):
+    """Demo mode (NMBGMR_LIGHTSPEED_DEMO): a stand-in for Lightspeed that keeps its "items"
+    in ``store`` (the cache) and never calls Lightspeed. Same register/link behaviour, so the
+    admin pages can be shown and tried without a Lightspeed account."""
+
+    ITEMS_KEY = "nmbgmr:lightspeed:demo:items"
+    ACCOUNT = "demo"
+
+    def __init__(self, store):  # noqa: D107  (no tokens, no HTTP)
+        self.demo_store = store
+        self.account_id = self.ACCOUNT
+
+    def _items(self):
+        return dict(self.demo_store.get(self.ITEMS_KEY) or {})
+
+    def access_token(self, force=False):
+        return "demo"
+
+    def exchange_code(self, code, redirect_uri=None):
+        return "demo"
+
+    def get_account_id(self):
+        return self.ACCOUNT
+
+    def find_items_by_sku(self, sku):
+        item = self._items().get(sku)
+        return [item] if item else []
+
+    def create_item(self, payload):
+        items = self._items()
+        item = {**payload, "itemID": str(900000 + len(items) + 1)}
+        items[payload["customSku"]] = item
+        self.demo_store.set(self.ITEMS_KEY, items, timeout=0)
+        return item

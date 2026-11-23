@@ -651,6 +651,10 @@ Stock counts, taxes and the price (if left blank) are set in Lightspeed as usual
 **If it says the record has unpublished edits:** someone has a draft of the record open. Publish
 or discard that draft, then register again; any items already created are just linked.
 
+**Demo mode.** While the site is in demo mode (a blue *Demo mode* note at the top of the page),
+nothing reaches Lightspeed: the items are made up (numbers from 900001) and tagged *demo* on the
+record. Use it to try the steps; the demo items are replaced when the real account is connected.
+
 **Connecting Lightspeed (once, and after a "reconnect" message):** `/nmbgmr/lightspeed` >
 **Connect Lightspeed**, sign in with a Lightspeed employee login allowed to edit inventory, and
 approve. The site keeps the authorization in Google Secret Manager; nobody needs to copy keys.

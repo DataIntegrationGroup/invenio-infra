@@ -335,7 +335,14 @@ than duplicated. The items are written back to the record as `nmbgmr:lightspeed_
 `KeepLightspeedItemsComponent` keeps that field when a record is saved from the upload form,
 which doesn't know it. Staff steps: guide section 9, *Bookstore*.
 
-Off by default. To turn it on:
+Off by default. **Demo mode** shows the whole flow without a Lightspeed account: in
+`terraform.tfvars` set `lightspeed_enabled = true` and `lightspeed_demo = true`, deploy, and run
+the `custom-fields init` in step 4 below. The pages then work against a stand-in Lightspeed kept
+in Redis (made-up item numbers from 900001; nothing is sent anywhere), and the items they link
+are marked `demo` on the record. When demo mode is turned off, those are ignored and replaced
+by the real ones on the next registration. No secrets are created in demo mode.
+
+To turn it on for real:
 
 1. In Lightspeed, register an API client with redirect URI
    `https://<hostname>/nmbgmr/lightspeed/callback` and scope `employee:inventory`.

@@ -8,6 +8,10 @@
     <div class="sub header"><a href="/records/{{ record.id }}">{{ record.metadata.title }}</a></div>
   </h1>
 
+  {%- if demo %}
+  <div class="ui info message"><i class="flask icon"></i><strong>{{ _("Demo mode.") }}</strong>
+    {{ _("Nothing is sent to Lightspeed: items are created in a stand-in inside this site, with made-up item numbers, and marked \"demo\" on the record. They are ignored and replaced once the real Lightspeed account is connected.") }}</div>
+  {%- endif %}
   {%- if not connected %}
   <div class="ui warning message">{{ _("Not connected to Lightspeed.") }}
     <a href="{{ url_for('nmbgmr_site.lightspeed_connect') }}">{{ _("Connect Lightspeed") }}</a></div>
@@ -59,6 +63,7 @@
             {%- if row.linked %}
               {%- if admin_url %}<a href="{{ admin_url.format(item_id=row.linked.item_id) }}" target="_blank" rel="noopener">#{{ row.linked.item_id }}</a>
               {%- else %}#{{ row.linked.item_id }}{%- endif %}
+              {%- if row.linked.demo %} <span class="ui mini label">{{ _("demo") }}</span>{%- endif %}
               <div style="font-size:.85em;color:#777">{{ _("since") }} {{ row.linked.registered }}</div>
             {%- endif %}
             {%- if row.error %}<div class="ui pointing red basic label">{{ row.error }}</div>{%- endif %}

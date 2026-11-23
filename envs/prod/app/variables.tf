@@ -76,6 +76,12 @@ variable "lightspeed_enabled" {
   default     = false
 }
 
+variable "lightspeed_demo" {
+  description = "With lightspeed_enabled: run the bookstore pages against a stand-in Lightspeed inside the site (no account, client ID or secrets; nothing sent to Lightspeed). Items linked in demo mode are marked and replaced once it is off."
+  type        = bool
+  default     = false
+}
+
 variable "lightspeed_client_id" {
   description = "Client ID of the Lightspeed R-Series API client registered for this site (its redirect URI is https://<hostname>/nmbgmr/lightspeed/callback)."
   type        = string

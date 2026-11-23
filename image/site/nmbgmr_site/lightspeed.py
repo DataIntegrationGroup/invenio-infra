@@ -14,6 +14,10 @@ it is linked instead: re-running never makes duplicates. The items are written b
 record as ``custom_fields["nmbgmr:lightspeed_items"]`` ([{sku, item_id, format, registered}]),
 a metadata-only edit of the published record (same version, same DOI).
 
+Demo mode (NMBGMR_LIGHTSPEED_DEMO): the same pages against a stand-in Lightspeed kept in the
+cache; no account, no credentials, nothing leaves the site. Items it links are marked
+``demo: true`` and ignored (then replaced) once demo mode is off.
+
 Tokens: the Lightspeed refresh token is kept in Secret Manager
 (NMBGMR_LIGHTSPEED_REFRESH_TOKEN_SECRET, envs/prod/app/lightspeed.tf) because Lightspeed may
 replace it on every refresh and the pods' Redis is not durable. The access token is shared
@@ -55,6 +59,7 @@ from .lightspeed_client import (
     DEFAULT_FORMATS,
     DEFAULT_SCOPE,
     DEFAULT_TOKEN_URL,
+    DemoLightspeedClient,
     LightspeedClient,
     LightspeedError,
     NotConnected,
@@ -89,6 +94,12 @@ def _cfg(name, default=None):
 
 def enabled():
     return bool(_cfg("ENABLED"))
+
+
+def demo():
+    """Demo mode: a stand-in Lightspeed inside the site (DemoLightspeedClient); nothing is
+    sent anywhere. Records still get their items, marked ``demo``, so the whole flow shows."""
+    return bool(_cfg("DEMO"))
 
 
 def is_admin():
@@ -204,6 +215,8 @@ def _token_store():
 
 
 def client():
+    if demo():
+        return DemoLightspeedClient(current_cache)
     if not _cfg("CLIENT_ID"):
         raise LightspeedError("NMBGMR_LIGHTSPEED_CLIENT_ID is not set", 503)
     return LightspeedClient(
@@ -218,6 +231,8 @@ def client():
 
 
 def _remember_account(c):
+    if demo():
+        return
     current_cache.set(CACHE_ACCOUNT_KEY, c.get_account_id(), timeout=0)
 
 
@@ -228,8 +243,13 @@ class LinkError(Exception):
     pass
 
 
-def linked_items(record):
-    return list(((record.get("custom_fields") or {}).get(LINK_FIELD)) or [])
+def linked_items(record, all_modes=False):
+    """The record's bookstore items. Outside demo mode, items registered in demo mode are
+    left out (and dropped on the next registration), so they never block a real one."""
+    items = list(((record.get("custom_fields") or {}).get(LINK_FIELD)) or [])
+    if all_modes or demo():
+        return items
+    return [e for e in items if not e.get("demo")]
 
 
 def _without_link(data):
@@ -268,6 +288,8 @@ def _formats():
 
 
 def _connected():
+    if demo():
+        return True
     try:
         return bool(_token_store().get_refresh_token())
     except LightspeedError:
@@ -304,7 +326,7 @@ def index():
                      "items": linked_items(h)})
     pages = max(1, -(-total // PAGE_SIZE))
     return render_template("nmbgmr_site/lightspeed.html", rows=rows, total=total, page=page, pages=pages,
-                           series=series, q=q, todo=todo, connected=_connected(),
+                           series=series, q=q, todo=todo, connected=_connected(), demo=demo(),
                            series_options=current_app.config.get("NMBGMR_SERIES", []))
 
 
@@ -380,7 +402,8 @@ def register(recid):
                     row["result"] = {"item_id": str(item["itemID"]), "created": created,
                                      "price_ignored": not created and row.get("price_value") is not None}
                     entries.append({"sku": row["sku"], "item_id": str(item["itemID"]), "format": row["key"],
-                                    "registered": datetime.now(timezone.utc).date().isoformat()})
+                                    "registered": datetime.now(timezone.utc).date().isoformat(),
+                                    **({"demo": True} if demo() else {})})
                 if entries:
                     try:
                         link_items(recid, entries)
@@ -399,13 +422,16 @@ def register(recid):
     return render_template("nmbgmr_site/lightspeed_register.html", record=record, cf=cf, rows=rows,
                            problem=problem, csrf_token=generate_csrf(), connected=_connected(),
                            back=request.args.get("back") or url_for("nmbgmr_site.lightspeed"),
-                           admin_url=_cfg("ITEM_URL"))
+                           admin_url=None if demo() else _cfg("ITEM_URL"), demo=demo())
 
 
 def connect():
     guarded = _guard()
     if guarded:
         return guarded
+    if demo():
+        flash("Demo mode: there is no Lightspeed account to connect; registering works without one.", "success")
+        return redirect(url_for("nmbgmr_site.lightspeed"))
     if not _cfg("CLIENT_ID"):
         abort(503, "NMBGMR_LIGHTSPEED_CLIENT_ID is not set")
     state = secrets.token_urlsafe(24)

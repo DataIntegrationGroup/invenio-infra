@@ -7,6 +7,7 @@ import unittest
 
 from nmbgmr_site.lightspeed_client import (
     DESCRIPTION_MAX,
+    DemoLightspeedClient,
     LightspeedClient,
     LightspeedError,
     MemoryTokenStore,
@@ -248,6 +249,21 @@ class Items(unittest.TestCase):
         with self.assertRaises(LightspeedError) as ctx:
             client(s).create_item(item_payload("d", "S"))
         self.assertIn("customSku too long", str(ctx.exception))
+
+
+class Demo(unittest.TestCase):
+    def test_register_then_link(self):
+        store = Cache()
+        c = DemoLightspeedClient(store)
+        item, created = c.register(item_payload("d", "OF-GM-318", "12.00"))
+        self.assertTrue(created)
+        self.assertEqual(item["itemID"], "900001")
+        again, created = DemoLightspeedClient(store).register(item_payload("d", "OF-GM-318"))
+        self.assertFalse(created)
+        self.assertEqual(again["itemID"], "900001")
+        other, _ = c.register(item_payload("d", "OF-GM-318-CD"))
+        self.assertEqual(other["itemID"], "900002")
+        self.assertEqual(c.get_account_id(), "demo")
 
 
 if __name__ == "__main__":
