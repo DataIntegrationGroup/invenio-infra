@@ -93,3 +93,21 @@
   })();
 </script>
 {%- endif %}
+{#- Bookstore box, administrators only (nmbgmr_site/lightspeed.py): the record's Lightspeed
+    items and the link to register it (or more formats) for sale. -#}
+{%- if nmbgmr_lightspeed_admin is defined and nmbgmr_lightspeed_admin() and custom_fields.get("nmbgmr:series") %}
+{%- set ls_items = custom_fields.get("nmbgmr:lightspeed_items") or [] %}
+<div class="sidebar-container nmbgmr-bookstore-admin">
+  <h2 class="ui medium top attached header mt-0">{{ _("Bookstore") }} <span class="ui mini label">{{ _("admin") }}</span></h2>
+  <div class="ui segment bottom attached rdm-sidebar">
+    {%- for e in ls_items %}
+      <div><code>{{ e.sku }}</code> <span style="color:#777">Lightspeed #{{ e.item_id }}</span></div>
+    {%- else %}
+      <p style="color:#5c4a44">{{ _("Not registered for sale in Lightspeed.") }}</p>
+    {%- endfor %}
+    <a class="ui fluid basic small button" style="margin-top:.5rem"
+       href="{{ url_for('nmbgmr_site.lightspeed_register', recid=record_ui.id, back=request.path) }}">
+      {{ _("Add formats") if ls_items else _("Register for sale") }}</a>
+  </div>
+</div>
+{%- endif %}

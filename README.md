@@ -38,7 +38,8 @@ envs/prod/
   platform/           GCP resources (state prefix: prod/platform)
   app/                Kubernetes resources and the Helm release (state prefix: prod/app)
 image/                NMBGMR InvenioRDM instance image (config, theme, templates, static pages,
-                      and the nmbgmr_site package: map search, full text, catalog, Ask, place pages)
+                      and the nmbgmr_site package: map search, full text, catalog, Ask, place pages,
+                      bookstore/Lightspeed)
 scripts/
   deploy.sh           build the image, set image_tag, terraform apply
   build_image.sh      Cloud Build image build (prints the tag)
@@ -322,6 +323,40 @@ OAI-PMH: `/oai2d` (e.g. `?verb=Identify`, `?verb=ListRecords&metadataPrefix=oai_
 contact shown to harvesters is `contact_email` in `envs/prod/app` (default
 data-services-nmbg@nmt.edu).
 
+## Bookstore (Lightspeed)
+
+`/nmbgmr/lightspeed` (administrators; `image/site/nmbgmr_site/lightspeed.py`) registers
+publications for sale in the bookstore's Lightspeed Retail (R-Series) inventory, so a new map
+isn't typed into Lightspeed by hand. One item per format (`NMBGMR_LIGHTSPEED_FORMATS`), SKU from
+series and number (`OF-GM-318`, `OF-GM-318-CD`); an existing item with the SKU is linked rather
+than duplicated. The items are written back to the record as `nmbgmr:lightspeed_items`
+([{sku, item_id, format, registered}]) and shown to administrators on the record page.
+`KeepLightspeedItemsComponent` keeps that field when a record is saved from the upload form,
+which doesn't know it. Staff steps: guide section 9, *Bookstore*.
+
+Off by default. To turn it on:
+
+1. In Lightspeed, register an API client with redirect URI
+   `https://<hostname>/nmbgmr/lightspeed/callback` and scope `employee:inventory`.
+2. `terraform.tfvars` (app stack): `lightspeed_enabled = true`, `lightspeed_client_id = "..."`,
+   optionally `lightspeed_category_id` and `lightspeed_item_url`; `scripts/deploy.sh`. This
+   creates the secrets `lightspeed-client-secret` and `lightspeed-refresh-token` and lets the
+   pods use them (`envs/prod/app/lightspeed.tf`).
+3. Add the client secret (it never passes through Terraform state):
+   `printf %s 'SECRET' | gcloud secrets versions add lightspeed-client-secret --data-file=-`
+4. Map the new custom field:
+   `kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fields init -f nmbgmr:lightspeed_items`
+5. As an administrator: `/nmbgmr/lightspeed` > **Connect Lightspeed**.
+
+Lightspeed may replace the refresh token every time it is used, so the app stores each new one
+as a version of `lightspeed-refresh-token` and destroys the one it replaces; the access token
+is shared between pods through Redis. If the authorization is lost or revoked, the page says
+so and an administrator connects again. Locally (`dev/`) set `NMBGMR_LIGHTSPEED_CLIENT_ID` and
+`NMBGMR_LIGHTSPEED_CLIENT_SECRET`; the refresh token is then kept in Redis.
+
+The Lightspeed client (`lightspeed_client.py`) has no Invenio imports and its own tests:
+`cd image/site && python3 -m unittest discover -s tests`.
+
 ## Related publications
 
 Record pages list other publications covering the same quadrangle(s), then the same
@@ -540,4 +575,5 @@ pre-commit install
 terraform fmt -recursive
 ```
 
-CI runs `fmt`, `validate`, and `tflint` on every PR.
+CI runs `fmt`, `validate`, and `tflint` on every PR. The `nmbgmr_site` unit tests that need no
+Invenio: `cd image/site && python3 -m unittest discover -s tests`.

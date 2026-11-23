@@ -105,6 +105,8 @@ resource "helm_release" "invenio" {
           },
           # "Ask the library" settings (ask.tf).
           local.ask_config,
+          # Bookstore admin page (lightspeed.tf).
+          local.lightspeed_config,
         )
       }
       postgresqlExternal = {

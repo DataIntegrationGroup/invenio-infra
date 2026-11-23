@@ -422,6 +422,10 @@ you what's wrong if it isn't.
 Check the published page: the sidebar facts, the region map, the citation (does it show the
 DOI?), and that the files preview.
 
+**Selling it in the bookstore?** An administrator registers it in Lightspeed from the record
+page's *Bookstore* box (section 9, *Bookstore: register a publication for sale*). No retyping
+of the title or number in Lightspeed.
+
 **Visibility.** Bureau publications are **Public** (record and files). *Restricted* hides
 files (or the whole record) from everyone without access; use it only for embargoed data, with
 an end date under **Apply an embargo**. See
@@ -619,6 +623,37 @@ Upstream: [Static pages](https://inveniordm.docs.cern.ch/operate/customize/stati
 **Deposits > Records / Drafts** and **Communities**: every item, whoever owns it. Use them to
 delete or restore records (section 6), clear abandoned drafts, and fix community settings when
 the owner isn't available. The importer's `--cleanup-drafts` deletes leftover importer drafts.
+
+### Bookstore: register a publication for sale
+
+New maps (and any other publication the bookstore sells) are registered in **Lightspeed**, the
+bookstore's inventory, from here instead of being typed in again.
+
+**Where:** the record page's **Bookstore** box (administrators only, under *NMBGMR
+publication*) > **Register for sale**, or **`/nmbgmr/lightspeed`**, which lists maps newest
+first; tick *Not in the bookstore yet* to see what still needs doing, or pick another series.
+
+**The form** has one row per format the bookstore sells (paper copy, CD/DVD):
+
+| Column | What to do |
+|---|---|
+| **Sell** | Tick each format to create. Formats already in Lightspeed show their item instead |
+| **SKU** | Filled in from the series and number (`OF-GM-318`, `OF-GM-318-CD`; the same abbreviations as the DOIs). Change it only if the bookstore uses a different code for this one |
+| **Price** | Optional. Leave blank and the bookstore sets it in Lightspeed |
+
+**Register in Lightspeed** creates one Lightspeed item per ticked format, named "OF-GM 318:
+*title*", and lists the items on the record (a metadata edit: same version, same DOI; the box
+on the record page shows them). If Lightspeed already has an item with that SKU, it is linked
+instead and its price is left alone, so registering twice never makes duplicates.
+
+Stock counts, taxes and the price (if left blank) are set in Lightspeed as usual.
+
+**If it says the record has unpublished edits:** someone has a draft of the record open. Publish
+or discard that draft, then register again; any items already created are just linked.
+
+**Connecting Lightspeed (once, and after a "reconnect" message):** `/nmbgmr/lightspeed` >
+**Connect Lightspeed**, sign in with a Lightspeed employee login allowed to edit inventory, and
+approve. The site keeps the authorization in Google Secret Manager; nobody needs to copy keys.
 
 ### Audit logs and OAI-PMH sets
 

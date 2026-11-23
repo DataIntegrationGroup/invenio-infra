@@ -81,3 +81,33 @@ variable "ask_daily_limit" {
   type        = number
   default     = 500
 }
+
+variable "lightspeed_enabled" {
+  description = "Bookstore admin page (/nmbgmr/lightspeed): administrators register publications for sale in Lightspeed Retail (R-Series). Creates the two Secret Manager secrets in lightspeed.tf and lets the Invenio pods use them."
+  type        = bool
+  default     = false
+}
+
+variable "lightspeed_client_id" {
+  description = "Client ID of the Lightspeed R-Series API client registered for this site (its redirect URI is https://<hostname>/nmbgmr/lightspeed/callback)."
+  type        = string
+  default     = ""
+}
+
+variable "lightspeed_account_id" {
+  description = "Lightspeed account ID. Empty: discovered after connecting (when the login has exactly one account)."
+  type        = string
+  default     = ""
+}
+
+variable "lightspeed_category_id" {
+  description = "Lightspeed category ID for new items (e.g. the bookstore's \"Maps\" category). Empty leaves them uncategorized."
+  type        = string
+  default     = ""
+}
+
+variable "lightspeed_item_url" {
+  description = "Back-office link for an item, with {item_id}, e.g. \"https://us.merchantos.com/?name=item.views.item&form_name=view&id={item_id}\". Empty: no link."
+  type        = string
+  default     = ""
+}

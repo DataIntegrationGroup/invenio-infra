@@ -1,0 +1,80 @@
+{#- /nmbgmr/lightspeed/<recid>: register one publication for sale (lightspeed.py). Administrators only. -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Register for sale") %}
+{%- block page_body %}
+<div class="ui container nmbgmr-lightspeed" style="padding:2rem 0 3rem;max-width:960px">
+  <a href="{{ back }}">&larr; {{ _("Bookstore") }}</a>
+  <h1 class="ui header">{{ cf.get("nmbgmr:series") }} {{ cf.get("nmbgmr:number") }}
+    <div class="sub header"><a href="/records/{{ record.id }}">{{ record.metadata.title }}</a></div>
+  </h1>
+
+  {%- if not connected %}
+  <div class="ui warning message">{{ _("Not connected to Lightspeed.") }}
+    <a href="{{ url_for('nmbgmr_site.lightspeed_connect') }}">{{ _("Connect Lightspeed") }}</a></div>
+  {%- endif %}
+  {%- if problem %}
+  <div class="ui negative message">{{ problem }}</div>
+  {%- endif %}
+  {%- set done = rows | selectattr("result") | list %}
+  {%- if done %}
+  <div class="ui positive message">
+    <ul class="list">
+    {%- for row in done %}
+      <li><code>{{ row.sku }}</code>:
+        {{ _("created as Lightspeed item") if row.result.created else _("already in Lightspeed as item") }}
+        #{{ row.result.item_id }}{% if row.result.price_ignored %} ({{ _("price not changed: set it in Lightspeed") }}){% endif %}.</li>
+    {%- endfor %}
+    </ul>
+  </div>
+  {%- endif %}
+
+  <form class="ui form" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <table class="ui table">
+      <thead><tr>
+        <th class="collapsing">{{ _("Sell") }}</th><th>{{ _("Format") }}</th><th>{{ _("SKU") }}</th>
+        <th>{{ _("Price (USD)") }}</th><th>{{ _("In Lightspeed") }}</th>
+      </tr></thead>
+      <tbody>
+      {%- for row in rows %}
+        <tr class="{{ 'error' if row.error }}">
+          <td>
+            {%- if not row.linked %}
+            <div class="ui checkbox">
+              <input type="checkbox" id="{{ row.key }}-include" name="{{ row.key }}-include" value="1" {{ "checked" if row.include }}>
+              <label for="{{ row.key }}-include"></label>
+            </div>
+            {%- endif %}
+          </td>
+          <td><label for="{{ row.key }}-sku">{{ row.label }}</label></td>
+          <td>
+            {%- if row.linked %}<code>{{ row.linked.sku }}</code>
+            {%- else %}<input id="{{ row.key }}-sku" name="{{ row.key }}-sku" value="{{ row.sku or '' }}" maxlength="40" style="text-transform:uppercase">
+            {%- endif %}
+          </td>
+          <td>
+            {%- if not row.linked %}<input name="{{ row.key }}-price" value="{{ row.price }}" inputmode="decimal" placeholder="{{ _('blank: bookstore sets it') }}" aria-label="{{ _('Price') }}">{%- endif %}
+          </td>
+          <td>
+            {%- if row.linked %}
+              {%- if admin_url %}<a href="{{ admin_url.format(item_id=row.linked.item_id) }}" target="_blank" rel="noopener">#{{ row.linked.item_id }}</a>
+              {%- else %}#{{ row.linked.item_id }}{%- endif %}
+              <div style="font-size:.85em;color:#777">{{ _("since") }} {{ row.linked.registered }}</div>
+            {%- endif %}
+            {%- if row.error %}<div class="ui pointing red basic label">{{ row.error }}</div>{%- endif %}
+          </td>
+        </tr>
+      {%- endfor %}
+      </tbody>
+    </table>
+    {%- if rows | rejectattr("linked") | list %}
+    <button class="ui primary button" type="submit">{{ _("Register in Lightspeed") }}</button>
+    <p style="margin-top:1rem;color:#555;font-size:.9em">
+      {{ _("Each ticked format becomes a Lightspeed item named after the publication, with this SKU. If an item with the SKU already exists it is linked instead, and its price is left alone. The items are then listed on the record (a metadata edit: same version, same DOI). Stock counts, taxes and the price itself, when left blank, are set in Lightspeed.") }}
+    </p>
+    {%- else %}
+    <p>{{ _("Every format is registered.") }}</p>
+    {%- endif %}
+  </form>
+</div>
+{%- endblock page_body %}

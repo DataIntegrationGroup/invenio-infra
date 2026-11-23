@@ -11,6 +11,7 @@ API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=inter
       GET /usage, /usage.csv                        (usage dashboard, signed in; usage.py)
       GET /nmbgmr/goto/<id>?text=...           (UI: open the PDF at the page with that passage)
       GET /api/nmbgmr/cover/<id>.jpg, PUT /api/nmbgmr/cover/<id>  (title-page covers; covers.py)
+      GET /nmbgmr/lightspeed[/<id>], POST /nmbgmr/lightspeed/<id>  (bookstore items; admins; lightspeed.py)
 
 Both are registered through Invenio entry points (see pyproject.toml).
 """
@@ -24,7 +25,7 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import ask, catalog, covers, fulltext, guide, place, usage, water
+from . import ask, catalog, covers, fulltext, guide, lightspeed, place, usage, water
 from .search import (
     PRECISIONS,
     RELATIONS,
@@ -70,6 +71,12 @@ def create_ui_blueprint(app):
     bp.add_url_rule("/usage", "usage", usage.usage_page)
     bp.add_url_rule("/usage.csv", "usage_csv", usage.usage_csv)
     bp.add_url_rule("/help/guide/screenshots/<name>", "guide_screenshot", guide.guide_screenshot)
+    # Bookstore: register publications for sale in Lightspeed (lightspeed.py); admins only.
+    bp.add_url_rule("/nmbgmr/lightspeed", "lightspeed", lightspeed.index)
+    bp.add_url_rule("/nmbgmr/lightspeed/connect", "lightspeed_connect", lightspeed.connect)
+    bp.add_url_rule("/nmbgmr/lightspeed/callback", "lightspeed_callback", lightspeed.callback)
+    bp.add_url_rule("/nmbgmr/lightspeed/<recid>", "lightspeed_register", lightspeed.register,
+                    methods=["GET", "POST"])
     # Browsers and crawlers ask for these at the site root; pages link /static/favicon.ico.
     bp.add_url_rule("/favicon.ico", "favicon",
                     lambda: redirect(url_for("static", filename="favicon.ico"), code=301))
@@ -90,6 +97,8 @@ def finalize_app(app):
     app.jinja_env.globals["nmbgmr_thumb"] = catalog.thumb
     # Record pages: groundwater in the record's area since publication (water.py).
     app.jinja_env.globals["nmbgmr_water_panel"] = water.water_panel
+    # Record pages: the bookstore box for administrators (templates/nmbgmr/sidebar_facts.html).
+    app.jinja_env.globals["nmbgmr_lightspeed_admin"] = lambda: lightspeed.enabled() and lightspeed.is_admin()
     # Main menu: Map search, Series, Authors, Communities, Ask the library (signed-in users
     # only, like the page itself: ask.py), About. Communities is
     # registered by invenio-communities (order 1); registering it again just reorders it.

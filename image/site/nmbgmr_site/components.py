@@ -38,3 +38,25 @@ class NumberSortComponent(ServiceComponent):
 
     def update_draft(self, identity, data=None, record=None, **kwargs):
         self._apply(record)
+
+
+LIGHTSPEED_FIELD = "nmbgmr:lightspeed_items"
+
+
+class KeepLightspeedItemsComponent(ServiceComponent):
+    """Keep a record's bookstore items (``nmbgmr:lightspeed_items``) across edits that don't
+    send them.
+
+    The field is written only by the bookstore admin page (lightspeed.py) and isn't in the
+    upload form, so a save from the form (or an API client that doesn't know the field)
+    would otherwise drop it. Runs before the stock CustomFieldsComponent, which replaces the
+    draft's custom fields with the incoming ones.
+    """
+
+    def update_draft(self, identity, data=None, record=None, **kwargs):
+        if data is None or record is None:
+            return
+        kept = (record.get("custom_fields") or {}).get(LIGHTSPEED_FIELD)
+        incoming = data.setdefault("custom_fields", {}) if isinstance(data, dict) else None
+        if kept and incoming is not None and LIGHTSPEED_FIELD not in incoming:
+            incoming[LIGHTSPEED_FIELD] = kept

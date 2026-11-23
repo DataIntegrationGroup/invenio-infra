@@ -15,11 +15,7 @@ resource "google_project_iam_member" "ask_vertex_user" {
   count   = var.ask_enabled ? 1 : 0
   project = data.google_project.this.project_id
   role    = "roles/aiplatform.user"
-  member  = join("/", [
-    "principal://iam.googleapis.com/projects/${data.google_project.this.number}/locations/global",
-    "workloadIdentityPools/${data.google_project.this.project_id}.svc.id.goog",
-    "subject/ns/${var.namespace}/sa/default",
-  ])
+  member  = local.pods_principal # lightspeed.tf
 
   depends_on = [google_project_service.aiplatform]
 }

@@ -1,0 +1,92 @@
+{#- /nmbgmr/lightspeed: bookstore items per publication (lightspeed.py). Administrators only. -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Bookstore (Lightspeed)") %}
+{%- block page_body %}
+<div class="ui container nmbgmr-lightspeed" style="padding:2rem 0 3rem">
+  <h1 class="ui header">{{ _("Bookstore: register publications for sale") }}
+    <div class="sub header">{{ _("Creates the Lightspeed items for a publication (one per format) and links them to the record.") }}</div>
+  </h1>
+
+  {%- for category, message in get_flashed_messages(with_categories=true) %}
+  <div class="ui {{ 'positive' if category == 'success' else 'negative' }} message">{{ message }}</div>
+  {%- endfor %}
+
+  <div class="ui {{ 'positive' if connected else 'warning' }} message">
+    {%- if connected %}
+      <i class="check icon"></i>{{ _("Connected to Lightspeed.") }}
+      <a href="{{ url_for('nmbgmr_site.lightspeed_connect') }}">{{ _("Reconnect") }}</a>
+    {%- else %}
+      <i class="plug icon"></i>{{ _("Not connected to the bookstore's Lightspeed account yet.") }}
+      <a class="ui small primary button" style="margin-left:1rem" href="{{ url_for('nmbgmr_site.lightspeed_connect') }}">{{ _("Connect Lightspeed") }}</a>
+      <div style="margin-top:.4rem;font-size:.9em">{{ _("Sign in with a Lightspeed employee login that may edit inventory.") }}</div>
+    {%- endif %}
+  </div>
+
+  <form class="ui form" method="get" action="{{ url_for('nmbgmr_site.lightspeed') }}">
+    <div class="fields">
+      <div class="four wide field">
+        <label for="ls-series">{{ _("Series") }}</label>
+        <select id="ls-series" name="series" class="ui dropdown">
+          <option value="maps" {{ "selected" if series == "maps" }}>{{ _("Maps (Open-file and Geologic Maps)") }}</option>
+          <option value="all" {{ "selected" if series == "all" }}>{{ _("All series") }}</option>
+          {%- for s in series_options if s != "Other" %}
+          <option value="{{ s }}" {{ "selected" if series == s }}>{{ s }}</option>
+          {%- endfor %}
+        </select>
+      </div>
+      <div class="six wide field">
+        <label for="ls-q">{{ _("Search") }}</label>
+        <input id="ls-q" type="search" name="q" value="{{ q }}" placeholder="{{ _('title, quadrangle, number...') }}">
+      </div>
+      <div class="three wide field" style="align-self:flex-end">
+        <div class="ui checkbox">
+          <input id="ls-todo" type="checkbox" name="todo" value="1" {{ "checked" if todo }}>
+          <label for="ls-todo">{{ _("Not in the bookstore yet") }}</label>
+        </div>
+      </div>
+      <div class="three wide field" style="align-self:flex-end">
+        <button class="ui button" type="submit">{{ _("Show") }}</button>
+      </div>
+    </div>
+  </form>
+
+  <p>{{ _("%(n)s publications, newest first.", n="{:,}".format(total)) }}</p>
+  <table class="ui compact celled table">
+    <thead><tr>
+      <th>{{ _("Publication") }}</th><th>{{ _("Date") }}</th><th>{{ _("In Lightspeed") }}</th><th></th>
+    </tr></thead>
+    <tbody>
+    {%- for r in rows %}
+      <tr>
+        <td><strong>{{ r.series }} {{ r.number }}</strong><br>
+          <a href="/records/{{ r.id }}">{{ r.title }}</a></td>
+        <td>{{ r.date }}</td>
+        <td>
+          {%- for e in r["items"] %}
+            <div><code>{{ e.sku }}</code> <span style="color:#777">#{{ e.item_id }}</span></div>
+          {%- else %}
+            <span style="color:#777">{{ _("not registered") }}</span>
+          {%- endfor %}
+        </td>
+        <td class="collapsing">
+          <a class="ui small {{ 'basic' if r['items'] else 'primary' }} button"
+             href="{{ url_for('nmbgmr_site.lightspeed_register', recid=r.id, back=request.full_path) }}">
+            {{ _("Add formats") if r["items"] else _("Register for sale") }}</a>
+        </td>
+      </tr>
+    {%- else %}
+      <tr><td colspan="4">{{ _("Nothing matches.") }}</td></tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+
+  {%- if pages > 1 %}
+  <div class="ui pagination menu">
+    {%- for p in range(1, pages + 1) if p <= 3 or p > pages - 2 or (p - page) | abs <= 2 %}
+      <a class="{{ 'active ' if p == page }}item"
+         href="{{ url_for('nmbgmr_site.lightspeed', series=series, q=q or None, todo='1' if todo else None, page=p) }}">{{ p }}</a>
+    {%- endfor %}
+  </div>
+  {%- endif %}
+</div>
+{%- endblock page_body %}

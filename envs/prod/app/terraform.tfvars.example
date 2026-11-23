@@ -20,3 +20,10 @@ invenio_init = true
 # ask_models      = ["gemini-2.5-flash"]
 # ask_daily_limit = 500
 # ask_enabled     = false
+
+# Bookstore admin page: register publications for sale in Lightspeed (R-Series). Register an
+# API client in Lightspeed with redirect URI https://<hostname>/nmbgmr/lightspeed/callback,
+# then add the client secret to Secret Manager (see lightspeed.tf).
+# lightspeed_enabled     = true
+# lightspeed_client_id   = "..."
+# lightspeed_category_id = ""   # e.g. the bookstore's "Maps" category
