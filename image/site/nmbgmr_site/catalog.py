@@ -63,6 +63,14 @@ SERIES = {
                       "Isotopic ages of rocks and minerals of the western United States, 1971 to 1996."),
 }
 SLUG_BY_SERIES = {v[0]: k for k, v in SERIES.items()}
+# /series groups its cards under these headings (series missing here go under "Other").
+SERIES_GROUPS = [
+    ("Reports and monographs", ["open-file-reports", "bulletins", "circulars", "memoirs", "argon-reports"]),
+    ("Maps", ["open-file-geologic-maps", "geologic-maps", "resource-maps", "hydrogeologic-sheets"]),
+    ("Water resources", ["hydrologic-reports", "groundwater-reports"]),
+    ("Journals and magazines", ["new-mexico-geology", "isochron-west", "lite-geology", "earth-matters"]),
+    ("Guidebooks", ["scenic-trips", "decision-makers"]),
+]
 
 LIST_FIELDS = [
     "id",
@@ -226,6 +234,42 @@ def text_only(image):
     return saturation < 15 and brightness > 210
 
 
+def _open_cover(recid, thumb_url):
+    """The cover image behind a card's thumb URL (a record file shown through IIIF, or a title
+    page rendered by the importer) as a reduced-size PIL image, or None."""
+    import io
+
+    from PIL import Image
+
+    m = _IIIF_KEY.match(thumb_url or "")
+    if thumb_url == covers.url_for_cover(recid):
+        data = covers.read_cover(recid)
+        if not data:
+            return None
+        fp = io.BytesIO(data)
+    elif m:
+        fp = current_rdm_records_service.files.get_file_content(public_identity(), recid, m.group(1)).open_stream("rb")
+    else:
+        return None
+    with fp:
+        image = Image.open(fp)
+        image.draft("RGB", (240, 320))  # JPEG: decode at a reduced size
+        image.load()
+        return image
+
+
+def colorfulness(image):
+    """How much a cover reads as a picture: mean saturation, less a penalty for pages that are
+    nearly white or nearly black. Typeset title pages score about zero or below."""
+    from PIL import ImageStat
+
+    small = image.convert("RGB")
+    small.thumbnail((60, 80))
+    saturation = ImageStat.Stat(small.convert("HSV")).mean[1]
+    brightness = ImageStat.Stat(small.convert("L")).mean[0]
+    return saturation - 0.3 * abs(brightness - 150)
+
+
 def cover_is_text(recid, thumb_url):
     """Whether a record's cover image (a file of the record shown through IIIF, or a title
     page rendered by the importer) is just a text title page. Reads the file once and caches the answer COVER_TEXT_TTL seconds;
@@ -240,21 +284,9 @@ def cover_is_text(recid, thumb_url):
         # A rendered title page is usually typeset text; a magazine's is its designed cover.
         answer = rendered
         try:
-            import io
-
-            from PIL import Image
-
-            if rendered:
-                data = covers.read_cover(recid)
-                fp = io.BytesIO(data) if data else None
-            else:
-                item = current_rdm_records_service.files.get_file_content(public_identity(), recid, m.group(1))
-                fp = item.open_stream("rb")
-            if fp is not None:
-                with fp:
-                    image = Image.open(fp)
-                    image.draft("RGB", (240, 320))  # JPEG: decode at a reduced size
-                    answer = text_only(image)
+            image = _open_cover(recid, thumb_url)
+            if image is not None:
+                answer = text_only(image)
         except Exception:  # noqa: BLE001 - unreadable or not an image
             current_app.logger.warning("nmbgmr: could not read cover of %s", recid)
         current_cache.set(key, answer, timeout=COVER_TEXT_TTL)
@@ -289,6 +321,65 @@ def refresh_authors():
     current_cache.set(AUTHORS_KEY, _collect_authors(), timeout=AUTHORS_TTL)
 
 
+# Three covers per series for the /series cards, the most colorful of a sample spread over
+# the series (pictures and maps rather than typeset title pages). Reading the images takes a
+# while, so refresh_series_fans rebuilds them in the background (CELERY_BEAT_SCHEDULE);
+# a request finding none shows the series' first covers until then.
+FANS_KEY = "nmbgmr-series-fans"
+FANS_TTL = 7 * 24 * 3600  # seconds
+FAN_SAMPLE = 24
+
+
+def _fan_for(value):
+    total, hits = search(series_filter(value), size=1000, identity=public_identity(),
+                         sort=[{"custom_fields.nmbgmr:number_sort": {"order": "asc", "missing": "_last"}}])
+    cards = [c for c in (card(h) for h in hits) if c["thumb"]]
+    if not cards:
+        return []
+    step = max(1, len(cards) // FAN_SAMPLE)
+    scored = []
+    for c in cards[::step][:FAN_SAMPLE]:
+        try:
+            image = _open_cover(c["id"], c["thumb"])
+        except Exception:  # noqa: BLE001 - unreadable cover: skip it
+            image = None
+        if image is not None:
+            scored.append((colorfulness(image), c["thumb"]))
+    best = [t for _, t in sorted(scored, key=lambda st: -st[0])[:3]]
+    if len(best) == 3:
+        best = [best[1], best[0], best[2]]  # the most colorful in front, in the middle
+    return best or [c["thumb"] for c in cards[:3]]
+
+
+def build_series_fans():
+    fans = {}
+    for slug, (value, _, _) in SERIES.items():
+        try:
+            fans[slug] = _fan_for(value)
+        except Exception:  # noqa: BLE001 - one series failing shouldn't blank the others
+            current_app.logger.exception("nmbgmr: covers for series %s", slug)
+    current_cache.set(FANS_KEY, fans, timeout=FANS_TTL)
+    return fans
+
+
+@shared_task(ignore_result=True)
+def refresh_series_fans():
+    """Re-pick the /series card covers (celery beat, every 6 hours)."""
+    build_series_fans()
+
+
+def series_fans():
+    """{slug: [thumb URLs]} from the cache; None until the background task has run."""
+    fans = current_cache.get(FANS_KEY)
+    if fans is None and not current_cache.get(FANS_KEY + ":queued"):
+        current_cache.set(FANS_KEY + ":queued", True, timeout=900)  # one rebuild at a time
+        try:
+            refresh_series_fans.delay()
+        except Exception:  # noqa: BLE001 - no broker: the beat schedule will get to it
+            pass
+    return fans
+
+
 # ---------------------------------------------------------------------------- UI
 
 
@@ -302,12 +393,20 @@ def authors_index():
 
 
 def series_index():
-    rows = []
+    fans = series_fans() or {}
+    rows = {}
     for slug, (value, title, blurb) in SERIES.items():
-        total, hits = search(series_filter(value), size=1, sort=[{"custom_fields.nmbgmr:number_sort": "desc"}])
-        latest = card(hits[0]) if hits else None
-        rows.append({"slug": slug, "title": title, "blurb": blurb, "total": total, "latest": latest})
-    return render_template("nmbgmr_site/series_index.html", series=rows)
+        total, hits = search(series_filter(value), size=3,
+                             sort=[{"custom_fields.nmbgmr:number_sort": {"order": "asc", "missing": "_last"}}])
+        # Until the colorful picks are cached: the series' first covers.
+        covers_ = fans.get(slug) or [c["thumb"] for c in (card(h) for h in hits) if c["thumb"]]
+        rows[slug] = {"slug": slug, "title": title, "blurb": blurb, "total": total, "covers": covers_[:3]}
+    groups = [(heading, [rows[s] for s in slugs if s in rows]) for heading, slugs in SERIES_GROUPS]
+    grouped = {s for _, slugs in SERIES_GROUPS for s in slugs}
+    other = [r for s, r in rows.items() if s not in grouped]
+    if other:
+        groups.append(("Other", other))
+    return render_template("nmbgmr_site/series_index.html", groups=[g for g in groups if g[1]])
 
 
 def series_page(slug):
