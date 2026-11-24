@@ -1658,6 +1658,12 @@ def fetch_magazine_issue(series_key, number):
     for name in authors:
         for c in parse_authors(name):
             p = c["person_or_org"]
+            if p["type"] == "organizational" and re.search(r"(?i)\bBureau\b", p["name"]):
+                # "(and other) staff of the New Mexico Bureau of Mines and MIneral Resources"
+                c = {"person_or_org": {"type": "organizational", "name": (
+                    "New Mexico Bureau of Mines and Mineral Resources" if re.search(r"(?i)\bMines\b", p["name"])
+                    else PUBLISHER)}}
+                p = c["person_or_org"]
             key = (fold(p.get("family_name") or p.get("name") or "").casefold(), fold(p.get("given_name") or "")[:1].casefold())
             if key not in people or len(p.get("given_name") or "") > len(people[key]["person_or_org"].get("given_name") or ""):
                 people[key] = c
