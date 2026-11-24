@@ -144,8 +144,9 @@ SERIES = {
     },
     "gm": {
         "name": "Geologic Map",
-        "index": GEOINFO + "/publications/maps/geologic/gm/home.cfm",
-        "paged": False,
+        # The default index shows only the newest maps; "List By Number" pages through all.
+        "index": GEOINFO + "/publications/maps/geologic/gm/home.cfm?show=ByNumber&From={start}",
+        "step": 10,
         "link": r'href="/publications/maps/geologic/gm/(\d+)/',
         "details": GEOINFO + "/publications/maps/geologic/gm/{number}/",
         "resource_type": "image-map",
@@ -1121,61 +1122,85 @@ _NMG = {}            # number ("v44n1.1") -> article, from the back-issue list
 _NMG_COUNTIES = None  # DOI -> [counties], from the list filtered by county
 
 
-def parse_nmg_list(page):
+def parse_nmg_list(page, doi_from_pdf=None):
     """The back-issue list: every volume ("<h3>Volume: 44, <em>2023</em>"), number
     ("<h4>Number: 1") and article (<li>: title linked to its PDF, size, pages, an optional
     abstract page, "&mdash; authors", Data Repository links, DOI). Only articles with a DOI
-    are kept: covers, columns and abstract digests have none. -> {number: article}"""
+    are kept: covers, columns and abstract digests have none. -> {number: article}
+
+    The newest volumes are listed before GeoInfo shows their DOIs (45-47 in 2026), though the
+    PDFs print them. In a volume with no DOI on the list, an entry with authors and pages is
+    an article: doi_from_pdf(pdf_url) reads its DOI from the PDF (None skips them)."""
     content = page_content(page)
     out = {}
     vols = list(re.finditer(r"<h3>\s*Volume:\s*(\d+)\s*,\s*<em>\s*((?:19|20)\d\d)\s*</em>", content))
     for vi, vm in enumerate(vols):
         vol_html = content[vm.end():vols[vi + 1].start() if vi + 1 < len(vols) else len(content)]
+        vol_has_dois = "doi.org/10.58799/NMG-" in vol_html
         nums = list(re.finditer(r"<h4[^>]*>\s*Number:\s*(\d+)", vol_html))
         for ni, nm in enumerate(nums):
             issue_html = vol_html[nm.end():nums[ni + 1].start() if ni + 1 < len(nums) else len(vol_html)]
             for li in re.findall(r"(?s)<li>(.*?)</li>", issue_html):
-                doi_m = re.search(r"doi\.org/(10\.58799/NMG-(v\d+n\d+\.\d+))", li)
+                doi_m = re.search(r"doi\.org/(10\.58799/NMG-v\d+n\d+\.\d+)", li)
                 link = re.search(r'(?s)<strong>\s*<a href="([^"]+\.pdf)"[^>]*>(.*?)</a>', li, re.I)
                 # "Gallery of Geology ... [only available in print]": a DOI but no PDF.
                 bare = None if link else re.search(r"(?s)<strong>(.*?)</strong>", li)
-                if not doi_m or not (link or bare):
+                if not (link or bare):
                     continue
+                authors_m = re.search(r"(?s)&mdash;(.*?)</div>", li)
+                pdf = urllib.parse.urljoin(GEOINFO, html.unescape(link.group(1))) if link else None
+                doi = doi_m.group(1) if doi_m else None
+                if (not doi and not vol_has_dois and doi_from_pdf and pdf and authors_m
+                        and "[Cover]" not in li and re.search(r"\bpp?\.\s*\d", text(li))):
+                    doi = doi_from_pdf(pdf)
+                    if doi and not re.fullmatch(rf"10\.58799/NMG-v{vm.group(1)}n{nm.group(1)}\.\d+", doi):
+                        doi = None  # a DOI cited in the text, not the article's own
+                if not doi:
+                    continue
+                number = doi.split("NMG-", 1)[1]
                 size_m = re.search(r"\(\s*([\d.]+)\s*([KMG]?B)\s*PDF\s*\)", li)
                 # "pp. 1-23.", "p. 24.", and split articles: "pp. 1, 3-6.", "pp. 1-3,13-15."
                 pages_m = re.search(r"\bpp?\.\s*([0-9A-Za-z]+(?:\s*[-\u2013,]+\s*[0-9A-Za-z]+)*)\s*\.", text(li))
                 details = re.search(r'href="(/publications/periodicals/nmg/details\.cfml\?id=\d+)"', li)
-                authors_m = re.search(r"(?s)&mdash;(.*?)</div>", li)
-                pdf = urllib.parse.urljoin(GEOINFO, html.unescape(link.group(1))) if link else None
                 pages = None
                 if pages_m:
                     pages = re.sub(r"\s*,\s*", ", ", re.sub(r"\s*[-\u2013]+\s*", "-", pages_m.group(1)))
-                out[doi_m.group(2)] = {
-                    "doi": doi_m.group(1),
+                details_url = urllib.parse.urljoin(GEOINFO, html.unescape(details.group(1))) if details else None
+                out[number] = {
+                    "doi": doi,
                     "volume": vm.group(1), "year": vm.group(2), "issue": nm.group(1),
                     "title": text((link or bare).group(2 if link else 1)).rstrip(" ,."),
                     "authors": text(re.sub(r"(?s)<span.*?</span>", "", authors_m.group(1))) if authors_m else "",
                     "pages": pages,
                     "pdf": pdf,
                     "size": parse_size(*size_m.groups()) if size_m else 0,
-                    "details": urllib.parse.urljoin(GEOINFO, html.unescape(details.group(1))) if details else None,
+                    "details": details_url,
                     "supplements": sorted(set(re.findall(r"repository/index\.cfml?\?rid=(\d+)", li))),
                     "cover": "[Cover]" in li,
                     "print_only": bool(re.search(r"(?i)only available in print", li)),
-                    "_issue": (vm.group(1), nm.group(1)),
+                    # The GeoInfo page for the article: its abstract page, else its PDF, else
+                    # (print-only) its issue in the back-issue list. Each is unique per article.
+                    "url": details_url or pdf or (
+                        f"{NMG_BASE}/backissues/home.cfml?Volume={vm.group(1)}&Number={nm.group(1)}#NMG-{number}"),
                 }
-    for number, a in out.items():
-        # The GeoInfo page for the article: its abstract page, else its PDF, else (print-only)
-        # its issue in the back-issue list. Each is unique per article.
-        vol, issue = a.pop("_issue")
-        a["url"] = a["details"] or a["pdf"] or (
-            f"{NMG_BASE}/backissues/home.cfml?Volume={vol}&Number={issue}#NMG-{number}")
     return out
+
+
+def nmg_doi_from_pdf(pdf_url):
+    """The article's own DOI as printed on its first pages (10.58799/NMG-v46n1.1), or None."""
+    try:
+        pages = pdf_pages(download(pdf_url), budget_s=60) or []
+    except Exception as e:  # noqa: BLE001
+        print(f"    ! New Mexico Geology {pdf_url.rsplit('/', 1)[-1]}: PDF for its DOI: {e}", file=sys.stderr)
+        return None
+    found = re.findall(r"10\.58799/NMG-v\d+n\d+\.\d+", " ".join(pages[:2]))
+    return found[0] if found else None
 
 
 def nmg_articles():
     if not _NMG:
-        _NMG.update(parse_nmg_list(fetch_page(NMG_LIST.format(year=datetime.now().year))))
+        _NMG.update(parse_nmg_list(fetch_page(NMG_LIST.format(year=datetime.now().year)),
+                                   doi_from_pdf=nmg_doi_from_pdf))
         if not _NMG:
             raise RuntimeError("no articles found in the New Mexico Geology back-issue list")
     return _NMG
@@ -1808,12 +1833,26 @@ def fetch_dataset(rid):
             continue
         seen.add(key.lower())
         files.append({"url": GEOINFO + href, "key": key, "size": parse_size(size.replace(",", ""), unit)})
+    # The publication the data supplements: "Pub-Info" link and the citation
+    # ("<strong>Authors</strong>, 2017, Title, Container, v. 24, pp. 1-65. https://doi.org/...").
+    pubinfo_m = re.search(r'href="([^"]+)"[^>]*>\s*&nbsp;Pub-Info', page)
+    cite_m = re.search(r'(?s)<div style="padding-left:1em; text-indent:-1em;">(.*?)<br>', page)
+    authors = citation = ""
+    if cite_m:
+        a_m = re.search(r"(?s)<strong>(.*?)</strong>", cite_m.group(1))
+        authors = text(a_m.group(1)) if a_m else ""
+        citation = text(re.sub(r"(?s)<strong>.*?</strong>", "", cite_m.group(1), count=1)).strip(" ,")
+    doi_m = re.search(r"\b(10\.\d{4,9}/[^\s<>\"]+[^\s<>\".,;])", citation)
     return {
         "rid": rid,
         "url": url,
         "year": year_m.group(1) if year_m else None,
         "description": desc_m.group(1).strip() if desc_m else None,
         "files": files[:MAX_DATASET_FILES],
+        "pubinfo": urllib.parse.urljoin(GEOINFO, html.unescape(pubinfo_m.group(1))) if pubinfo_m else None,
+        "authors": authors,
+        "citation": citation,  # without the authors: "2017, Mining Districts ..., v. 24, pp. 1-65. https://doi..."
+        "pub_doi": doi_m.group(1) if doi_m else None,
     }
 
 
@@ -1875,6 +1914,165 @@ def import_supplements(inv, pub, args):
         except Exception as e:  # noqa: BLE001 - the publication still imports
             print(f"    ! dataset {rid}: {e}")
     return urls
+
+
+REPOSITORY_LIST = GEOINFO + "/repository/index.cfml?ListBy=Year"
+# Bookstore codes (Pub-Info links "...?Code=GM00080F") and Bureau DOIs ("10.58799/RM-24") ->
+# imported series.
+_CODE_SERIES = {"OFR": "ofr", "OF-GM": "ofgm", "OFGM": "ofgm", "GM": "gm", "B": "bulletin",
+                "C": "circular", "M": "memoir"}
+
+
+def list_datasets():
+    """Every entry in the Data Repository (one page lists them all), oldest first."""
+    page = fetch_page(REPOSITORY_LIST)
+    return sorted(set(re.findall(r"repository/index\.cfml\?rid=(\d{8})", page_content(page))))
+
+
+def dataset_publication(ds):
+    """(series key, number) of the imported series the dataset supplements, or None."""
+    m = re.search(r"/periodicals/nmg/(\d+)/n(\d+)/", ds.get("pubinfo") or "")
+    pages = re.search(r"\bpp?\.\s*(\d+)", ds.get("citation") or "")
+    if m and pages:
+        return "nmg", f"v{m.group(1)}n{m.group(2)}.{pages.group(1)}"
+    for raw in (urllib.parse.unquote((re.search(r"Code=([^&]+)", ds.get("pubinfo") or "") or [None, ""])[1]),
+                (re.search(r"10\.58799/([A-Z-]+-\d+[A-Z]?)", ds.get("pub_doi") or "") or [None, ""])[1]):
+        # Letters after the number are formats on bookstore codes (GM00080F folded, R rolled,
+        # C00209CD, M00050_BoxSet); only Open-file Reports have lettered numbers (OFR-377T).
+        cm = re.fullmatch(r"(OF-GM|OFGM|OFR|GM|B|C|M)-?0*(\d+)([A-Z]*)(?:_\w+)?", raw or "", re.I)
+        if cm:
+            key = _CODE_SERIES[cm.group(1).upper()]
+            letter = cm.group(3).upper() if key == "ofr" and len(cm.group(3)) == 1 else ""
+            return key, cm.group(2) + letter
+    return None
+
+
+def _citation_title(citation):
+    """'2016, Class Room Activity: ..., in: Dikes, Welch, Susan, ed(s), Lite Geology, v. 40'
+    -> 'Class Room Activity: ...'. Best effort: up to the container."""
+    rest = re.sub(r"^\s*(?:1[89]|20)\d\d\s*,\s*", "", citation or "")
+    m = re.search(r",\s*(?=in:|New Mexico (?:Earth Matters|Geology|Bureau)|Lite Geology|NMBGMR|"
+                  r"Geologic Map|Resource Map|Open[- ]file|Bulletin|Circular|Memoir)", rest)
+    return (rest[:m.start()] if m else rest.split(",")[0]).strip(" ,.") or None
+
+
+def standalone_dataset_record(ds):
+    """A dataset whose publication isn't in the repository (Lite Geology, Earth Matters, the
+    Resource Maps): titled after the publication, its authors, linked to it by DOI or GeoInfo
+    link, and placed by the counties the citation and description name."""
+    title = _citation_title(ds["citation"])
+    creators = parse_authors(ds["authors"]) or [{"person_or_org": {"type": "organizational", "name": PUBLISHER}}]
+    cite = html.escape(f"{ds['authors']}, {ds['citation']}".strip(" ,"))
+    related = []
+    if ds.get("pub_doi"):
+        related.append({"identifier": ds["pub_doi"], "scheme": "doi", "relation_type": {"id": "issupplementto"},
+                        "resource_type": {"id": "publication"}})
+    elif ds.get("pubinfo"):
+        related.append({"identifier": ds["pubinfo"], "scheme": "url", "relation_type": {"id": "issupplementto"},
+                        "resource_type": {"id": "publication"}})
+    meta = {
+        "resource_type": {"id": "dataset"},
+        "title": f"Supplemental data: {title}" if title else f"NMBGMR Data Repository {ds['rid']}",
+        "publication_date": ds["year"] or UNKNOWN_YEAR,
+        "creators": creators,
+        "publisher": PUBLISHER,
+        "description": (ds["description"] or "")
+        + f"<p>Supplemental data for {cite}, from the NMBGMR Data Repository (entry {ds['rid']}).</p>",
+        "identifiers": [{"identifier": ds["url"], "scheme": "url"}],
+        "related_identifiers": related,
+        "subjects": [{"subject": "New Mexico"}, {"subject": "Geology"}, {"subject": "NMBGMR Data Repository"}],
+        "rights": [BUREAU_RIGHTS],
+    }
+    counties = counties_in_text(f"{title or ''} {text(ds['description'] or '')}")
+    cf = {}
+    if counties:
+        cf["nmbgmr:counties"] = counties
+        try:
+            polygons = county_region(counties)
+        except Exception as e:  # noqa: BLE001
+            print(f"    ! county outline lookup failed: {e}", file=sys.stderr)
+            polygons = None
+        if polygons:
+            cf["nmbgmr:region_of_interest"] = to_wkt(polygons)
+            cf["nmbgmr:region_precision"] = "county"
+    return {"access": {"record": "public", "files": "public"}, "files": {"enabled": bool(ds["files"])},
+            "metadata": meta, "custom_fields": cf}
+
+
+def link_supplement(inv, pub_rid, dataset_url, dry_run=False):
+    """Add "is supplemented by <dataset>" to an imported publication, in place."""
+    def mutate(draft):
+        rel = draft["metadata"].setdefault("related_identifiers", [])
+        if not any(r.get("identifier") == dataset_url for r in rel):
+            rel.append({"identifier": dataset_url, "scheme": "url", "relation_type": {"id": "issupplementedby"},
+                        "resource_type": {"id": "dataset"}})
+    if dry_run:
+        return True, ""
+    return inv._edit_in_place(pub_rid, mutate)
+
+
+def import_datasets(inv, args):
+    """Every Data Repository entry not yet in the repository. A dataset of a publication in an
+    imported series is linked to it (the publication is imported first if it isn't yet, which
+    may bring the dataset in as its supplement); others are imported on their own."""
+    totals = collections.Counter()
+    for rid in list_datasets():
+        url = REPOSITORY.format(rid=rid)
+        try:
+            if inv and inv.find_imported(url):
+                print(f"= dataset {rid}: already imported")
+                totals["already imported"] += 1
+                continue
+            ds = fetch_dataset(rid)
+        except Exception as e:  # noqa: BLE001
+            print(f"! dataset {rid}: {e}")
+            totals["failed"] += 1
+            continue
+        target = dataset_publication(ds)
+        pub_hit = pub = None
+        if target and target[0] in SERIES:
+            key, number = target
+            try:
+                pub = fetch_publication(key, number)
+                if inv:
+                    pub_hit = inv.find_imported(pub["url"], doi=pub["doi"] if key in JOURNAL_SERIES else None)
+                    if not pub_hit and not args.dry_run:
+                        print(f"  dataset {rid}: importing its publication {SERIES[key]['name']} {number} first")
+                        import_one(inv, key, number, args)
+                        if inv.find_imported(url):  # it came in as the publication's supplement
+                            print(f"+ dataset {rid}: imported with its publication")
+                            totals["created"] += 1
+                            continue
+                        pub_hit = inv.find_imported(pub["url"], doi=pub["doi"] if key in JOURNAL_SERIES else None)
+            except KeyError:
+                pub = None  # not in GeoInfo's list (e.g. a journal article without a DOI yet)
+            except Exception as e:  # noqa: BLE001
+                print(f"! dataset {rid}: its publication {key} {number}: {e}")
+                totals["failed"] += 1
+                continue
+        files = [f for f in ds["files"] if not f["size"] or f["size"] <= args.max_file_mb * 1024 * 1024]
+        ds["files"] = files
+        record = dataset_record(ds, pub) if pub else standalone_dataset_record(ds)
+        label = record["metadata"]["title"][:80]
+        if args.dry_run:
+            linked = f"{SERIES[pub['series']]['name']} {pub['number']}" if pub else (ds.get("pub_doi") or ds.get("pubinfo"))
+            print(f"- dataset {rid}: {label} | supplements: {linked} | files: {[f['key'] for f in files]}")
+            print(f"    custom_fields: {list(record['custom_fields'])}")
+            totals["previewed"] += 1
+            continue
+        try:
+            new_rid, n = inv.create(record, files)
+            print(f"+ dataset {rid} -> {inv.base}/records/{new_rid}  ({n} files)")
+            topics = topics_for(pub or {"title": label, "abstract": ds["description"]})
+            inv.add_to_communities(new_rid, [UMBRELLA["slug"], DATA_COMMUNITY["slug"]] + topics)
+            totals["created"] += 1
+            if pub_hit:
+                ok, msg = link_supplement(inv, pub_hit["id"], f"{inv.base}/records/{new_rid}")
+                print(f"    linked from {inv.base}/records/{pub_hit['id']}" if ok else f"    ! link from publication: {msg}")
+        except RuntimeError as e:
+            print(f"! dataset {rid}: {e}")
+            totals["failed"] += 1
+    print(f"\ndone: {dict(totals)}")
 
 
 # --------------------------------------------------------------------------- PDF text
@@ -2854,6 +3052,9 @@ def main():
                     help="also extract PDF text for already-imported records that have none")
     ap.add_argument("--no-fulltext", action="store_true",
                     help="don't extract PDF text for full-text search")
+    ap.add_argument("--datasets", action="store_true",
+                    help="import every GeoInfo Data Repository dataset not yet imported, linked to its "
+                         "publication (importing that first when it's in an imported series)")
     ap.add_argument("--data-services", action="store_true",
                     help="create/refresh the data-service records (Ocotillo, Weaver API) and the Data community")
     ap.add_argument("--no-covers", action="store_true",
@@ -2925,6 +3126,14 @@ def main():
         if not inv:
             sys.exit("--data-services needs INVENIO_URL/INVENIO_TOKEN")
         import_data_services(inv)
+        return
+
+    if args.datasets:
+        if not inv and not args.dry_run:
+            sys.exit("--datasets needs INVENIO_URL/INVENIO_TOKEN (or --dry-run)")
+        if not inv and os.environ.get("INVENIO_URL"):  # a dry run can still look up what exists
+            inv = Invenio(os.environ["INVENIO_URL"], os.environ.get("INVENIO_TOKEN"))
+        import_datasets(inv, args)
         return
 
     if args.dedupe:

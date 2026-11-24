@@ -464,6 +464,27 @@ rejects records that carry `nmbgmr:print_editions`.
 Not read: the chapter lists that some Memoirs give in prose (Memoir 46's excursions) rather
 than as a list.
 
+### Data Repository datasets
+
+`--datasets` goes through every entry of the GeoInfo Data Repository (26 in 2026) and imports
+the ones not yet in the repository. Most come in as the supplement of their publication when
+that is imported; this catches the rest:
+
+- a dataset of a publication in an imported series (found from its "Pub-Info" link, bookstore
+  code or Bureau DOI: `GM00080F` is Geologic Map 80, `10.58799/OF-GM-139` OF-GM 139, a New
+  Mexico Geology issue link plus first page an article) is linked to it, both ways. If the
+  publication isn't imported yet, it is imported first, which brings the dataset in when the
+  publication's page names it;
+- a dataset of a publication outside the imported series (Lite Geology, Earth Matters, Resource
+  Maps, or an article without a DOI yet) is imported on its own: titled after the publication,
+  with its authors, its citation, a link to it (DOI, else its GeoInfo link) and the counties
+  the title and description name.
+
+```bash
+INVENIO_URL=https://... python3 scripts/seed_geoinfo.py --datasets --dry-run   # lists what it would import
+INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --datasets
+```
+
 ### New Mexico Geology
 
 `--series nmg` imports the Bureau's journal, one record per article that has a DOI (451,
@@ -483,7 +504,9 @@ than as a list.
   Map search;
 - its Data Repository datasets as supplements.
 
-Covers, columns and abstract digests without a DOI are left out. The one print-only article
+Covers, columns and abstract digests without a DOI are left out. The newest volumes are listed
+before GeoInfo shows their DOIs; in a volume with none on the list, the DOI is read from each
+article's PDF (an article not yet given one is left out until it has). The one print-only article
 (v35n4.103) is imported without a file and links to GeoInfo's subscription page. Records are
 matched on the DOI, so a re-run never duplicates one even if GeoInfo adds an abstract page.
 `parity_check.py` covers the numbered series only.
@@ -510,6 +533,7 @@ INVENIO_TOKEN=<personal access token> scripts/run_import_job.sh --series nmg --c
 | `--tidy-metadata` | in place, no GeoInfo crawl: type geologic maps as Map (`image-map`; load the vocabulary first, see above), add county and topic-collection subjects, drop the GeoInfo link repeated as "is variant form of", de-duplicate county lists, apply `SOURCE_CORRECTIONS` (errors on GeoInfo pages, e.g. OF-GM 139's county). `--dry-run` first; safe to re-run |
 | `--dedupe` | delete records imported twice from the same GeoInfo page (keeps the oldest) |
 | `--normalize-authors` | merge spellings of the same author (`Bauer, P. W.`, `Bauer, P.W.`, `Bauer, Paul` -> `Bauer, Paul W.`) on imported records, in place; a name is merged only when it fits exactly one fuller name, and the ones that fit several (typos, nicknames, two people) are listed for review. `--dry-run` first |
+| `--datasets` | import every GeoInfo Data Repository dataset not yet imported (see below) |
 | `--data-services` | create/refresh the Data & Web Services community and service records |
 | `--communities-only` | create/update communities and file records into them |
 | `--cleanup-drafts` | delete leftover unpublished drafts |
