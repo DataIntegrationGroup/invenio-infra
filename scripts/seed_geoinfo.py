@@ -3959,6 +3959,18 @@ def import_one(inv, series_key, number, args):
         # pages of records that are in Invenio.
         print(f"- {label}: not imported; skipped (--existing-only)")
         return "not imported"
+    if (existing and inv and not (args.update or args.fulltext or args.rerender_covers)
+            and (args.no_files or (existing.get("files") or {}).get("enabled"))):
+        # Already imported with its files and nothing asked of it: don't read GeoInfo (its
+        # pages take 1-3 s each). Only fill in a missing cover, which costs two API calls.
+        print(f"= {label}: already imported")
+        if not args.no_covers:
+            try:
+                if inv.ensure_cover(existing["id"]) == "rendered":
+                    print("    cover: rendered from the title page")
+            except Exception as e:  # noqa: BLE001
+                print(f"    ! cover: {e}")
+        return "skipped"
     try:
         pub = fetch_publication(series_key, number)
     except Exception as e:  # noqa: BLE001
