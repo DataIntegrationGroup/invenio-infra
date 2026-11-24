@@ -20,12 +20,6 @@ nmbgmr_site = "nmbgmr_site.views:create_api_blueprint"
 [project.entry-points."invenio_base.finalize_app"]
 nmbgmr_site = "nmbgmr_site.views:finalize_app"
 
-# Celery task modules: the worker imports these, so beat's scheduled tasks (CELERY_BEAT_SCHEDULE
-# in invenio.cfg) are registered there. Without it, nmbgmr_site.catalog.refresh_authors was
-# unknown to the worker and the /authors list only refreshed when its 24-hour cache expired.
-[project.entry-points."invenio_celery.tasks"]
-nmbgmr_site = "nmbgmr_site.catalog"
-
 [tool.setuptools.packages.find]
 include = ["nmbgmr_site*"]
 
