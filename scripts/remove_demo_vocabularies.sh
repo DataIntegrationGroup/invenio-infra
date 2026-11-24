@@ -6,7 +6,9 @@
 # Usage:  scripts/remove_demo_vocabularies.sh            # counts only; changes nothing
 #         scripts/remove_demo_vocabularies.sh --apply    # delete them
 #
-# Deletes through the names service, by id, from the names PIDs only. (Never use
+# Deletes through the names service, by id. Names keep their ids in their own table
+# (ModelPIDField), not in the PID store, so the ids come from the names service's own scan,
+# which covers only the names index. (Never use
 # `invenio vocabularies delete -v <type> --all` on a generic vocabulary such as code:*: it
 # scans and deletes every generic vocabulary - languages, licenses, resource types.)
 # Records keep their own copy of names, so they are unaffected.
@@ -17,7 +19,6 @@ APPLY=0; [ "${1:-}" = "--apply" ] && APPLY=1
 kubectl -n "$NS" exec -i deploy/invenio-worker -- env APPLY=$APPLY invenio shell <<'PY'
 import os
 from invenio_access.permissions import system_identity
-from invenio_pidstore.models import PersistentIdentifier, PIDStatus
 from invenio_rdm_records.proxies import current_rdm_records_service as records
 from invenio_records_resources.proxies import current_service_registry
 
@@ -31,12 +32,13 @@ print("records with person identifiers:", records.search(system_identity, params
 print("drafts with person identifiers: ", records.search_drafts(system_identity, params={"q": q, "size": 1}).total)
 
 names = current_service_registry.get("names")
-targets = [  # (vocabulary, pid type, delete one id)
-    ("names", "names", lambda i: names.delete(system_identity, i)),
+targets = [  # (vocabulary, service whose index holds only that vocabulary)
+    ("names", names),
 ]
-for vocab, pid_type, delete in targets:
-    ids = [p.pid_value for p in PersistentIdentifier.query.filter_by(pid_type=pid_type, status=PIDStatus.REGISTERED)]
+for vocab, service in targets:
+    ids = [hit["id"] for hit in service.scan(system_identity).hits]
     print(f"{vocab}: {len(ids)} entries")
+    delete = lambda i, service=service: service.delete(system_identity, i)
     if not apply:
         continue
     done = failed = 0
