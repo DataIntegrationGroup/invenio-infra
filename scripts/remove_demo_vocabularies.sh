@@ -3,8 +3,13 @@
 # image/app_data/vocabularies.yaml kept them out: 6,585 sample ORCID profiles, offered as
 # creators in the deposit form. (The CodeMeta code:* vocabularies are kept on purpose.)
 #
-# Usage:  scripts/remove_demo_vocabularies.sh            # counts only; changes nothing
-#         scripts/remove_demo_vocabularies.sh --apply    # delete them
+# Usage:  scripts/remove_demo_vocabularies.sh                    # counts only; changes nothing
+#         scripts/remove_demo_vocabularies.sh --apply            # delete them
+#         scripts/remove_demo_vocabularies.sh --apply --purge    # and drop the deleted rows
+#
+# Deleting through the service is a soft delete: the database row stays, emptied, so the
+# admin's Vocabulary Types list (which counts table rows) still includes it while the
+# entries page (which searches the index) doesn't. --purge removes those emptied rows.
 #
 # Deletes through the names service, by id. Names keep their ids in their own table
 # (ModelPIDField), not in the PID store, so the ids come from the names service's own scan,
@@ -16,9 +21,12 @@
 # Records keep their own copy of names, so they are unaffected.
 set -euo pipefail
 NS=${NS:-invenio}
-APPLY=0; [ "${1:-}" = "--apply" ] && APPLY=1
+APPLY=0; PURGE=0
+for a in "$@"; do
+  case "$a" in --apply) APPLY=1 ;; --purge) PURGE=1 ;; *) echo "unknown option $a" >&2; exit 2 ;; esac
+done
 
-kubectl -n "$NS" exec -i deploy/invenio-worker -- env APPLY=$APPLY invenio shell <<'PY'
+kubectl -n "$NS" exec -i deploy/invenio-worker -- env APPLY=$APPLY PURGE=$PURGE invenio shell <<'PY'
 import os
 import re
 from invenio_access.permissions import system_identity
@@ -26,6 +34,7 @@ from invenio_rdm_records.proxies import current_rdm_records_service as records
 from invenio_records_resources.proxies import current_service_registry
 
 apply = os.environ.get("APPLY") == "1"
+purge = os.environ.get("PURGE") == "1"
 # Records or drafts whose creators/contributors carry identifiers (e.g. an ORCID picked
 # from the names vocabulary): listed for information; deleting vocabulary entries
 # doesn't change them.
@@ -57,5 +66,15 @@ for vocab, service in targets:
         if done and done % 500 == 0:
             print(f"  {done} deleted...")
     print(f"  deleted {done}, failed {failed}")
+if purge:
+    # Rows soft-deleted earlier (data emptied): only these go, never a live entry.
+    from invenio_db import db
+    model = names.record_cls.model_cls
+    deleted = model.query.filter(model.json == None)  # noqa: E711 - SQL IS NULL
+    print(f"names: {model.query.count()} table rows, {deleted.count()} of them deleted")
+    if apply:
+        n = deleted.delete(synchronize_session=False)
+        db.session.commit()
+        print(f"  purged {n} deleted rows; {model.query.count()} rows left")
 print("" if apply else "Nothing changed. Run with --apply to delete.")
 PY
