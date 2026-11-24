@@ -498,6 +498,73 @@ def _format_given(tokens, sample):
     return " ".join(f"{words.get(t, t).upper()}." if len(t) == 1 else words.get(t, t) for t in tokens)
 
 
+# Spellings author_name_map can't settle alone (a typo, a nickname, a mis-split name, or two
+# full forms of one person), decided from how often each form appears and where. Applied
+# before the automatic merge, which then maps the abbreviations ("Koning, D. J.") once one
+# full form is left. Keys and targets are (family, given); keys match ignoring case and dots.
+NAME_ALIASES = {
+    # Bruce R. Van Allen (New Mexico Geology 1984, 1986), split as "Allen, Bruce R. Van";
+    # not Bruce D. Allen (22 records, 1996 on).
+    ("Allen", "Bruce R. Van"): ("Van Allen", "Bruce R."),
+    ("Arkell", "Brian M."): ("Arkell", "Brian W."),            # 1 vs 2, same year (1984)
+    ("Cather", "Steve M."): ("Cather", "Steven M."),           # Steven M.: 21
+    ("Cather", "Steve"): ("Cather", "Steven M."),
+    ("Cather", "Steven J. M."): ("Cather", "Steven M."),
+    ("Clemons", "Russel E."): ("Clemons", "Russell E."),       # typo (1 vs 6)
+    ("Eggleston", "Theodore L."): ("Eggleston", "Ted L."),     # Ted L.: 4
+    ("Frechette", "Jebediah D."): ("Frechette", "Jedediah D."),  # typo
+    ("Frechette", "Jed"): ("Frechette", "Jedediah D."),
+    ("Frost", "Steve J."): ("Frost", "Stephen J."),            # Stephen J.: 3
+    ("Hallett", "B."): ("Hallett", "Benjamin"),                # OF-GM 153 (2007), with his 2006-07 maps
+    ("Hallett", "Bruce"): ("Hallett", "R. Bruce"),             # OF-GM 21 (1998) / "R.B." OF-GM 41 (2002)
+    ("Hallett", "R. B."): ("Hallett", "R. Bruce"),
+    ("Heynekamp", "Michael H."): ("Heynekamp", "Michael R."),  # "M. R." twice
+    ("Hitchcock", "Chris"): ("Hitchcock", "Christopher"),
+    ("Hook", "Steven C."): ("Hook", "Stephen C."),             # Stephen C.: 12
+    ("Jones", "Glen R."): ("Jones", "Glen E."),                # Glen E.: 9
+    ("Kelley", "R."): ("Kelley", "Richard E."),                # New Mexico Geology 2016, Richard E.'s years
+    ("Kelley", "S."): ("Kelley", "Shari A."),                  # Shari A.: 52; Scott Kelley appears once
+    ("Kempter", "Kurt A."): ("Kempter", "Kirt A."),            # typo (Kirt: 14)
+    ("Koning", "Dan J."): ("Koning", "Daniel J."),             # Daniel J.: 60
+    ("Koning", "Dan"): ("Koning", "Daniel J."),
+    ("Koning", "Daniel H."): ("Koning", "Daniel J."),          # 1 vs 60
+    ("Land", "Lewis B."): ("Land", "Lewis A."),                # 1 vs 4
+    ("Love", "Dave W."): ("Love", "David W."),                 # David W.: 25
+    ("Love", "Dave"): ("Love", "David W."),
+    ("McLemore", "Virgina T."): ("McLemore", "Virginia T."),   # typo (1 vs 87)
+    ("Nyman", "Matt"): ("Nyman", "Matthew W."),
+    # Glenn Robert Osburn, who signs G. Robert ("Bob").
+    ("Osburn", "Glenn R."): ("Osburn", "G. Robert"),
+    ("Osburn", "Glen R."): ("Osburn", "G. Robert"),
+    ("Osburn", "Bob"): ("Osburn", "G. Robert"),
+    ("Riesterer", "Jim"): ("Riesterer", "James"),
+    ("Robinson-Cook", "S. E."): ("Robinson-Cook", "Sylveen E."),
+    ("Robinson-Cook", "Sylveen"): ("Robinson-Cook", "Sylveen E."),
+    ("Schwarzer", "Rudolph R."): ("Schwarzer", "Rudy R."),     # Rudy R.: 23
+    ("Timmons", "Stacy W."): ("Timmons", "Stacy S."),          # 1 vs 5
+    ("Timmons", "Mike"): ("Timmons", "J. Michael"),
+}
+
+
+def _alias_key(family, given):
+    return family.strip(" .,").casefold(), _given_tokens(given)
+
+
+_ALIASES = {_alias_key(*k): v for k, v in NAME_ALIASES.items()}
+
+
+def apply_aliases(names):
+    """{(family, given): n} -> (counts with the aliased names merged into their targets,
+    {original: target} for the names an alias renamed)."""
+    merged, renamed = collections.Counter(), {}
+    for key, n in names.items():
+        target = _ALIASES.get(_alias_key(*key))
+        if target and target != key:
+            renamed[key] = target
+        merged[target or key] += n
+    return merged, renamed
+
+
 def author_name_map(names, ambiguous=None):
     """{(family, given): count} -> {(family, given): (family, given)} for the names to change.
     Names left alone because they fit more than one full form are added to `ambiguous`
@@ -2940,7 +3007,15 @@ class Invenio:
                     if p.get("type") == "personal" and p.get("family_name"):
                         names[(p["family_name"], p.get("given_name") or "")] += 1
         ambiguous = {}
-        mapping = author_name_map(names, ambiguous)
+        # NAME_ALIASES first (typos, nicknames, decided cases), then the automatic merge.
+        aliased, renamed = apply_aliases(names)
+        merged_map = author_name_map(aliased, ambiguous)
+        mapping = {}
+        for key in names:
+            step = renamed.get(key, key)
+            final = merged_map.get(step, step)
+            if final != key:
+                mapping[key] = final
         merged = {}
         for old, new in mapping.items():
             merged.setdefault(new, []).append(old)
@@ -2948,6 +3023,9 @@ class Invenio:
               f"{len(merged)} names:")
         for (fam, giv), olds in sorted(merged.items()):
             print(f"  {fam}, {giv}  <-  " + "; ".join(f"{f}, {g} ({names[(f, g)]})" for f, g in sorted(olds)))
+        for (fam, giv), forms in list(ambiguous.items()):  # report ambiguity in record spellings
+            if (fam, giv) not in names:
+                ambiguous.pop((fam, giv))
         todo = [h for h in hits if any(
             (c.get("person_or_org") or {}).get("type") == "personal"
             and ((c["person_or_org"].get("family_name"), c["person_or_org"].get("given_name") or "") in mapping)
