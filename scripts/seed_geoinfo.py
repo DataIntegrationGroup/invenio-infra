@@ -543,6 +543,16 @@ NAME_ALIASES = {
     ("Schwarzer", "Rudolph R."): ("Schwarzer", "Rudy R."),     # Rudy R.: 23
     ("Timmons", "Stacy W."): ("Timmons", "Stacy S."),          # 1 vs 5
     ("Timmons", "Mike"): ("Timmons", "J. Michael"),
+    # The automatic merge takes the fullest form, which is wrong when that form is garbled
+    # or a one-off: "Thomas E.l Nichols" is Thomas E. Williamson run into a co-author
+    # (L. Nichols); "John Rick" (1 record) vs John R. Lawrence (10); LeMone's capital M.
+    ("Williamson", "Thomas E. L. Nichols"): ("Williamson", "Thomas E."),
+    ("Williamson", "Thomas E.l Nichols"): ("Williamson", "Thomas E."),
+    ("Lawrence", "John Rick"): ("Lawrence", "John R."),
+    ("LeMone", "David V."): ("LeMone", "David V."),
+    # Donald G. Van Delinder, split like Van Allen above.
+    ("Delinder", "Donald G. Van"): ("Van Delinder", "Donald G."),
+    ("Delinder", "D. G. Van"): ("Van Delinder", "Donald G."),
 }
 
 
