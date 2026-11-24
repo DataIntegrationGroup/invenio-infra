@@ -482,6 +482,16 @@ rejects records that carry `nmbgmr:print_editions`.
 Not read: the chapter lists that some Memoirs give in prose (Memoir 46's excursions) rather
 than as a list.
 
+### Water reports and Resource Maps
+
+`--series hr,gw,hs,rm` imports the Hydrologic Reports (7), Groundwater Reports (10),
+Hydrogeologic Sheets (3) and Resource Maps (16 of 22: RM-1, 3, 13, 14, 16 and 17 have no page or
+download on GeoInfo), each from its detail page with DOI, files, bookstore items and counties.
+The water reports have no abstract on GeoInfo, so their description is generated (or taken
+from the PDF text). A Resource Map of the whole state ("... of New Mexico", no smaller area
+named, small scale) gets New Mexico's outline as its region. They are in the default
+`--series`, so a full import includes them.
+
 ### Data Repository datasets
 
 `--datasets` goes through every entry of the GeoInfo Data Repository (26 in 2026) and imports

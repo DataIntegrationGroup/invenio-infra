@@ -41,6 +41,14 @@ SERIES = {
     "geologic-maps": ("Geologic Map", "Geologic Maps", "Published geologic map series."),
     "new-mexico-geology": ("New Mexico Geology", "New Mexico Geology",
                            "The Bureau's journal: articles on New Mexico geology since 1979."),
+    "hydrologic-reports": ("Hydrologic Report", "Hydrologic Reports",
+                           "County and basin water-resource reports, 1971 to 1984."),
+    "groundwater-reports": ("Groundwater Report", "Groundwater Reports",
+                            "Geology and groundwater of New Mexico's counties and basins, 1948 to 1970."),
+    "hydrogeologic-sheets": ("Hydrogeologic Sheet", "Hydrogeologic Sheets",
+                             "1:62,500 maps with groundwater elevations and chemistry."),
+    "resource-maps": ("Resource Map", "Resource Maps",
+                      "Statewide and regional maps of New Mexico's natural resources."),
 }
 SLUG_BY_SERIES = {v[0]: k for k, v in SERIES.items()}
 

@@ -154,6 +154,50 @@ SERIES = {
         "cf_series": "Geologic Map",
         "footprint_type": "GM",
     },
+    # Water reports: one list page each, a detail page per report (title, authors, year, DOI,
+    # downloads; no abstract). Groundwater Reports were superseded by Hydrologic Reports;
+    # Hydrogeologic Sheets are 1:62,500 maps with a hydrogeologic focus.
+    "hr": {
+        "name": "Hydrologic Report",
+        "index": GEOINFO + "/publications/water/hr/home.cfml",
+        "paged": False,
+        "link": r'href="/publications/water/hr/home\.cfml\?volume=(\d+[A-Za-z]?)"',
+        "details": GEOINFO + "/publications/water/hr/home.cfml?volume={number}",
+        "resource_type": "publication-report",
+        "cf_series": "Hydrologic Report",
+        "parser": "water",
+    },
+    "gw": {
+        "name": "Groundwater Report",
+        "index": GEOINFO + "/publications/water/gw/home.cfml",
+        "paged": False,
+        "link": r'href="/publications/water/gw/home\.cfml\?volume=(\d+[A-Za-z]?)"',
+        "details": GEOINFO + "/publications/water/gw/home.cfml?volume={number}",
+        "resource_type": "publication-report",
+        "cf_series": "Groundwater Report",
+        "parser": "water",
+    },
+    "hs": {
+        "name": "Hydrogeologic Sheet",
+        "index": GEOINFO + "/publications/water/hs/home.cfml",
+        "paged": False,
+        "link": r'href="/publications/water/hs/home\.cfml\?volume=(\d+[A-Za-z]?)"',
+        "details": GEOINFO + "/publications/water/hs/home.cfml?volume={number}",
+        "resource_type": "image-map",
+        "cf_series": "Hydrogeologic Sheet",
+        "parser": "water",
+    },
+    # Resource Maps: statewide and regional resource maps, pages laid out like the monographs.
+    # Six (RM-1, 3, 13, 14, 16, 17) have no page or download, only a bookstore line.
+    "rm": {
+        "name": "Resource Map",
+        "index": GEOINFO + "/publications/maps/resource/home.cfml",
+        "paged": False,
+        "link": r'href="/publications/maps/resource/(\d+[A-Za-z]?)/"',
+        "details": GEOINFO + "/publications/maps/resource/{number}/",
+        "resource_type": "image-map",
+        "cf_series": "Resource Map",
+    },
     # The Bureau's journal: one record per article with a DOI (10.58799/NMG-v44n1.1), from
     # the back-issue list. The number is the DOI's suffix ("v44n1.1"); see nmg_articles().
     "nmg": {
@@ -178,6 +222,11 @@ MAP_RESOURCE_TYPE = "image-map"
 # Errors on GeoInfo pages, corrected on import (and in place by --tidy-metadata), keyed by
 # (series, number). Each says how it was checked; report them to GeoInfo too.
 SOURCE_CORRECTIONS = {
+    ("rm", "12"): {
+        # GeoInfo's byline reads "Scale 1:1,000,00"; the Landsat photomap of the state is
+        # 1:1,000,000 like the other statewide Resource Maps.
+        "scale": 1000000,
+    },
     ("ofgm", "139"): {
         # GeoInfo's title says Cibola County; the map's own report ("Rogers Ruins Quadrangle,
         # Otero County") and the portal footprint (Timberon, Sacramento Mountains) say Otero.
@@ -267,11 +316,11 @@ TOPICS = [
      "description": "Groundwater, aquifers, springs, water quality and water resources of New Mexico.",
      "keywords": ["groundwater", "ground water", "ground-water", "aquifer", "hydrogeolog", "hydrolog",
                   "spring", "water level", "water-level", "water quality", "watershed", "recharge",
-                  "well inventory"],
+                  "well inventory", "water resource", "water-resource"],
      "page": "<p>Groundwater, aquifers, springs, water levels and water quality across New Mexico, including Aquifer Mapping Program studies of basins and watersheds.</p>\n<p>Records are added to this collection based on their subject; they also appear in <a href='/communities/nmbgmr'>NMBGMR Publications</a>. Explore by location with <a href='/map-search'>Map search</a>.</p>"},
     {"slug": "nm-petroleum-energy", "title": "Petroleum & Energy", "type": "topic",
      "description": "Oil, gas, coal, uranium and other energy resources of New Mexico.",
-     "keywords": ["oil", "petroleum", "hydrocarbon", "source-rock", "source rock", "natural gas",
+     "keywords": ["oil", "petroleum", "hydrocarbon", "source-rock", "source rock", "natural gas", "energy",
                   "gas potential", "coal", "co2", "carbon dioxide", "helium", "uranium"],
      "page": "<p>Oil and gas, source-rock evaluations, coal, uranium, carbon dioxide and helium: the energy resources of New Mexico and the wells and basins that hold them.</p>\n<p>Records are added to this collection based on their subject; they also appear in <a href='/communities/nmbgmr'>NMBGMR Publications</a>. Explore by location with <a href='/map-search'>Map search</a>.</p>"},
     {"slug": "nm-mining-minerals", "title": "Mining & Mineral Resources", "type": "topic",
@@ -418,7 +467,7 @@ def sample(items, count):
 
 ORG_WORDS = re.compile(
     r"\b(?:Inc|LLC|Ltd|Corp(?:oration)?|Co\.|Company|Laborator(?:y|ies)|Survey|Bureau|Department|"
-    r"University|Institute|Association|Society|Consultants?|Engineers?|Services)\b", re.I)
+    r"University|Institute|Association|Society|Consultants?|Engineers?|Services?|Division|Office|Program|Agency|Commission)\b", re.I)
 INITIALS = re.compile(r"^(?:[A-Z][a-z]?\.?\s*-?\s*)+$")  # "R. W.", "T.D.", "J", "Ch."
 
 
@@ -449,6 +498,16 @@ def parse_authors(raw):
     if not raw:
         return []
     if ORG_WORDS.search(raw):
+        # People and an organization in one byline: "T.A. Mueller, M.W. Wooldridge, and staff of
+        # the New Mexico Bureau of Mines and Mineral Resources". Split on commas only ("Mines
+        # and Mineral" is one name), and only when every other piece reads as a person's name.
+        pieces = [p.strip(" .") for p in re.split(r"\s*,\s*(?:and\s+)?", re.sub(r"\s*\([^)]*\)", "", raw)) if p.strip(" .")]
+        orgs = [p for p in pieces if ORG_WORDS.search(p)]
+        people = [p for p in pieces if not ORG_WORDS.search(p)]
+        if orgs and people and all(len(p.split()) >= 2 for p in people):
+            names = [re.sub(r"(?i)^(?:the\s+)?(?:staff|members?)\s+of\s+(?:the\s+)?", "", o).strip() for o in orgs]
+            return parse_authors(", ".join(people)) + [
+                {"person_or_org": {"type": "organizational", "name": n}} for n in names if n]
         return [{"person_or_org": {"type": "organizational", "name": raw}}]
     # Alternate spellings in parentheses ("F. L. Misaqi (Missaghi)") and nicknames ("(Jack)").
     raw = re.sub(r"\s*\([^)]*\)", "", raw)
@@ -761,7 +820,7 @@ def parse_monograph(number, page):
         parts = re.split(r"\s*[—\u0097]\s*", t, maxsplit=1)  # em dash (&#8212; or cp1252 &#151;)
         title = parts[1] if len(parts) > 1 else t
         # "Bulletin-162 Lifetime Projections ..." (no dash), "Circular 209: New Mexico ..."
-        title = re.sub(r"^(?:Bulletin|Circular|Memoir|Geologic Map|GM)[\s-]*\d+[A-Z]?\s*[:.\-]?\s*", "", title,
+        title = re.sub(r"^(?:Bulletin|Circular|Memoir|Geologic Map|GM|Resource Map|RM)[\s-]*\d+[A-Z]?\s*[:.\-]?\s*", "", title,
                        flags=re.I).strip() or None
     content = page[page.find('<div id="PageContent">'):]
     desc = _pub_description(content)
@@ -787,6 +846,8 @@ def parse_monograph(number, page):
                 physical = None  # GM bylines end in the map scale, captured separately
         else:
             authors = byline.strip(" ,.")  # "By A, B, C, D." (no year in the byline)
+        # "A and B, 1:1,000,000, 1989" / "A and B, scale 1:1,000,000.": the scale isn't a name
+        authors = re.sub(r",?\s*(?:scale\s*:?\s*)?1\s*:\s*[\d,]{4,}\.?", "", authors).strip(" ,.")
     if not year:
         # Year in a later bold block: "<strong>By A</strong>, <strong>2018, 52 pages</strong>",
         # or Memoir-style "<p><strong>by A</strong></p> ... <p><strong>1970, 82 pp., ...</strong>"
@@ -817,6 +878,12 @@ def parse_monograph(number, page):
         if paras:
             abstract = "".join(f"<p>{p}</p>" for p in paras)
     scale_m = re.search(r"scale\s*1\s*:\s*([\d,]+)", text(by_m.group(1)) if by_m else "", re.I)
+    # Resource Maps: "Compiled by ..., 1969, 1:1,000,000" (no "scale"), or "One map sheet:
+    # 24" x 28", scale 1:1,000,000" in the description.
+    scale_m = scale_m or re.search(r"(?:^|,|scale)\s*1\s*:\s*([\d,]{5,})", physical or "", re.I) \
+        or re.search(r"scale\s*:?\s*1\s*:\s*([\d,]{5,})", text(desc), re.I)
+    if physical and re.fullmatch(r"(?i)(?:scale\s*)?1\s*:\s*[\d,]+", physical):
+        physical = None
     return {"title": title, "authors": authors, "year": year, "abstract": abstract,
             "physical": physical, "parts": parts,
             # "Edited by ..." (the prefix is dropped from the authors); "[eds]" stays in them.
@@ -824,11 +891,31 @@ def parse_monograph(number, page):
             "scale": int(scale_m.group(1).replace(",", "")) if scale_m else None}
 
 
+def parse_water(number, page):
+    """Water reports (Hydrologic, Groundwater, Hydrogeologic Sheet): "<h2><em>Title</em></h2>
+    <p><strong>Authors</strong></p><p><em>1971</em></p>", then a stock "Availability"
+    paragraph (not an abstract; the description is generated). Sheets state their scale there."""
+    content = page[page.find('<div id="PageContent">'):]
+    title_m = re.search(r"(?s)<h2[^>]*>\s*<em[^>]*>(.*?)</em>", content)
+    authors_m = re.search(r"(?s)<p>\s*<strong>(.*?)</strong>\s*</p>", content)
+    year_m = re.search(r"(?s)<p>\s*<em>\s*((?:1[89]|20)\d\d)\s*</em>", content)
+    scale_m = re.search(r"scale\s+of\s+1\s*:\s*([\d,]+)", text(content[:6000]), re.I)
+    pages_m = re.search(r"\b(\d+)\s+pages\b", text(content[:6000]))
+    return {
+        "title": text(title_m.group(1)) if title_m else None,
+        "authors": text(authors_m.group(1)) if authors_m else "",
+        "year": year_m.group(1) if year_m else None,
+        "abstract": None,
+        "physical": f"{pages_m.group(1)} pages" if pages_m else None,
+        "scale": int(scale_m.group(1).replace(",", "")) if scale_m else None,
+    }
+
+
 def parse_cover(page, page_url):
     """Cover or map thumbnail image URL: OFR covers use backslash paths, circulars absolute
     paths, maps a relative MapImage.gif."""
-    for pat in (r'<img[^>]+alt="(?:cover|Map Thumbnail)"[^>]*src="([^"]+)"',
-                r'<img[^>]+src="([^"]+)"[^>]*alt="(?:cover|Map Thumbnail)"',
+    for pat in (r'<img[^>]+alt="(?:cover|coverimage|Map Thumbnail)"[^>]*src="([^"]+)"',
+                r'<img[^>]+src="([^"]+)"[^>]*alt="(?:cover|coverimage|Map Thumbnail)"',
                 r'<img[^>]+src="([^"]*MapImage[^"]*)"'):
         m = re.search(pat, page, re.I)
         if m:
@@ -1120,7 +1207,8 @@ def fetch_publication(series_key, number):
     s = SERIES[series_key]
     url = s["details"].format(number=number)
     page = fetch_page(url)
-    parsed = (parse_ofr if series_key in ("ofr", "ofgm") else parse_monograph)(number, page)
+    parser = {"water": parse_water}.get(s.get("parser"))
+    parsed = (parser or (parse_ofr if series_key in ("ofr", "ofgm") else parse_monograph))(number, page)
     cover = parse_cover(page, url)
     pub = {
         "series": series_key,
@@ -1167,6 +1255,8 @@ def fetch_publication(series_key, number):
     text_blob = f"{pub['title']} {text(pub['abstract'] or '')}"
     pub["counties"] = counties_in_text(text_blob)
     pub["quadrangles"] = quadrangles_in_title(pub["title"])
+    if series_key == "rm":
+        pub["footprint"] = statewide_footprint(pub)
     if series_key in MAP_SERIES:
         try:
             fp = find_footprint(series_key, number, pub)
@@ -1507,6 +1597,28 @@ def historic_quad_footprint(title):
     s = math.floor((lat + 0.0625) / step) * step
     w = math.floor((lon - 0.0625) / step) * step
     return _bbox_rings(round(w, 4), round(s, 4), round(w + step, 4), round(s + step, 4))
+
+
+# New Mexico's outline (WGS84, outer ring clockwise), for statewide maps: the 37th parallel,
+# the 103rd meridian (103.06 W south of 36.5 N), 32 N, the Rio Grande stretch near El Paso
+# approximated, the bootheel and the 109th meridian (109.05 W).
+NM_OUTLINE = [[-109.05, 31.333], [-109.05, 37.0], [-103.002, 37.0], [-103.042, 36.5], [-103.064, 32.0],
+              [-106.618, 32.0], [-106.528, 31.784], [-108.208, 31.784], [-108.208, 31.333], [-109.05, 31.333]]
+_REGIONAL = re.compile(r"(?i)\b(?:north|south|east|west|central|northern|southern|eastern|western|"
+                       r"northeast|northwest|southeast|southwest)\w*|\bbasins?\b|\bcount(?:y|ies)\b|"
+                       r"\bquadrangles?\b|\bmountains?\b|\bvalley\b|\bplains?\b")
+
+
+def statewide_footprint(pub):
+    """The state outline for a map of all New Mexico ("New Mexico Energy Resources Map",
+    1:1,000,000): a small-scale (or unstated-scale) map whose title names the state and no
+    smaller area, and whose text names no county."""
+    title = pub.get("title") or ""
+    if pub.get("counties") or (pub.get("scale") and pub["scale"] < 500000):
+        return None
+    if not re.search(r"\bNew Mexico\b", title) or _REGIONAL.search(title):
+        return None
+    return {"rings": [NM_OUTLINE], "quad": None, "quads": [], "scale": None, "source": "statewide"}
 
 
 def find_footprint(series_key, number, pub):
@@ -3254,7 +3366,7 @@ def import_one(inv, series_key, number, args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg",
+    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm",
                     help=f"comma-separated series to import ({', '.join(SERIES)})")
     ap.add_argument("--count", type=int, default=20, help="publications to sample per series")
     ap.add_argument("--numbers", help="specific numbers instead of a sample (needs a single --series)")
