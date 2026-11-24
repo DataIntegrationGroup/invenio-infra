@@ -1,21 +1,66 @@
-{#- /series: one card per NMBGMR series (catalog.series_index). -#}
+{#- /series: the NMBGMR series grouped by kind (catalog.series_index), each card with a fan
+    of three of its covers (catalog.series_fans). -#}
 {%- extends "invenio_app_rdm/page.html" %}
 {%- set title = _("Publication series") %}
 {%- block page_body %}
 {%- include "nmbgmr_site/_cards.html" %}
-<div class="ui container nmbgmr-catalog">
+<style>
+  .nmbgmr-series-index h2 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .08em; color: #a34a36;
+    border-bottom: 1px solid #ecd3c7; padding-bottom: .35rem; margin: 2rem 0 1rem; }
+  .nmbgmr-series-index .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px; }
+  .nmbgmr-series-index .scard { display: flex; flex-direction: column; text-decoration: none; color: inherit;
+    border: 1px solid #ecd3c7; border-radius: 8px; overflow: hidden; background: #fff;
+    transition: box-shadow .2s, transform .2s; }
+  .nmbgmr-series-index .scard:hover, .nmbgmr-series-index .scard:focus-visible {
+    box-shadow: 0 6px 18px rgba(122, 52, 38, .18); transform: translateY(-2px); }
+  .nmbgmr-series-index .fan { position: relative; height: 190px; overflow: hidden;
+    background: linear-gradient(160deg, #f8ece6, #f1dccf); }
+  .nmbgmr-series-index .fan img { position: absolute; bottom: -18px; width: 112px; height: 150px; object-fit: cover;
+    border: 1px solid #d9bfb2; border-radius: 3px; box-shadow: 0 4px 12px rgba(59, 42, 37, .25); background: #fff;
+    transition: transform .25s; }
+  .nmbgmr-series-index .fan .c0 { left: calc(50% - 132px); transform: rotate(-9deg); }
+  .nmbgmr-series-index .fan .c1 { left: calc(50% - 60px); bottom: -6px; z-index: 2; width: 120px; height: 160px; }
+  .nmbgmr-series-index .fan .c2 { left: calc(50% + 20px); transform: rotate(9deg); }
+  .nmbgmr-series-index .fan.n1 .c0 { left: calc(50% - 60px); bottom: -6px; width: 120px; height: 160px; transform: none; }
+  .nmbgmr-series-index .scard:hover .c0 { transform: rotate(-13deg) translateX(-8px); }
+  .nmbgmr-series-index .scard:hover .c2 { transform: rotate(13deg) translateX(8px); }
+  .nmbgmr-series-index .fan.n1 .c0, .nmbgmr-series-index .scard:hover .fan.n1 .c0 { transform: none; }
+  .nmbgmr-series-index .fan .plain { position: absolute; left: calc(50% - 60px); bottom: -6px; width: 120px; height: 160px;
+    background: linear-gradient(160deg, #a34a36, #7a3324); color: #fbe3d9; border-radius: 3px; padding: .7rem .6rem;
+    font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; box-shadow: 0 4px 12px rgba(59, 42, 37, .25); }
+  .nmbgmr-series-index .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .nmbgmr-series-index .h { font-weight: 700; font-size: 1.08rem; color: #3b2a25; }
+  .nmbgmr-series-index .m { font-size: .85rem; color: #a34a36; font-weight: 600; }
+  .nmbgmr-series-index .d { font-size: .9rem; color: #5c4a44; line-height: 1.4; flex: 1; }
+  .nmbgmr-series-index .go { font-size: .85rem; color: #2b6299; margin-top: 6px; }
+  @media (prefers-reduced-motion: reduce) {
+    .nmbgmr-series-index .scard, .nmbgmr-series-index .fan img { transition: none; }
+    .nmbgmr-series-index .scard:hover { transform: none; }
+    .nmbgmr-series-index .scard:hover .c0 { transform: rotate(-9deg); }
+    .nmbgmr-series-index .scard:hover .c2 { transform: rotate(9deg); }
+  }
+</style>
+<div class="ui container nmbgmr-catalog nmbgmr-series-index">
   <h1 class="ui header">{{ _("Publication series") }}</h1>
   <p class="lede">{{ _("Bureau publications by series, in number order, as in the GeoInfo catalog.") }}</p>
-  <div class="ui three doubling stackable cards nmbgmr-series">
-    {%- for s in series %}
-    <a class="ui card" href="/series/{{ s.slug }}">
-      <div class="content">
-        <div class="header">{{ _(s.title) }}</div>
-        <div class="meta">{{ s.total }} {{ _("publications") }}</div>
-        <div class="description">{{ _(s.blurb) }}</div>
+  {%- for heading, rows in groups %}
+  <h2>{{ _(heading) }}</h2>
+  <div class="sgrid">
+    {%- for s in rows %}
+    <a class="scard" href="/series/{{ s.slug }}">
+      <div class="fan n{{ s.covers|length }}" aria-hidden="true">
+        {%- for u in s.covers %}<img class="c{{ loop.index0 }}" src="{{ u }}" alt="" loading="lazy">{% endfor %}
+        {%- if not s.covers %}<span class="plain">{{ _(s.title) }}</span>{% endif %}
+      </div>
+      <div class="body">
+        <div class="h">{{ _(s.title) }}</div>
+        <div class="m">{{ s.total }} {{ _("publications") }}</div>
+        <div class="d">{{ _(s.blurb) }}</div>
+        <div class="go">{{ _("Browse series") }} &rarr;</div>
       </div>
     </a>
     {%- endfor %}
   </div>
+  {%- endfor %}
 </div>
 {%- endblock page_body %}

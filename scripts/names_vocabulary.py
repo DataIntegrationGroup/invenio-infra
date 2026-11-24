@@ -75,9 +75,21 @@ def entry_data(person):
     return data
 
 
+PEOPLE_FIELDS = ["metadata.creators.person_or_org", "metadata.contributors.person_or_org"]
+
+
+def author_hits(records_service=records):
+    """Every published record's creators and contributors, streamed from the index. Only
+    those fields are fetched: whole records carry their PDFs' full text, and reading all of
+    them at once got the worker pod killed for memory (exit 137)."""
+    search = records_service._search("search", system_identity, {"q": ""}, None,
+                                     permission_action="read").source(includes=PEOPLE_FIELDS)
+    return (hit.to_dict() for hit in search.params(size=200).scan())
+
+
 def run(records_service=records, names_service=None):
     names_service = names_service or current_service_registry.get("names")
-    people = collect_people(records_service.scan(system_identity, params={"q": ""}).hits)
+    people = collect_people(author_hits(records_service))
     existing = {h["id"]: h for h in names_service.scan(system_identity).hits}
     ours = {k for k in existing if k.startswith(PREFIX)}
     print(f"people on records: {len(people)} | names entries now: {len(existing)} (made here: {len(ours)})")

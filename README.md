@@ -306,7 +306,10 @@ policy says). `/usage.csv` exports every publication's all-time counts (`nmbgmr_
 ## Publication catalog
 
 - `/series`, `/series/<slug>`: each series as a cover grid in number order (front-page series
-  cards link here); record pages show previous/next in the series.
+  cards link here); record pages show previous/next in the series. `/series` groups the series
+  by kind, each card fanning three of its covers: the most colorful of a sample of 24 (pictures
+  and maps over typeset title pages), re-picked every 6 hours by the Celery task
+  `refresh_series_fans` and cached; until it first runs the cards show each series' first covers.
 - `/authors/<name>`: an author's publications, years, series and co-authors; author names
   across the site link here.
 - Search results show cover thumbnails and the matching PDF passages; record pages label
