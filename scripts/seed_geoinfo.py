@@ -292,6 +292,14 @@ SOURCE_CORRECTIONS = {
     ("iw", "47.12"): {"authors": "Dethier, D.P.; Aldrich, M.J., Jr.; Shafiqullah, M."},
     ("iw", "51.19"): {"authors": "E. Farrar, A.H. Clark, D.A. Archibald, and D.C. Way"},
     ("iw", "56.21"): {"authors": "Sheriff, S.D.; Gunderson, J.A."},
+    # Bylines naming people and companies together, read as one organization.
+    ("ofr", "347"): {"creators": [
+        {"person_or_org": {"type": "personal", "family_name": "Keal", "given_name": "J. E., Jr.", "name": "Keal, J. E., Jr."}},
+        {"person_or_org": {"type": "personal", "family_name": "Dow", "given_name": "W. G.", "name": "Dow, W. G."}},
+        {"person_or_org": {"type": "organizational", "name": "Robertson Research (U.S.) Inc."}}]},
+    ("ofr", "275"): {"creators": [
+        {"person_or_org": {"type": "organizational", "name": "GeoChem Laboratories, Inc."}},
+        {"person_or_org": {"type": "organizational", "name": "Core Laboratories, Inc."}}]},
     ("st", "16"): {
         # The bookstore list reads "Lozinsky. R. P.; Harrison, ..." (a period for the comma).
         "authors": "Lozinsky, R. P.; Harrison, R. W.; Lekson, S. H.",
@@ -703,6 +711,40 @@ NAME_ALIASES = {
     ("Heizler", "Matt"): ("Heizler", "Matthew T."),
     ("Heizler", "M."): ("Heizler", "Matthew T."),
     ("Heizler", "M. T."): ("Heizler", "Matthew T."),
+    # Third pass (2026-11): nicknames, initials and one-letter slips, best guesses.
+    ("Aster", "Richard"): ("Aster", "Richard C."),
+    ("Aster", "Rick C."): ("Aster", "Richard C."),
+    ("Aubele", "J. C."): ("Aubele", "Jayne C."),
+    ("Aubele", "Jayne"): ("Aubele", "Jayne C."),
+    ("Goble", "Ronald G."): ("Goble", "Ronald J."),            # Ronald J.: 4
+    ("Gysi", "Alex"): ("Gysi", "Alexander P."),
+    ("Ilg", "Brad R."): ("Ilg", "Bradley R."),
+    ("Jackson", "Meghan I."): ("Jackson", "Meghan J."),        # OFR 459 / 461, one each
+    ("Jochems", "A."): ("Jochems", "Andrew P."),
+    ("Jochems", "Andy"): ("Jochems", "Andrew P."),
+    ("Marvin", "R. H."): ("Marvin", "Richard F."),             # USGS K-Ar lab; Richard F.: 25
+    ("Marvin", "Richard E."): ("Marvin", "Richard F."),
+    ("Merritt", "V. M."): ("Merritt", "Violet M."),
+    ("Merritt", "Violet"): ("Merritt", "Violet M."),
+    ("Morton", "Cris"): ("Morton", "Cristopher"),
+    ("Naeser", "Charles"): ("Naeser", "Charles W."),
+    ("Naeser", "C. W."): ("Naeser", "Charles W."),
+    ("Newton", "Brad P."): ("Newton", "B. Talon"),             # OFR 503 (2007), hydraulic heads
+    ("Paul", "Patricia B. Jackson"): ("Jackson-Paul", "Patricia B."),  # double surname split
+    ("Paul", "Patricia D. Jackson"): ("Jackson-Paul", "Patricia B."),
+    ("Rawling", "Geoff"): ("Rawling", "Geoffrey C."),
+    ("Sullivan", "Robert N."): ("Sullivan", "Robert M."),
+    ("Taggart", "J. E."): ("Taggart", "James E."),
+    ("Taggart", "James"): ("Taggart", "James E."),
+    ("Tingley", "S. L. Nichols"): ("Tingley", "S. L."),       # Isochron/West editor
+    ("Trauger", "Federick D."): ("Trauger", "Frederick D."),
+    ("Turrin", "B. T."): ("Turrin", "B. D."),
+    ("Waters", "Laurie"): ("Waters", "Laura E."),
+    ("Welch", "S."): ("Welch", "Susan J."),
+    ("Welch", "Susie"): ("Welch", "Susan J."),
+    ("Williamson", "Tom"): ("Williamson", "Thomas E."),
+    ("Zimmerer", "M."): ("Zimmerer", "Matthew J."),
+    ("Zimmerer", "Matt"): ("Zimmerer", "Matthew J."),
     ("Heynekamp", "Michael H."): ("Heynekamp", "Michael R."),  # "M. R." twice
     ("Hitchcock", "Chris"): ("Hitchcock", "Christopher"),
     ("Hook", "Steven C."): ("Hook", "Stephen C."),             # Stephen C.: 12
@@ -1464,7 +1506,7 @@ def fetch_publication(series_key, number):
             print(f"    ! {s['name']} {number}: no publication year found; using {UNKNOWN_YEAR}",
                   file=sys.stderr)
     fix = SOURCE_CORRECTIONS.get((series_key, str(number)), {})
-    pub.update({k: v for k, v in fix.items() if k in pub})
+    pub.update({k: v for k, v in fix.items() if k in pub or k == "creators"})
     text_blob = f"{pub['title']} {text(pub['abstract'] or '')}"
     pub["counties"] = counties_in_text(text_blob)
     pub["quadrangles"] = quadrangles_in_title(pub["title"])
@@ -1645,7 +1687,7 @@ def fetch_nmg_article(number):
                     "issn": NMG_ISSN_ONLINE if year >= NMG_ONLINE_FROM else NMG_ISSN_PRINT},
     }
     fix = SOURCE_CORRECTIONS.get(("nmg", number), {})
-    pub.update({k: v for k, v in fix.items() if k in pub})
+    pub.update({k: v for k, v in fix.items() if k in pub or k == "creators"})
     named = counties_in_text(f"{pub['title']} {text(abstract or '')}")
     indexed = nmg_counties().get(a["doi"], [])
     pub["counties"] = [c for c in NM_COUNTIES if c in set(named) | set(indexed)]
@@ -1719,7 +1761,7 @@ def fetch_iw_article(number):
                     **({"pages": a["pages"]} if a.get("pages") else {})},
     }
     fix = SOURCE_CORRECTIONS.get(("iw", number), {})
-    pub.update({k: v for k, v in fix.items() if k in pub})
+    pub.update({k: v for k, v in fix.items() if k in pub or k == "creators"})
     # Most papers are about other western states, whose county names ("Lincoln County,
     # Nevada", "Sierra Nevada") would read as New Mexico's: only titles naming New Mexico.
     nm = re.search(r"(?i)New Mexico|\bN\.\s?M(?:ex)?\.", pub["title"])
