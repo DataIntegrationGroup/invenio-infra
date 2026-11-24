@@ -437,7 +437,12 @@ below). Per publication it records title,
 authors, year, abstract (or a generated description from catalog metadata), DOI, the custom
 fields above, the cover or map image (as the record's preview), the bookstore order link and
 its files (over `--max-file-mb`, default 250, skipped). Maps get footprints, quadrangles and
-counties from the NMBGMR map portal. It also creates the communities (logos, pages, policies).
+counties from the NMBGMR map portal. Geologic Maps the portal's 1:24,000 layer lacks get
+their footprint, in this order, from: `SHEET_EXTENTS` in the script (extents read off the map
+sheets, and corrections to the portal), the portal's other-scales layers, a
+"lat ... to ..., long ... to ..." extent on the GeoInfo page, or, for a historic 15- or
+30-minute quadrangle, the cell of that size holding the 7.5-minute quadrangle of the same
+name. Refresh them with `--update --existing-only --series gm`. It also creates the communities (logos, pages, policies).
 
 It also reads these fields from each page:
 

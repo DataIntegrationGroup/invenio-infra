@@ -64,6 +64,7 @@ import http.client as http_client
 import io
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -186,6 +187,11 @@ SOURCE_CORRECTIONS = {
 
 ARCGIS = "https://maps.nmt.edu/server/rest/services"
 MAPS_LAYER = ARCGIS + "/Hosted/Large_Scale_1_24_000_Geologic_Maps/FeatureServer/1"
+# Footprints of the Bureau's maps at other scales (older GM maps at 1:48,000 to 1:126,720,
+# 1x2-degree sheets), and of other 1:24,000 maps the hosted layer above lacks.
+OTHER_MAPS_LAYERS = [ARCGIS + "/Geology/Geologic_Resources/MapServer/141",
+                     ARCGIS + "/Geology/Geologic_Resources/MapServer/138"]
+QUADS_75_LAYER = ARCGIS + "/Boundaries/Geographic_Resources/MapServer/5"  # USGS 7.5' cells, NAME + MRC
 COUNTIES_LAYER = ARCGIS + "/Boundaries/Geographic_Resources/MapServer/4"
 
 NM_COUNTIES = [
@@ -1086,7 +1092,7 @@ def fetch_publication(series_key, number):
     pub["quadrangles"] = quadrangles_in_title(pub["title"])
     if series_key in MAP_SERIES:
         try:
-            fp = map_footprint(s["footprint_type"], number)
+            fp = find_footprint(series_key, number, pub)
         except Exception as e:  # noqa: BLE001
             print(f"    ! map portal lookup failed for {s['name']} {number}: {e}", file=sys.stderr)
             fp = None
@@ -1296,15 +1302,29 @@ def quadrangles_in_title(title):
         return list(dict.fromkeys(firsts + [plural.group(2).strip()]))
     names = re.findall(
         r"((?:[A-Z][\w'.-]*\s+)*[A-Z][\w'.-]*)\s+(?:7\.5|15|30)?-?\s*(?:[Mm]inute\s+)?[Qq]uadrangle", title)
-    return list(dict.fromkeys(n.strip() for n in names if n.strip()))
+    # "Hillsboro Peak Thirty-minute Quadrangle", "Playas Fifteen-minute Quadrangle"
+    names = [re.sub(r"(?i)\s+(?:thirty|fifteen)-?$|\s+(?:thirty|fifteen)[- ]minute$", "", n.strip()) for n in names]
+    return list(dict.fromkeys(n for n in names if n))
 
 
 def arcgis_query(layer, **params):
+    # POST: a footprint polygon sent as the query geometry overflows a GET URL (HTTP 404).
     params.setdefault("f", "json")
-    url = f"{layer}/query?{urllib.parse.urlencode(params)}"
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        data = json.loads(resp.read())
+    for attempt in range(3):  # the portal drops connections now and then
+        req = urllib.request.Request(f"{layer}/query", data=urllib.parse.urlencode(params).encode(),
+                                     headers={"User-Agent": USER_AGENT,
+                                              "Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.loads(resp.read())
+            break
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise
+        except (urllib.error.URLError, OSError, http_client.HTTPException):
+            if attempt == 2:
+                raise
+        time.sleep(3 * 2 ** attempt)
     if "error" in data:
         raise RuntimeError(data["error"])
     return data.get("features", [])
@@ -1329,6 +1349,120 @@ def map_footprint(publication_type, number):
     quads = list(dict.fromkeys(f["attributes"].get("quad") for f in feats if f["attributes"].get("quad")))
     return {"rings": rings, "quad": ", ".join(quads) or None, "quads": quads,
             "scale": int(scale) if scale and str(scale).isdigit() else None}
+
+
+# Map extents read from the map sheets themselves (keyed (series, number); (west, south,
+# east, north), degrees): maps no other source places, and corrections to the portal. They
+# take precedence over every source but the 1:24,000 layer. Each was checked on the sheet's
+# corner labels; the quarter-state maps' interior edges were scaled from their labelled
+# parallels (the southern sheets reach 34 deg 07 min N, overlapping the northern ones).
+SHEET_EXTENTS = {
+    # The portal's other-scales layer has two rows for GM 13; one is the Virden cell (GM 15).
+    ("gm", "13"): ((-108.5, 33.0, -108.0, 33.5), "corner labels 108°30'-108°W, 33°-33°30'N"),
+    ("gm", "3"): ((-108.5, 34.0, -108.0, 34.5), "corner labels 108°30'-108°W, 34°-34°30'N"),
+    ("gm", "6"): ((-109.0, 34.0, -108.5, 34.5), "corner labels 109°-108°30'W, 34°-34°30'N"),
+    ("gm", "15"): ((-109.0, 32.5, -108.5, 33.0), "corner labels 109°-108°30'W, 32°30'-33°N"),
+    ("gm", "17"): ((-108.8333, 31.3333, -108.5333, 31.75), "corner labels 108°50'-108°32'W, 31°20'-31°45'N"),
+    ("gm", "18"): ((-106.5, 35.0, -106.125, 35.375), "corner labels 106°30'-106°07'30\"W, 35°-35°22'30\"N"),
+    ("gm", "40"): ((-106.0, 34.0, -103.0, 37.0), "northeast New Mexico: 106°W to the state line, 34°-37°N"),
+    ("gm", "41"): ((-106.0, 32.0, -103.0, 34.12), "southeast New Mexico: 106°W to the state line, 32°-34°07'N"),
+    ("gm", "42"): ((-109.05, 31.33, -106.0, 34.12), "southwest New Mexico: 109°-106°W, the border to 34°07'N"),
+    ("gm", "43"): ((-109.05, 34.0, -106.0, 37.0), "northwest New Mexico: 109°-106°W, 34°-37°N"),
+    # The extent of the map's geology in the portal's Valles Caldera 1:50,000 layer.
+    ("gm", "79"): ((-106.6833, 35.783, -106.375, 36.0333), "map portal Valles Caldera 1:50,000 layer"),
+}
+
+
+def _bbox_rings(w, s, e, n):
+    """A box as an ArcGIS ring (outer rings clockwise)."""
+    return [[[w, s], [w, n], [e, n], [e, s], [w, s]]]
+
+
+def _dms(text_):
+    """"33°30'" / "107°05'00\"" / "108°" -> decimal degrees."""
+    m = re.match(r"\s*(\d{2,3})\s*°\s*(?:(\d{1,2})\s*['′])?\s*(?:(\d{1,2}(?:\.\d+)?)\s*[\"″])?", text_)
+    if not m:
+        return None
+    return int(m.group(1)) + int(m.group(2) or 0) / 60 + float(m.group(3) or 0) / 3600
+
+
+def byline_extent(physical):
+    """"lat 33°30' to 34°, long 108° to 108°30'" (GM 23), "lat approx. 35°30'00\" to 35°55'00\",
+    long approx. 107°05'00\" to 107°30'00\"" (GM 49) -> (w, s, e, n), west longitudes."""
+    m = re.search(r"lat\.?\s*(?:approx\.?)?\s*([\d°'′\"″ .]+?)\s+to\s+([\d°'′\"″ .]+?)\s*,\s*"
+                  r"long\.?\s*(?:approx\.?)?\s*([\d°'′\"″ .]+?)\s+to\s+([\d°'′\"″ .]+?)(?:,|$)", physical or "")
+    if not m:
+        return None
+    lats, lons = [_dms(m.group(1)), _dms(m.group(2))], [_dms(m.group(3)), _dms(m.group(4))]
+    if None in lats + lons or not (31 <= min(lats) and max(lats) <= 37.1 and 103 <= min(lons) and max(lons) <= 109.1):
+        return None
+    return -max(lons), min(lats), -min(lons), max(lats)
+
+
+def other_scale_footprint(publication_type, number):
+    """Footprint from the portal's other-scales and 1:24,000-publications layers."""
+    rings, title = [], None
+    for layer in OTHER_MAPS_LAYERS:
+        feats = arcgis_query(layer, where=f"Publication_type='{publication_type}' AND SeriesNo='{int(number)}'",
+                             outFields="Map_Title,Scale", outSR=4326, geometryPrecision=5, returnGeometry="true")
+        rings += [r for f in feats for r in (f.get("geometry") or {}).get("rings") or []]
+        title = title or next((f["attributes"].get("Map_Title") for f in feats), None)
+        if rings:
+            break
+    return rings or None
+
+
+def historic_quad_footprint(title):
+    """A 15- or 30-minute quadrangle ("Hillsboro Peak Thirty-minute Quadrangle"): the cell of
+    that size holding the 7.5-minute quadrangle of the same name (USGS cells nest). Checked
+    against the portal's footprints of GM 10, 11 and 12 and GM 23's stated extent."""
+    m = re.search(r"((?:[A-Z][\w'.ñ-]*\s+)*[A-Z][\w'.ñ-]*)\s+((?i:thirty|fifteen))[- ](?i:minute)\s+(?i:quadrangle)",
+                  title or "")
+    if not m or re.search(r"(?i)\b(?:east|west|north|south)\s+half\b", title):
+        return None
+    name, minutes = fold(m.group(1)).strip(), 30 if m.group(2).lower() == "thirty" else 15
+    feats = arcgis_query(QUADS_75_LAYER, where=f"UPPER(NAME)='{name.upper().replace(chr(39), chr(39) * 2)}'",
+                         outFields="NAME,LAT,LONG", returnGeometry="false")
+    if len(feats) != 1:
+        return None
+    lat, lon = float(feats[0]["attributes"]["LAT"]), float(feats[0]["attributes"]["LONG"])  # SE corner
+    step = minutes / 60
+    s = math.floor((lat + 0.0625) / step) * step
+    w = math.floor((lon - 0.0625) / step) * step
+    return _bbox_rings(round(w, 4), round(s, 4), round(w + step, 4), round(s + step, 4))
+
+
+def find_footprint(series_key, number, pub):
+    """The map's footprint, from the best source available: the portal's 1:24,000 layer, its
+    other-scales layers, the extent stated on the GeoInfo page, SHEET_EXTENTS, or the
+    historic 15/30-minute quadrangle grid (SHEET_EXTENTS first after the 1:24,000 layer: it
+    holds corrections). -> map_footprint()-style dict, or None."""
+    s = SERIES[series_key]
+    fp = map_footprint(s["footprint_type"], number)
+    if fp:
+        return fp
+    rings, source = None, None
+    if (series_key, str(number)) in SHEET_EXTENTS:
+        box, note = SHEET_EXTENTS[(series_key, str(number))]
+        rings, source = _bbox_rings(*box), f"map sheet ({note})"
+    if not rings:
+        try:
+            rings = other_scale_footprint(s["footprint_type"], number)
+            source = "map portal (other scales)" if rings else None
+        except Exception as e:  # noqa: BLE001
+            print(f"    ! map portal (other scales) lookup failed for {s['name']} {number}: {e}", file=sys.stderr)
+    if not rings and byline_extent(pub.get("physical")):
+        rings, source = _bbox_rings(*byline_extent(pub["physical"])), "extent stated on GeoInfo"
+    if not rings:
+        try:
+            rings = historic_quad_footprint(pub.get("title"))
+            source = "USGS quadrangle grid" if rings else None
+        except Exception as e:  # noqa: BLE001
+            print(f"    ! quadrangle lookup failed for {s['name']} {number}: {e}", file=sys.stderr)
+    if not rings:
+        return None
+    print(f"    footprint: {source}", file=sys.stderr)
+    return {"rings": rings, "quad": None, "quads": [], "scale": None, "source": source}
 
 
 def counties_for_rings(rings):
