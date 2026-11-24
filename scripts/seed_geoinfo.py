@@ -574,6 +574,38 @@ NAME_ALIASES = {
     ("Frechette", "Jebediah D."): ("Frechette", "Jedediah D."),  # typo
     ("Frechette", "Jed"): ("Frechette", "Jedediah D."),
     ("Frost", "Steve J."): ("Frost", "Stephen J."),            # Stephen J.: 3
+    # Second pass over the author A-Z list: nicknames and short forms of a fuller name.
+    ("Broadhead", "Ron"): ("Broadhead", "Ronald F."),
+    ("Jochems", "Andy P."): ("Jochems", "Andrew P."),
+    ("Lavery", "Dan"): ("Lavery", "Daniel J."),
+    ("McCraw", "Dave"): ("McCraw", "David J."),
+    ("McIntosh", "Bill"): ("McIntosh", "William C."),
+    ("Rampey", "Mike"): ("Rampey", "Michael"),
+    ("Rawling", "Geoff C."): ("Rawling", "Geoffrey C."),
+    ("Skotnicki", "Steve J."): ("Skotnicki", "Steven J."),           # Steven J.: 21
+    ("Ralser", "Steve"): ("Ralser", "Steven"),
+    # Initials and a first name that each lack something: Allan L. Gutjahr; James C. Ratté.
+    ("Gutjahr", "A. L."): ("Gutjahr", "Allan L."),
+    ("Gutjahr", "Allan"): ("Gutjahr", "Allan L."),
+    ("Ratte", "Jim"): ("Ratté", "James C."),
+    ("Ratte", "James C."): ("Ratté", "James C."),
+    ("Ratté", "J. C."): ("Ratté", "James C."),
+    # Given-name typos.
+    ("DuChene", "Harvet R."): ("DuChene", "Harvey R."),
+    ("Pearthree", "Kristen"): ("Pearthree", "Kristin S."),
+    # Surname typos (the spelling on most records, or the person's own).
+    ("Cikowski", "Colin T."): ("Cikoski", "Colin T."),                # 1 vs 33
+    ("Andronicus", "Chris"): ("Andronicos", "Chris"),
+    ("Ayakway", "G."): ("Ayakwah", "Gertrude F."),                    # OFR 517 / 523, 2009
+    ("Blagborough", "John W."): ("Blagbrough", "John W."),
+    ("Boakue", "K."): ("Boakye", "Kwaku"),                            # OFR 517 / 523, 2009
+    ("Gutieerez", "L."): ("Gutierrez", "Luiz A. F."),                 # OFR 517 / 523, 2009
+    ("Hallet", "Ben"): ("Hallett", "Benjamin"),
+    ("Kelly", "V. C."): ("Kelley", "Vincent C."),
+    ("Sandford", "A. R."): ("Sanford", "Allan R."),
+    ("Shoemaker", "John W."): ("Shomaker", "John W."),
+    ("Watrus", "James M."): ("Watrous", "James M."),
+    ("Watrous", "Jim"): ("Watrous", "James M."),
     # GeoInfo's RM-11 (1983) byline misspells Stephen J. Frost (RM-10, 1978) as "S.J. Froost".
     ("Froost", "S. J."): ("Frost", "Stephen J."),
     ("Hallett", "B."): ("Hallett", "Benjamin"),                # OF-GM 153 (2007), with his 2006-07 maps
@@ -1133,10 +1165,29 @@ def _split_title_authors(entry):
     return title, authors
 
 
+PUB_CODE = re.compile(r"[A-Z]{1,5}-?\s?\d+[A-Z]?")  # "GM-1", "OFR-591", "B-162"
+
+
+def related_in_lists(page):
+    """Cross-references listed in the description, e.g. the GM 30-minute maps' "Related
+    30-minute geologic maps: <li><a href=".../gm/1/">GM-1</a> &mdash; Hillsboro Peak</li>":
+    the GeoInfo URLs of those publications."""
+    urls = []
+    for li in re.findall(r"(?s)<li[^>]*>(.*?)</li>", _pub_description(page_content(page))):
+        head = text(li).split("\u2014")[0].split(" - ")[0].strip()
+        href = re.search(r'href="([^"]+)"', li)
+        target = _pub_from_href(href.group(1)) if href else None
+        if target and PUB_CODE.fullmatch(head) and target[0] in SERIES:
+            urls.append(pub_url(*target))
+    return list(dict.fromkeys(urls))
+
+
 def parse_contents(page):
     """Volumes or chapters listed with their authors in the description, e.g. Memoir 50's
     '<ol style="list-style:upper-alpha;"><li><strong>Petroleum Geology</strong> &mdash;
-    <em>Ronald F. Broadhead</em></li>...': [{label, title, authors}]."""
+    <em>Ronald F. Broadhead</em></li>...': [{label, title, authors}]. Items titled with a
+    publication code ("GM-1 &mdash; Hillsboro Peak") are cross-references, not parts
+    (related_in_lists)."""
     desc = _pub_description(page_content(page))
     contents = []
     for ol in re.finditer(r"(?s)<(ol|ul)([^>]*)>(.*?)</\1>", desc):
@@ -1144,6 +1195,8 @@ def parse_contents(page):
         items = []
         for i, li in enumerate(re.findall(r"(?s)<li[^>]*>(.*?)</li>", ol.group(3))):
             parsed = _split_title_authors(text(li))
+            if parsed and PUB_CODE.fullmatch(parsed[0].strip()):
+                continue
             if parsed:
                 label = (chr(ord("A") + i) if "upper" in ol.group(2) else chr(ord("a") + i)) if alpha else None
                 items.append({"label": label, "title": parsed[0], "authors": parsed[1]})
@@ -1233,6 +1286,7 @@ def fetch_publication(series_key, number):
         "isbns": parse_isbns(page),
         "editions": parse_editions(page),
         "relations": parse_relations(page, series_key, number),
+        "related": related_in_lists(page),
         "edited": parsed.get("edited", False),
         # Volumes / chapters with their own authors: listed ones (Memoir 50), then a part with
         # a byline of its own (Circular 209).
@@ -1240,6 +1294,9 @@ def fetch_publication(series_key, number):
             {"label": None, "title": p_["title"], "authors": p_["authors"]} for p_ in parsed.get("parts") or []],
     }
     pub["copublishers"], pub["co_series"] = parse_copublication(page)
+    # Related publications listed on the page, as relation "other" (unless already related).
+    have = {u for _, u in pub["relations"]} | {url}
+    pub["relations"] += [("other", u) for u in pub.pop("related") if u not in have]
     pub["notes"] = parse_notes(page, series_key, pub["files"])
     # A bold note mistaken for the byline ("Bulletin 131 and Memoirs 46 and 47 are a set"):
     # take the authors from the series index instead.
