@@ -2540,17 +2540,19 @@ class Invenio:
                 return payload["hits"]["hits"][0]
         return None
 
-    def all_imported(self):
+    def all_imported(self, progress=False):
         """Every published record that came from GeoInfo (for --communities-only)."""
         q = urllib.parse.quote('metadata.identifiers.identifier:"geoinfo.nmt.edu"')
         page, out = 1, {}
         while True:
             # A fixed sort: without one, pages can overlap and skip records.
-            s, p = self.call("GET", f"/records?q={q}&size=100&page={page}&sort=oldest")
+            s, p = self._call_retry("GET", f"/records?q={q}&size=100&page={page}&sort=oldest")
             if s != 200:
                 raise RuntimeError(f"search failed ({s}): {p}")
             hits = p["hits"]["hits"]
             out.update((h["id"], h) for h in hits)
+            if progress:
+                print(f"  read {len(out):,} of {p['hits'].get('total', '?'):,} records", file=sys.stderr, flush=True)
             if len(hits) < 100:
                 return list(out.values())
             page += 1
@@ -2928,7 +2930,8 @@ class Invenio:
         "Bauer, P. W.", "Bauer, Paul", ... -> "Bauer, Paul W.". Creators and contributors are
         edited in place (no new version); other fields, ORCIDs and affiliations are kept.
         Prints every merge first; --dry-run stops there. Safe to re-run."""
-        hits = self.all_imported()
+        print("Reading the imported records (a minute or two)...", file=sys.stderr, flush=True)
+        hits = self.all_imported(progress=True)
         names = collections.Counter()
         for hit in hits:
             for role in ("creators", "contributors"):
