@@ -222,6 +222,11 @@ MAP_RESOURCE_TYPE = "image-map"
 # Errors on GeoInfo pages, corrected on import (and in place by --tidy-metadata), keyed by
 # (series, number). Each says how it was checked; report them to GeoInfo too.
 SOURCE_CORRECTIONS = {
+    ("nmg", "v30n1.3"): {
+        # The back-issue list reads "Williamson, Thomas E.l Nichols, Douglas J. and Anne Weil"
+        # ("E.l" for "E.;"), which lost the co-author Douglas J. Nichols.
+        "authors": "Thomas E. Williamson, Douglas J. Nichols, and Anne Weil",
+    },
     ("rm", "12"): {
         # GeoInfo's byline reads "Scale 1:1,000,00"; the Landsat photomap of the state is
         # 1:1,000,000 like the other statewide Resource Maps.
@@ -1490,6 +1495,8 @@ def fetch_nmg_article(number):
                     **({"pages": a["pages"]} if a.get("pages") else {}),
                     "issn": NMG_ISSN_ONLINE if year >= NMG_ONLINE_FROM else NMG_ISSN_PRINT},
     }
+    fix = SOURCE_CORRECTIONS.get(("nmg", number), {})
+    pub.update({k: v for k, v in fix.items() if k in pub})
     named = counties_in_text(f"{pub['title']} {text(abstract or '')}")
     indexed = nmg_counties().get(a["doi"], [])
     pub["counties"] = [c for c in NM_COUNTIES if c in set(named) | set(indexed)]
