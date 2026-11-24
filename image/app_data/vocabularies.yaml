@@ -6,17 +6,11 @@ resourcetypes:
   data-file: vocabularies/resource_types.yaml
 
 # Demo data, kept out (empty.yaml). `rdm-records fixtures` loads a vocabulary from here
-# first and then skips the stock one of the same name, so these stay empty:
+# first and then skips the stock one of the same name, so this stays empty:
 # - names: 6,585 real researchers' ORCID profiles, shipped as sample data. The deposit
 #   form suggests creators from this vocabulary, so they'd be offered as authors.
-# - code:*: software metadata (CodeMeta) fields, not enabled here.
 # Removing entries already loaded: scripts/remove_demo_vocabularies.sh.
+# (The CodeMeta code:* vocabularies are kept on purpose.)
 names:
   pid-type: names
-  data-file: vocabularies/empty.yaml
-code:programmingLanguages:
-  pid-type: pl
-  data-file: vocabularies/empty.yaml
-code:developmentStatus:
-  pid-type: ds
   data-file: vocabularies/empty.yaml

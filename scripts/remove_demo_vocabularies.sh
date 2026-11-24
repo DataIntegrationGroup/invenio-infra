@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
-# Remove the demo vocabulary entries InvenioRDM's fixtures loaded before
-# image/app_data/vocabularies.yaml kept them out: `names` (6,585 sample ORCID profiles,
-# offered as creators in the deposit form) and the CodeMeta `code:programmingLanguages`
-# and `code:developmentStatus` (software fields, not enabled here).
+# Remove the demo `names` vocabulary entries InvenioRDM's fixtures loaded before
+# image/app_data/vocabularies.yaml kept them out: 6,585 sample ORCID profiles, offered as
+# creators in the deposit form. (The CodeMeta code:* vocabularies are kept on purpose.)
 #
 # Usage:  scripts/remove_demo_vocabularies.sh            # counts only; changes nothing
 #         scripts/remove_demo_vocabularies.sh --apply    # delete them
 #
-# Do NOT use `invenio vocabularies delete -v <type> --all` for these: for vocabularies
-# without their own service it scans every generic vocabulary (languages, licenses,
-# resource types...) and deletes them all. This deletes by (type, id) only, from each
-# type's own PIDs, so nothing outside the three types can be touched. Records keep their
-# own copy of names, so they are unaffected.
+# Deletes through the names service, by id, from the names PIDs only. (Never use
+# `invenio vocabularies delete -v <type> --all` on a generic vocabulary such as code:*: it
+# scans and deletes every generic vocabulary - languages, licenses, resource types.)
+# Records keep their own copy of names, so they are unaffected.
 set -euo pipefail
 NS=${NS:-invenio}
 APPLY=0; [ "${1:-}" = "--apply" ] && APPLY=1
@@ -22,7 +20,6 @@ from invenio_access.permissions import system_identity
 from invenio_pidstore.models import PersistentIdentifier, PIDStatus
 from invenio_rdm_records.proxies import current_rdm_records_service as records
 from invenio_records_resources.proxies import current_service_registry
-from invenio_vocabularies.proxies import current_service as generic
 
 apply = os.environ.get("APPLY") == "1"
 # Records or drafts whose creators/contributors carry identifiers (e.g. an ORCID picked
@@ -36,8 +33,6 @@ print("drafts with person identifiers: ", records.search_drafts(system_identity,
 names = current_service_registry.get("names")
 targets = [  # (vocabulary, pid type, delete one id)
     ("names", "names", lambda i: names.delete(system_identity, i)),
-    ("code:programmingLanguages", "pl", lambda i: generic.delete(system_identity, ("code:programmingLanguages", i))),
-    ("code:developmentStatus", "ds", lambda i: generic.delete(system_identity, ("code:developmentStatus", i))),
 ]
 for vocab, pid_type, delete in targets:
     ids = [p.pid_value for p in PersistentIdentifier.query.filter_by(pid_type=pid_type, status=PIDStatus.REGISTERED)]
