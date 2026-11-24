@@ -248,7 +248,17 @@ def _open_cover(recid, thumb_url):
             return None
         fp = io.BytesIO(data)
     elif m:
-        fp = current_rdm_records_service.files.get_file_content(public_identity(), recid, m.group(1)).open_stream("rb")
+        # The thumbnail visitors get (a small JPEG from the IIIF server), else the file itself.
+        try:
+            import requests
+
+            base = current_app.config.get("SITE_UI_URL", "").rstrip("/")
+            r = requests.get(base + thumb_url, timeout=30)
+            r.raise_for_status()
+            fp = io.BytesIO(r.content)
+        except Exception as e:  # noqa: BLE001
+            current_app.logger.info("nmbgmr: IIIF thumbnail of %s: %s; reading the file", recid, e)
+            fp = current_rdm_records_service.files.get_file_content(public_identity(), recid, m.group(1)).open_stream("rb")
     else:
         return None
     with fp:
@@ -341,7 +351,8 @@ def _fan_for(value):
     for c in cards[::step][:FAN_SAMPLE]:
         try:
             image = _open_cover(c["id"], c["thumb"])
-        except Exception:  # noqa: BLE001 - unreadable cover: skip it
+        except Exception as e:  # noqa: BLE001 - unreadable cover: skip it
+            current_app.logger.warning("nmbgmr: series cover %s of %s: %r", c["thumb"], c["id"], e)
             image = None
         if image is not None:
             scored.append((colorfulness(image), c["thumb"]))
