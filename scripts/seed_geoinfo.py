@@ -1877,6 +1877,9 @@ def parse_nmms_abstract(page, page_url):
     if not m:
         return None, pdf_url
     body = m.group(1).split("<!-- InstanceEndEditable")[0]
+    # The page footer follows the text: "pp. 15-18", then the meeting and its ISSNs.
+    body = re.split(r'(?i)<div style="font-size:0\.8em; clear:both; padding-top:2em;">|<hr style="clear:both"', body)[0]
+    body = re.sub(r"(?is)<h[1-6][^>]*>(.*?)</h[1-6]>", r"<p><strong>\1</strong></p>", body)  # "References:"
     body = re.sub(r"(?s)<(script|style)\b.*?</\1>", "", body)
     body = re.sub(r'(?s)<div id="modal-\d+".*?</figure>\s*</div>\s*</div>', "", body)
     body = re.sub(r"(?s)<figure\b.*?</figure>", "", body)
