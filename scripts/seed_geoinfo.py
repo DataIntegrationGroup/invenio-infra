@@ -647,6 +647,12 @@ NAME_ALIASES = {
     ("Hallett", "B."): ("Hallett", "Benjamin"),                # OF-GM 153 (2007), with his 2006-07 maps
     ("Hallett", "Bruce"): ("Hallett", "R. Bruce"),             # OF-GM 21 (1998) / "R.B." OF-GM 41 (2002)
     ("Hallett", "R. B."): ("Hallett", "R. Bruce"),
+    # Two Heizlers at the Bureau: Lynn (L.) and Matthew T. (Matt, M.; the argon lab). Lisa
+    # Peters, also of the argon lab, is always Lisa Peters: never merge her into either.
+    ("Heizler", "L."): ("Heizler", "Lynn"),
+    ("Heizler", "Matt"): ("Heizler", "Matthew T."),
+    ("Heizler", "M."): ("Heizler", "Matthew T."),
+    ("Heizler", "M. T."): ("Heizler", "Matthew T."),
     ("Heynekamp", "Michael H."): ("Heynekamp", "Michael R."),  # "M. R." twice
     ("Hitchcock", "Chris"): ("Hitchcock", "Christopher"),
     ("Hook", "Steven C."): ("Hook", "Stephen C."),             # Stephen C.: 12

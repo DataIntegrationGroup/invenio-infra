@@ -135,9 +135,9 @@ def card(hit):
         "number": cf.get("nmbgmr:number"),
         "creators": [c for c in creators if c],
         "thumb": cover,
-        # A title page rendered from the PDF (covers.py), not a cover image: mostly small
-        # text, unreadable as a small strip (the front page shows the series and number).
-        "titlepage": bool(cover) and cover.startswith(covers.url_for_cover("")[: -len(".jpg")]),
+        # Set by front_page() (cover_is_text): a cover that is just typeset text is
+        # unreadable as a small strip, so the front page shows the series and number.
+        "titlepage": False,
         "description": md.get("description") or "",
     }
 
@@ -183,7 +183,7 @@ def front_page(community_slugs=()):
                 {"metadata.publication_date": "desc"}, {"created": "desc"}])[1]],
         }
         for c in data["recent"]:
-            # Cover images that are just a typeset title page read like the rendered ones.
+            # Covers that are just a typeset title page show the series and number instead.
             if c["thumb"] and not c["titlepage"]:
                 c["titlepage"] = cover_is_text(c["id"], c["thumb"])
         for slug in community_slugs:
@@ -221,26 +221,36 @@ def text_only(image):
 
 
 def cover_is_text(recid, thumb_url):
-    """Whether a record's cover image (a file of the record, shown through IIIF) is just a
-    text title page. Reads the file once and caches the answer COVER_TEXT_TTL seconds;
+    """Whether a record's cover image (a file of the record shown through IIIF, or a title
+    page rendered by the importer) is just a text title page. Reads the file once and caches the answer COVER_TEXT_TTL seconds;
     False when it can't be read."""
+    rendered = thumb_url == covers.url_for_cover(recid)  # title page rendered from the PDF
     m = _IIIF_KEY.match(thumb_url or "")
-    if not m:
+    if not m and not rendered:
         return False
-    key = f"nmbgmr-cover-text:{recid}:{m.group(1)}"
+    key = f"nmbgmr-cover-text:{recid}:{m.group(1) if m else 'rendered'}"
     answer = current_cache.get(key)
     if answer is None:
-        answer = False
+        # A rendered title page is usually typeset text; a magazine's is its designed cover.
+        answer = rendered
         try:
+            import io
+
             from PIL import Image
 
-            item = current_rdm_records_service.files.get_file_content(public_identity(), recid, m.group(1))
-            with item.open_stream("rb") as fp:
-                image = Image.open(fp)
-                image.draft("RGB", (240, 320))  # JPEG: decode at a reduced size
-                answer = text_only(image)
-        except Exception:  # noqa: BLE001 - unreadable or not an image: keep showing it
-            current_app.logger.warning("nmbgmr: could not read cover %s of %s", m.group(1), recid)
+            if rendered:
+                data = covers.read_cover(recid)
+                fp = io.BytesIO(data) if data else None
+            else:
+                item = current_rdm_records_service.files.get_file_content(public_identity(), recid, m.group(1))
+                fp = item.open_stream("rb")
+            if fp is not None:
+                with fp:
+                    image = Image.open(fp)
+                    image.draft("RGB", (240, 320))  # JPEG: decode at a reduced size
+                    answer = text_only(image)
+        except Exception:  # noqa: BLE001 - unreadable or not an image
+            current_app.logger.warning("nmbgmr: could not read cover of %s", recid)
         current_cache.set(key, answer, timeout=COVER_TEXT_TTL)
     return answer
 
