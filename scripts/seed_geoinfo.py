@@ -11,6 +11,10 @@ Crawls https://geoinfo.nmt.edu (index + detail pages) for these series:
     gm         Geologic Maps (GM series) /publications/maps/geologic/gm/
     nmg        New Mexico Geology        /publications/periodicals/nmg/backissues/
                (the journal: one record per article with a DOI, number = DOI suffix)
+    hr gw hs rm  water reports, Resource Maps; ar  Open-file Argon Reports
+    lg em      Lite Geology, New Mexico Earth Matters (one record per issue)
+    st dm      Scenic Trips, Decision-Makers Field Guides (bookstore lists)
+    iw         Isochron/West (one record per paper, number = issue.first page)
 
 samples each series evenly across its number range (1940s to today), maps every
 publication to InvenioRDM metadata (title, authors, year, abstract, NMBGMR DOI, link back
@@ -227,6 +231,32 @@ SERIES = {
         "magazine": True,
         "plural": "New Mexico Earth Matters issues",
     },
+    # Guidebooks: one bookstore list each (no paging), a detail page per book like the
+    # Bulletins'. Scenic Trips are road logs (ST-1 ... ST-21); the Decision-Makers Field
+    # Guides go with the 2001-2009 field conferences and are numbered by year.
+    "st": {
+        "name": "Scenic Trip", "index": GEOINFO + "/publications/guides/scenictrips/home.cfm", "paged": False,
+        "link": r'href="/publications/guides/scenictrips/(\d+[A-Za-z]?)/"',
+        "details": GEOINFO + "/publications/guides/scenictrips/{number}/",
+        "resource_type": "publication-book", "cf_series": "Scenic Trip", "index_titles": True,
+    },
+    "dm": {
+        "name": "Decision-Makers Field Guide", "index": GEOINFO + "/publications/guides/decisionmakers/home.cfm",
+        "paged": False,
+        "link": r'href="/publications/guides/decisionmakers/(\d{4})/"',
+        "details": GEOINFO + "/publications/guides/decisionmakers/{number}/",
+        "resource_type": "publication-book", "cf_series": "Decision-Makers Field Guide", "index_titles": True,
+    },
+    # Isochron/West (1971-1996, with the Nevada Bureau of Mines and Geology): isotopic ages of
+    # rocks and minerals. One record per paper, from the all-issues list; no DOIs. The number
+    # is issue and first page from the PDF's name (iw_v63_p03.pdf -> "63.3").
+    "iw": {
+        "name": "Isochron/West",
+        "resource_type": "publication-article",
+        "cf_series": "Isochron/West",
+        "journal": True,
+        "plural": "Isochron/West papers",
+    },
     # The Bureau's journal: one record per article with a DOI (10.58799/NMG-v44n1.1), from
     # the back-issue list. The number is the DOI's suffix ("v44n1.1"); see nmg_articles().
     "nmg": {
@@ -255,6 +285,16 @@ SOURCE_CORRECTIONS = {
         # The back-issue list reads "Williamson, Thomas E.l Nichols, Douglas J. and Anne Weil"
         # ("E.l" for "E.;"), which lost the co-author Douglas J. Nichols.
         "authors": "Thomas E. Williamson, Douglas J. Nichols, and Anne Weil",
+    },
+    # Isochron/West list bylines: an apostrophe for a semicolon, "A,H." for "A.H.", a suffix
+    # in capitals, and a byline in "Last, I." form without separators.
+    ("iw", "12.5"): {"authors": "Taggart, J.E.; Brookins, D.G."},
+    ("iw", "47.12"): {"authors": "Dethier, D.P.; Aldrich, M.J., Jr.; Shafiqullah, M."},
+    ("iw", "51.19"): {"authors": "E. Farrar, A.H. Clark, D.A. Archibald, and D.C. Way"},
+    ("iw", "56.21"): {"authors": "Sheriff, S.D.; Gunderson, J.A."},
+    ("st", "16"): {
+        # The bookstore list reads "Lozinsky. R. P.; Harrison, ..." (a period for the comma).
+        "authors": "Lozinsky, R. P.; Harrison, R. W.; Lekson, S. H.",
     },
     ("rm", "12"): {
         # GeoInfo's byline reads "Scale 1:1,000,00"; the Landsat photomap of the state is
@@ -441,6 +481,7 @@ def text(fragment):
 
 _INDEX_YEARS = {}  # series key -> {number: year} from the series index pages
 _INDEX_AUTHORS = {}  # series key -> {number: "A; B; C"} from the same pages
+_INDEX_TITLES = {}   # series key -> {number: (title, edition)} for series with "index_titles"
 
 
 def _index_years_from(series_key, page):
@@ -456,6 +497,13 @@ def _index_years_from(series_key, page):
             head = chunk[:y.start()]
             if " , " in head:
                 _INDEX_AUTHORS.setdefault(series_key, {}).setdefault(m.group(1), head.split(" , ", 1)[1].strip())
+            # The guidebook lists title their books better than the detail pages do ("Santa
+            # Fe" vs "Scenic Trips to the Geologic Past # 1 Santa Fe") and give the edition.
+            t = re.match(r'[^>]*>(.*?)</a>\s*</strong>', page[m.end():m.end() + 1000], re.S)
+            if t and SERIES[series_key].get("index_titles"):
+                ed = re.match(r"\s*(\d+(?:st|nd|rd|th)\s+edition)", chunk[y.end():], re.I)
+                _INDEX_TITLES.setdefault(series_key, {}).setdefault(
+                    m.group(1), (text(t.group(1)).strip(), ed.group(1).replace("edition", "Edition") if ed else None))
 
 
 def index_year(series_key, number):
@@ -476,6 +524,8 @@ def index_authors(series_key, number):
 def list_numbers(series_key, quiet=False):
     if series_key == "nmg":
         return list(nmg_articles())
+    if series_key == "iw":
+        return list(iw_articles())
     if SERIES[series_key].get("magazine"):
         return list(magazine_issues(series_key))
     s = SERIES[series_key]
@@ -1012,11 +1062,31 @@ def parse_cover(page, page_url):
     paths, maps a relative MapImage.gif."""
     for pat in (r'<img[^>]+alt="(?:cover|coverimage|Map Thumbnail)"[^>]*src="([^"]+)"',
                 r'<img[^>]+src="([^"]+)"[^>]*alt="(?:cover|coverimage|Map Thumbnail)"',
-                r'<img[^>]+src="([^"]*MapImage[^"]*)"'):
+                r'<img[^>]+src="([^"]*MapImage[^"]*)"',
+                r'<img[^>]+src="([^"]*/cover_[^"]+)"'):  # Decision-Makers: ../images/cover_2002.jpg
         m = re.search(pat, page, re.I)
         if m:
             return urllib.parse.urljoin(page_url, m.group(1).replace("\\", "/"))
     return None
+
+
+def parse_guide_downloads(page, page_url):
+    """Decision-Makers guide pages have no download table: a link to the whole guidebook ("PDF
+    of the entire guidebook", "Entire guidebook") and one per chapter. -> (files, chapters):
+    the whole book if offered, else every chapter PDF; chapter titles for the contents."""
+    content = page_content(page)
+    # A link's text ends at the next link too: 2002's introduction link is never closed.
+    found = re.findall(r'(?s)<a href="([^"]+\.pdf)"[^>]*>((?:(?!<a\s).)*?)</a>', content, re.I)
+    titles = {}  # URL -> its link texts joined ("Table of Contents" + "including Introduction")
+    for h, t in found:
+        u, t = urllib.parse.urljoin(page_url, html.unescape(h)), text(t).strip()
+        if t and t.lower() != "only":
+            titles[u] = f"{titles[u]} {t}" if u in titles and t not in titles[u] else titles.get(u, t)
+    whole = [u for u, t in titles.items() if re.search(r"(?i)entire|complete", t) or "complete" in u.lower()]
+    parts = [u for u in titles if u not in whole]
+    chapters = [titles[u] for u in parts]
+    files = [{"url": u, "size": 0} for u in (whole[:1] or parts)]
+    return files, chapters
 
 
 def parse_order_url(page):
@@ -1126,6 +1196,8 @@ _RELATION_CUES = [  # (sentence pattern, relation from this record's side)
 def pub_url(series_key, number):
     if series_key == "nmg":
         return nmg_article(number)["url"]
+    if series_key == "iw":
+        return iw_articles()[number]["pdf"]
     if SERIES[series_key].get("magazine"):
         return magazine_issues(series_key)[number]["pdf"]
     return SERIES[series_key]["details"].format(number=number)
@@ -1323,6 +1395,8 @@ def parse_notes(page, series_key, files):
 def fetch_publication(series_key, number):
     if series_key == "nmg":
         return fetch_nmg_article(number)
+    if series_key == "iw":
+        return fetch_iw_article(number)
     if SERIES[series_key].get("magazine"):
         return fetch_magazine_issue(series_key, number)
     s = SERIES[series_key]
@@ -1343,7 +1417,7 @@ def fetch_publication(series_key, number):
         "doi": parse_doi(page),
         # Supplemental data in the GeoInfo Data Repository ("rid" links on the page)
         "supplements": sorted(set(re.findall(r"repository/index\.cfml\?rid=(\d+)", page))),
-        "files": parse_files(page),
+        "files": parse_files(page) or (parse_guide_downloads(page, url)[0] if series_key == "dm" else []),
         "physical": parsed.get("physical"),
         "revised": parsed.get("revised"),
         "scale": parsed.get("scale"),
@@ -1370,6 +1444,18 @@ def fetch_publication(series_key, number):
     # take the authors from the series index instead.
     if re.search(r"(?i)\b(?:bulletins?|memoirs?|circulars?)\s+\d|\bare a set\b|\bcompanion\b", pub["authors"] or ""):
         pub["authors"] = index_authors(series_key, number) or ""
+    if series_key == "dm" and not pub["contents"]:
+        pub["contents"] = [{"title": t, "authors": ""} for t in parse_guide_downloads(page, url)[1]]
+    if s.get("index_titles"):
+        index_year(series_key, number)  # crawls the list once
+        title, edition = _INDEX_TITLES.get(series_key, {}).get(str(number), (None, None))
+        pub["title"] = title or pub["title"]
+        pub["edition"] = edition
+        listed = index_authors(series_key, number)
+        if listed:
+            pub["edited"] = pub["edited"] or bool(re.search(r"(?i)\(editors?\)|\[eds?\.?\]", listed))
+            pub["authors"] = re.sub(r"(?i)\s*(?:\(editors?\)|,?\s*\[eds?\.?\])", "", listed).strip(" ,")
+        pub["year"] = index_year(series_key, number) or pub["year"]
     if not pub["year"]:
         content = page[page.find('<div id="PageContent">'):]
         pub["year"] = (index_year(series_key, number) or year_in_description(content)
@@ -1564,6 +1650,81 @@ def fetch_nmg_article(number):
     indexed = nmg_counties().get(a["doi"], [])
     pub["counties"] = [c for c in NM_COUNTIES if c in set(named) | set(indexed)]
     pub["quadrangles"] = quadrangles_in_title(pub["title"])
+    return pub
+
+
+# --------------------------------------------------------------------------- Isochron/West
+IW_BASE = GEOINFO + "/publications/periodicals/isochronwest"
+IW_LIST = IW_BASE + "/home.cfml?FromYear=1971&ToYear=1996"
+IW_SPONSOR = "Nevada Bureau of Mines and Geology"
+_IW = {}  # "63.3" -> paper
+
+
+def parse_iw_list(page):
+    """The all-issues list: "<h3>Issue: 63, <em>1996</em></h3>", then a <li> per paper (title
+    linked to its PDF, size, "pp. 3-9.", "&mdash; authors") and one for the whole issue
+    ("Isochron/West, A Bulletin of Isotopic Geochronology", its editors). -> {number: paper}"""
+    out = {}
+    issues = list(re.finditer(r"<h3>\s*Issue:\s*(\d+)\s*,\s*<em>\s*((?:19|20)\d\d)\s*</em>", page))
+    for i, m in enumerate(issues):
+        body = page[m.end():issues[i + 1].start() if i + 1 < len(issues) else len(page)]
+        papers, editors = [], ""
+        for li in re.findall(r"(?s)<li>(.*?)</li>", body):
+            link = re.search(r'(?s)<strong>\s*<a href="([^"]+\.pdf)"[^>]*>(.*?)</a>', li, re.I)
+            bare = re.search(r"(?s)<strong>(.*?)</strong>", li)
+            authors_m = re.search(r"(?s)&mdash;(.*?)</div>", li)
+            authors = text(authors_m.group(1)) if authors_m else ""
+            title = text((link or bare).group(2 if link else 1)).rstrip(" ,.") if (link or bare) else ""
+            if title.startswith("Isochron/West, A Bulletin"):
+                editors = re.sub(r",?\s*\[eds?\.?\]\s*$", "", authors).strip(" ,")
+                continue
+            fname = re.search(r"iw_v(\d+)_p0*(\d+)", link.group(1)) if link else None
+            if not fname:
+                continue
+            size_m = re.search(r"\(\s*([\d.]+)\s*([KMG]?B)\s*PDF\s*\)", li)
+            pages_m = re.search(r"\bpp?\.\s*([0-9A-Za-z]+(?:\s*[-\u2013,]+\s*[0-9A-Za-z]+)*)\s*\.", text(li))
+            pdf = urllib.parse.urljoin(GEOINFO, html.unescape(link.group(1)))
+            papers.append({
+                "number": f"{int(fname.group(1))}.{int(fname.group(2))}",
+                "issue": m.group(1), "year": m.group(2), "title": title, "authors": authors,
+                "pages": re.sub(r"\s*[-\u2013]+\s*", "-", pages_m.group(1)) if pages_m else None,
+                "pdf": pdf, "url": pdf, "size": parse_size(*size_m.groups()) if size_m else 0,
+            })
+        for paper in papers:
+            paper["editors"] = editors
+            out.setdefault(paper["number"], paper)
+    return out
+
+
+def iw_articles():
+    if not _IW:
+        _IW.update(parse_iw_list(page_content(fetch_page(IW_LIST))))
+        if not _IW:
+            raise RuntimeError("no papers found in the Isochron/West list")
+    return _IW
+
+
+def fetch_iw_article(number):
+    a = iw_articles()[number]
+    pub = {
+        "series": "iw", "number": number, "url": a["url"],
+        "title": a["title"], "authors": a["authors"], "year": a["year"], "abstract": None,
+        "doi": None, "supplements": [],
+        "files": [{"url": a["pdf"], "size": a["size"]}],
+        "physical": None, "revised": None, "scale": None, "footprint": None, "cover": None,
+        "order_url": None, "isbns": [], "editions": [], "relations": [], "edited": False,
+        "contents": [], "copublishers": [IW_SPONSOR], "co_series": [], "notes": {},
+        "editors": a["editors"],
+        "journal": {"title": "Isochron/West", "issue": a["issue"],
+                    **({"pages": a["pages"]} if a.get("pages") else {})},
+    }
+    fix = SOURCE_CORRECTIONS.get(("iw", number), {})
+    pub.update({k: v for k, v in fix.items() if k in pub})
+    # Most papers are about other western states, whose county names ("Lincoln County,
+    # Nevada", "Sierra Nevada") would read as New Mexico's: only titles naming New Mexico.
+    nm = re.search(r"(?i)New Mexico|\bN\.\s?M(?:ex)?\.", pub["title"])
+    pub["counties"] = counties_in_text(pub["title"]) if nm else []
+    pub["quadrangles"] = quadrangles_in_title(pub["title"]) if nm else []
     return pub
 
 
@@ -2060,6 +2221,15 @@ def generated_description(pub):
         text_ += pub["title"] + (f", by {pub['authors']}" if pub.get("authors") else "")
         text_ += ". Earth Matters is the Bureau's newsletter on geologic issues facing New Mexico."
         return f"<p>{html.escape(text_)}</p>"
+    if pub["series"] == "iw":
+        j = pub.get("journal") or {}
+        text_ = f"Paper in Isochron/West, no. {j.get('issue')}"
+        text_ += f", p. {j['pages']}" if j.get("pages") else ""
+        text_ += f" ({pub['year']})" if pub.get("year") else ""
+        text_ += (", the bulletin of isotopic geochronology published by the New Mexico Bureau of Mines"
+                  f" and Mineral Resources and the {IW_SPONSOR} from 1971 to 1996")
+        text_ += f"; it covers {where}." if counties else "."
+        return f"<p>{html.escape(text_)}</p>"
     if pub["series"] in JOURNAL_SERIES:
         j = pub.get("journal") or {}
         text_ = f"Article in {s['name']}, v. {j.get('volume')}, no. {j.get('issue')}"
@@ -2092,6 +2262,7 @@ def to_invenio(pub, with_files):
         # Article titles stand alone; the journal citation is in journal:journal.
         "title": pub["title"] if (s.get("journal") or s.get("magazine")) else f"{pub['title']} ({s['name']} {pub['number']})",
         "publication_date": pub["year"] or UNKNOWN_YEAR,
+        **({"version": pub["edition"]} if pub.get("edition") else {}),
         "creators": creators,
         "publisher": PUBLISHER,
         "identifiers": [{"identifier": pub["url"], "scheme": "url"}],
@@ -2196,6 +2367,12 @@ def contributors_for(pub, creators):
                 out.append({**person, "role": {"id": "other"}})
     for name in pub.get("copublishers") or []:
         out.append({"person_or_org": {"type": "organizational", "name": name}, "role": {"id": "other"}})
+    # Isochron/West: the issue's editors.
+    for person in parse_authors(pub.get("editors") or ""):
+        key = _person_key(person)
+        if key not in seen:
+            seen.add(key)
+            out.append({**person, "role": {"id": "editor"}})
     # Argon reports "prepared ... for" outside researchers: those researchers.
     for person in parse_authors(pub.get("requesters") or ""):
         key = _person_key(person)
@@ -2212,8 +2389,8 @@ def additional_descriptions(pub):
     h = html.escape
     if pub.get("contents"):
         items = "".join(
-            f"<li>{h(p['label'] + '. ') if p.get('label') else ''}<strong>{h(p['title'])}</strong> &mdash; "
-            f"{h(p['authors'])}</li>" for p in pub["contents"])
+            f"<li>{h(p['label'] + '. ') if p.get('label') else ''}<strong>{h(p['title'])}</strong>"
+            f"{' &mdash; ' + h(p['authors']) if p.get('authors') else ''}</li>" for p in pub["contents"])
         out.append({"type": {"id": "table-of-contents"}, "description": f"<ul>{items}</ul>"})
     series_bits = []
     if pub.get("co_series"):
@@ -3665,7 +3842,7 @@ def import_one(inv, series_key, number, args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm,ar,lg,em",
+    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm,ar,lg,em,st,dm,iw",
                     help=f"comma-separated series to import ({', '.join(SERIES)})")
     ap.add_argument("--count", type=int, default=20, help="publications to sample per series")
     ap.add_argument("--numbers", help="specific numbers instead of a sample (needs a single --series)")

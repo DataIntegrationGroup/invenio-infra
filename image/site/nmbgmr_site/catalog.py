@@ -55,6 +55,12 @@ SERIES = {
                      "The Bureau's magazine for teachers and the public, since 1992."),
     "earth-matters": ("New Mexico Earth Matters", "New Mexico Earth Matters",
                       "The Bureau's newsletter on geologic issues facing New Mexico, since 2001."),
+    "scenic-trips": ("Scenic Trip", "Scenic Trips to the Geologic Past",
+                     "Road logs and guides to New Mexico's landscapes, geology and history."),
+    "decision-makers": ("Decision-Makers Field Guide", "Decision-Makers Field Guides",
+                        "Guidebooks of the Decision-Makers Field Conferences on water, energy and land, 2001 to 2009."),
+    "isochron-west": ("Isochron/West", "Isochron/West",
+                      "Isotopic ages of rocks and minerals of the western United States, 1971 to 1996."),
 }
 SLUG_BY_SERIES = {v[0]: k for k, v in SERIES.items()}
 
