@@ -574,6 +574,8 @@ NAME_ALIASES = {
     ("Frechette", "Jebediah D."): ("Frechette", "Jedediah D."),  # typo
     ("Frechette", "Jed"): ("Frechette", "Jedediah D."),
     ("Frost", "Steve J."): ("Frost", "Stephen J."),            # Stephen J.: 3
+    # GeoInfo's RM-11 (1983) byline misspells Stephen J. Frost (RM-10, 1978) as "S.J. Froost".
+    ("Froost", "S. J."): ("Frost", "Stephen J."),
     ("Hallett", "B."): ("Hallett", "Benjamin"),                # OF-GM 153 (2007), with his 2006-07 maps
     ("Hallett", "Bruce"): ("Hallett", "R. Bruce"),             # OF-GM 21 (1998) / "R.B." OF-GM 41 (2002)
     ("Hallett", "R. B."): ("Hallett", "R. Bruce"),
