@@ -172,6 +172,11 @@ to water and a hydrograph (the NM Water Data Initiative's
 reports about the area. `/place` with no point opens a clickable state map. This is the page to
 send people who phone in asking "what's under my property?"
 
+**Find a place.** The box above the map takes an address, town or place name (searched with
+OpenStreetMap, New Mexico only) or coordinates as `lat, lon`, and opens the place page for it.
+Under the map, choose a **Satellite**, **Topographic** or **Shaded relief** basemap and turn the
+geologic map on or off; the choice is remembered on the next spot you click.
+
 **Printable report.** *Printable report (PDF)* next to the coordinates opens
 `/place/report?lat=..&lon=..`: the same answer as one letter-size page to print or save as PDF
 (the browser's print dialog). It has:
