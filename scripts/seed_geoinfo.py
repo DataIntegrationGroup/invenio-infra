@@ -2068,13 +2068,27 @@ def render_cover(content, width=500):
         return None
 
 
-def download(url, timeout=600):
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+def download(url, timeout=600, tries=3):
+    """GET a file (GeoInfo, or Invenio's storage). Dropped connections and 5xx/429 are retried."""
+    for attempt in range(tries):
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
+                raise
+        except (urllib.error.URLError, OSError, http_client.HTTPException):
+            if attempt == tries - 1:
+                raise
+        time.sleep(5 * 2 ** attempt)
 
 
 # --------------------------------------------------------------------------- Invenio
+
+
+class LookupFailed(RuntimeError):
+    """The instance could not say whether a publication is imported (search error)."""
 
 
 class Invenio:
@@ -2143,15 +2157,20 @@ class Invenio:
     def add_to_communities(self, record_id, slugs):
         """Request inclusion in each community and accept the request. Returns slugs added."""
         current = set()
-        s, p = self.call("GET", f"/records/{record_id}/communities?size=50")
+        s, p = self._call_retry("GET", f"/records/{record_id}/communities?size=50")
         if s == 200:
             current = {h["id"] for h in p.get("hits", {}).get("hits", [])}
         wanted = [(slug, self.community_ids[slug]) for slug in slugs
                   if slug in self.community_ids and self.community_ids[slug] not in current]
         if not wanted:
             return []
-        s, p = self.call("POST", f"/records/{record_id}/communities",
-                         body={"communities": [{"id": cid} for _, cid in wanted]})
+        s, p = self._call_retry("POST", f"/records/{record_id}/communities",
+                                body={"communities": [{"id": cid} for _, cid in wanted]})
+        if s == 400 and isinstance(p, dict) and p.get("errors") and all(
+                "already included" in str(e.get("message", "")) for e in p["errors"]):
+            # A retried request whose first attempt went through (the gateway timed out on
+            # the answer): the record is in the communities already.
+            return []
         if s not in (200, 201):
             raise RuntimeError(f"community inclusion failed ({s}): {p}")
         added = []
@@ -2164,7 +2183,7 @@ class Invenio:
                 added.append(slug)
                 continue
             if req_id:
-                s2, p2 = self.call("POST", f"/requests/{req_id}/actions/accept",
+                s2, p2 = self._call_retry("POST", f"/requests/{req_id}/actions/accept",
                                    body={"payload": {"content": "Seed import", "format": "html"}})
                 if s2 in (200, 201):
                     added.append(slug)
@@ -2177,15 +2196,16 @@ class Invenio:
     # ---- records
 
     def find_imported(self, url, doi=None):
-        if doi:  # journal articles: the DOI is stable; the GeoInfo URL can change (new detail page)
-            q = urllib.parse.quote(f'pids.doi.identifier:"{doi}"')
-            status, payload = self.call("GET", f"/records?q={q}&size=1")
-            if status == 200 and payload["hits"]["hits"]:
+        """The published record imported from this GeoInfo page (or with this DOI), or None.
+        A failed search raises LookupFailed rather than returning None: "not found" would
+        make the importer create a duplicate (or --existing-only skip a record it has)."""
+        queries = ([f'pids.doi.identifier:"{doi}"'] if doi else []) + [f'metadata.identifiers.identifier:"{url}"']
+        for q in queries:
+            status, payload = self._call_retry("GET", f"/records?q={urllib.parse.quote(q)}&size=1")
+            if status != 200:
+                raise LookupFailed(f"search for the existing record failed ({status}): {str(payload)[:200]}")
+            if payload["hits"]["hits"]:
                 return payload["hits"]["hits"][0]
-        q = urllib.parse.quote(f'metadata.identifiers.identifier:"{url}"')
-        status, payload = self.call("GET", f"/records?q={q}&size=1")
-        if status == 200 and payload["hits"]["hits"]:
-            return payload["hits"]["hits"][0]
         return None
 
     def all_imported(self):
@@ -2298,12 +2318,14 @@ class Invenio:
         """Render a cover from the main PDF's title page for a record whose files include no
         cover image and that has none rendered yet (force: replace a rendered one). Returns
         "rendered", "has cover", "no pdf", "failed" or None (endpoint not available)."""
-        s, p = self.call("GET", f"/records/{rid}/files")
-        entries = p.get("entries", []) if s == 200 and isinstance(p, dict) else []
+        s, p = self._call_retry("GET", f"/records/{rid}/files")
+        if s != 200:
+            raise RuntimeError(f"file list failed ({s})")
+        entries = p.get("entries", []) if isinstance(p, dict) else []
         if any(re.match(r"cover\.(png|jpe?g|gif)$", e.get("key", ""), re.I) for e in entries):
             return "has cover"
         if not force:
-            s, _ = self.call("GET", f"/nmbgmr/cover/{rid}.jpg")
+            s, _ = self._call_retry("GET", f"/nmbgmr/cover/{rid}.jpg")
             if s == 200:
                 return "has cover"
         pdfs = sorted((e for e in entries if e.get("key", "").lower().endswith(".pdf")
@@ -2313,7 +2335,7 @@ class Invenio:
         jpg = render_cover(download(pdfs[0]["links"]["content"]))
         if not jpg:
             return "failed"
-        s, p = self.call("PUT", f"/nmbgmr/cover/{rid}", data=jpg, content_type="image/jpeg")
+        s, p = self._call_retry("PUT", f"/nmbgmr/cover/{rid}", data=jpg, content_type="image/jpeg")
         if s == 404 or s == 405:
             return None
         return "rendered" if s == 200 else "failed"
@@ -2700,7 +2722,11 @@ def import_one(inv, series_key, number, args):
         return "failed"
     lookup = inv or getattr(args, "lookup", None)  # --dry-run --existing-only: read-only lookup
     doi = nmg_article(number)["doi"] if series_key == "nmg" else None
-    existing = lookup.find_imported(url, doi=doi) if lookup else None
+    try:
+        existing = lookup.find_imported(url, doi=doi) if lookup else None
+    except LookupFailed as e:
+        print(f"! {label}: {e}; skipped (run again)")
+        return "failed"
     if args.existing_only and not existing:
         # Checked before the GeoInfo fetch: a full --update --existing-only run reads only the
         # pages of records that are in Invenio.
