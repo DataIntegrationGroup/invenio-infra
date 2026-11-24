@@ -116,6 +116,12 @@ kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records fixtures
 kubectl -n invenio exec deploy/invenio-worker -- invenio rdm fixtures
 ```
 
+The `names` vocabulary holds the repository's own authors instead, so the deposit form
+suggests them as creators: `scripts/build_names_vocabulary.sh` (counts) and `--apply` add every
+person credited on a published record (id `nmbgmr-<family>-<given>`, with any ORCID the records
+carry); re-run it after imports, and add `--prune` to drop entries it made for people no longer
+on any record. Entries added any other way are left alone.
+
 `image/app_data/vocabularies.yaml` keeps InvenioRDM's demo `names` vocabulary out: 6,585
 sample ORCID profiles, offered as creators in the deposit form. It is created empty. On an
 instance that loaded it before, `scripts/remove_demo_vocabularies.sh` (counts) and `--apply`
