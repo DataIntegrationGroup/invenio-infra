@@ -446,8 +446,8 @@ kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fiel
 `scripts/seed_geoinfo.py` imports New Mexico Bureau of Geology publications from
 [GeoInfo](https://geoinfo.nmt.edu/publications/): Open-file Reports, Bulletins, Circulars,
 Memoirs, Open-file Geologic Maps, the GM map series, the water reports, Resource Maps, Argon
-reports, the journal New Mexico Geology and the magazines Lite Geology and Earth Matters (see
-below). Per publication it records title,
+reports, the journal New Mexico Geology, the magazines Lite Geology and Earth Matters, the
+Scenic Trips and Decision-Makers guidebooks and Isochron/West (see below). Per publication it records title,
 authors, year, abstract (or a generated description from catalog metadata), DOI, the custom
 fields above, the cover or map image (as the record's preview), the bookstore order link and
 its files (over `--max-file-mb`, default 250, skipped). Maps get footprints, quadrangles and
@@ -510,6 +510,24 @@ Both magazines carry `journal:journal` (title, issue, and volume for Earth Matte
 sort by issue on their series pages. A Data Repository dataset of an issue (Lite Geology 40
 and 45, Earth Matters v18n1) is linked to it by the next `--datasets` run. They are in the
 default `--series`.
+
+### Guidebooks and Isochron/West
+
+`--series st,dm,iw` imports:
+
+- Scenic Trips to the Geologic Past (ST-1 to ST-19) and the Decision-Makers Field Guides
+  (2001-2009), from their bookstore lists and detail pages. Title, authors (editors marked),
+  year and edition ("5th Edition", in `metadata.version`) come from the list, which names the
+  books better than their pages do. Decision-Makers pages have no download table: the
+  "entire guidebook" PDF is the file when there is one, else every chapter PDF, and the
+  chapters are the table of contents;
+- Isochron/West (1971-1996, 299 papers in 63 issues), one record per paper from the
+  all-issues list: its PDF, authors, issue and pages (`journal:journal`), the issue's editors
+  as contributors (role `editor`) and the Nevada Bureau of Mines and Geology as co-publisher.
+  The number is issue and first page ("63.21", sorted that way). Counties are only read from
+  titles that name New Mexico, since most papers are about other western states.
+
+They are in the default `--series`.
 
 ### Data Repository datasets
 

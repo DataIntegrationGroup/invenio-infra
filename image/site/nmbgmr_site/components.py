@@ -16,6 +16,8 @@ _LEADING_DIGITS = re.compile(r"\s*(\d+)")
 # New Mexico Geology articles are numbered by their DOI suffix: "v44n1.24" = volume 44,
 # number 1, starting on page 24.
 _JOURNAL_NUMBER = re.compile(r"\s*v(\d+)n(\d+)(?:\.(\d+))?\s*$")  # also "v18n1" (Earth Matters)
+# Isochron/West papers: "63.21" = issue 63, starting on page 21.
+_ISSUE_PAGE = re.compile(r"\s*(\d+)\.(\d+)\s*$")
 
 
 def number_sort_key(number):
@@ -25,6 +27,9 @@ def number_sort_key(number):
     if j:
         vol, issue, page = (int(g or 0) for g in j.groups())
         return vol * 100000 + issue * 1000 + page
+    ip = _ISSUE_PAGE.match(str(number or ""))
+    if ip:
+        return int(ip.group(1)) * 1000 + int(ip.group(2))
     m = _LEADING_DIGITS.match(str(number or ""))
     return int(m.group(1)) if m else None
 
