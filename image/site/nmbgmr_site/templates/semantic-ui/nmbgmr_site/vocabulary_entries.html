@@ -1,0 +1,49 @@
+{#- /administration/vocabulary-types/<type>: the entries of one vocabulary (vocab_admin.py),
+    the page the admin's Vocabulary Types list links to. Administrators only; read-only. -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Vocabulary") ~ ": " ~ vtype %}
+{%- block page_body %}
+<div class="ui container" style="padding:2rem 0 3rem">
+  <div class="ui breadcrumb" style="margin-bottom:1rem">
+    <a class="section" href="/administration/vocabulary-types">{{ _("Vocabulary Types") }}</a>
+    <span class="divider">/</span><span class="active section">{{ vtype }}</span>
+  </div>
+  <h1 class="ui header">{{ vtype }}</h1>
+  <form class="ui form" method="get" style="margin-bottom:1rem">
+    <div class="ui action fluid input">
+      <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search entries (id, title, name...)') }}" aria-label="{{ _('Search entries') }}">
+      <button class="ui button" type="submit">{{ _("Search") }}</button>
+    </div>
+  </form>
+  {%- if error %}
+  <div class="ui negative message">{{ _("The search failed:") }} {{ error }}</div>
+  {%- endif %}
+  <p>
+    {{ "{:,}".format(total) }} {{ _("entries") }}{% if q %} {{ _("matching") }} <strong>{{ q }}</strong>{% endif %}
+    {%- if pages > 1 %} · {{ _("page") }} {{ page }} / {{ pages }}{% endif %}
+    · <a href="{{ api_search }}{% if q %}?{{ {'q': q} | urlencode }}{% endif %}">{{ _("as JSON") }}</a>
+  </p>
+  <table class="ui very compact celled table">
+    <thead><tr><th>{{ _("ID") }}</th><th>{{ _("Title / name") }}</th><th>{{ _("Details") }}</th><th></th></tr></thead>
+    <tbody>
+    {%- for r in rows %}
+      <tr>
+        <td><code>{{ r.id }}</code></td>
+        <td>{{ r.label }}</td>
+        <td style="color:#5c4a44">{{ r.details }}</td>
+        <td><a href="{{ r.api }}">JSON</a></td>
+      </tr>
+    {%- else %}
+      <tr><td colspan="4" style="color:#777">{{ _("No entries.") }}</td></tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  {%- if pages > 1 %}
+  <div class="ui pagination menu">
+    {%- if page > 1 %}<a class="item" href="?{{ {'q': q, 'page': page - 1} | urlencode }}">← {{ _("Previous") }}</a>{% endif %}
+    <span class="item disabled">{{ page }} / {{ pages }}</span>
+    {%- if page < pages %}<a class="item" href="?{{ {'q': q, 'page': page + 1} | urlencode }}">{{ _("Next") }} →</a>{% endif %}
+  </div>
+  {%- endif %}
+</div>
+{%- endblock page_body %}

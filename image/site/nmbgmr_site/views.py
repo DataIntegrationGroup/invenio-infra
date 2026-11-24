@@ -25,7 +25,7 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import ask, catalog, covers, fulltext, guide, lightspeed, place, usage, water
+from . import ask, catalog, covers, fulltext, guide, lightspeed, place, usage, vocab_admin, water
 from .search import (
     PRECISIONS,
     RELATIONS,
@@ -70,6 +70,9 @@ def create_ui_blueprint(app):
     # Usage dashboard for managers (usage.py); signed-in users.
     bp.add_url_rule("/usage", "usage", usage.usage_page)
     bp.add_url_rule("/usage.csv", "usage_csv", usage.usage_csv)
+    # The page the admin's Vocabulary Types list links to; invenio-vocabularies has none (404).
+    bp.add_url_rule("/administration/vocabulary-types/<vtype>", "vocabulary_entries",
+                    vocab_admin.vocabulary_entries)
     bp.add_url_rule("/help/guide/screenshots/<name>", "guide_screenshot", guide.guide_screenshot)
     # Bookstore: register publications for sale in Lightspeed (lightspeed.py); admins only.
     bp.add_url_rule("/nmbgmr/lightspeed", "lightspeed", lightspeed.index)
