@@ -255,7 +255,12 @@ and grants the namespace's `default` Kubernetes service account `roles/aiplatfor
 water and a hydrograph (Weaver API, `nm_waterlevels_summary` / `nm_waterlevels_timeseries`),
 the maps covering the spot and the reports about the area. Reached by clicking map search,
 from "What else do we know about this place?" under a record's region map, or by clicking the
-place map itself.
+place map itself. The "Find a place" box above the map takes `lat, lon` (handled in the browser)
+or an address / place name, geocoded by OpenStreetMap Nominatim (bounded to New Mexico; one
+request per submit, never as-you-type, per Nominatim's usage policy; `connect-src` in
+`invenio.cfg` allows it). Under the map: Satellite / Topographic / Shaded relief basemaps (USGS
+National Map) and the geologic-map overlay; the choice is kept in `localStorage`, since every
+click on the map reloads the page.
 
 `/place/report?lat=..&lon=..` is the same as a printable one-page report (letter; save as PDF
 from the print dialog, `?print=1` opens it). It is standalone HTML

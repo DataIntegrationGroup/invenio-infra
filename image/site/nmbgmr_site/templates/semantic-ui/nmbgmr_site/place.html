@@ -2,7 +2,10 @@
     Server: publications covering the point (maps, maps / reports).
     Browser: geologic unit, county, 7.5' quadrangle (NMBGMR map portal, maps.nmt.edu) and the
     nearest wells with the latest depth to water and a hydrograph (Weaver API). Clicking the
-    map moves to another spot. -#}
+    map moves to another spot; so does the "Find a place" box (typed "lat, lon", or an
+    address / place name geocoded by OpenStreetMap Nominatim, limited to New Mexico, on
+    submit only per its usage policy). The basemap choice (satellite / topographic / shaded
+    relief) and the geology toggle are kept in localStorage, since every click reloads. -#}
 {%- extends "invenio_app_rdm/page.html" %}
 {%- set title = _("What do we know about this place?") %}
 {%- set ml = "nmbgmr/maplibre-gl-6.19.0/" %}
@@ -16,6 +19,19 @@
   @media (max-width: 991px) { .nmbgmr-place .top { grid-template-columns: 1fr; } }
   .nmbgmr-place #pl-map { height: 380px; border: 1px solid #ecd3c7; border-radius: 4px; }
   .nmbgmr-place .maphint { font-size: .85rem; color: #8a7a74; margin-top: .3rem; }
+  .nmbgmr-place .layers { display: flex; flex-wrap: wrap; gap: .3rem .9rem; align-items: center; font-size: .85rem; color: #5c4a44; margin-top: .35rem; }
+  .nmbgmr-place .layers b { color: #3b2a25; font-weight: 600; }
+  .nmbgmr-place .layers label { cursor: pointer; white-space: nowrap; }
+  .nmbgmr-place .find { position: relative; margin-bottom: .5rem; }
+  .nmbgmr-place .find .ui.action.input { width: 100%; }
+  .nmbgmr-place .find .results { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: .2rem 0 0; padding: .25rem 0; list-style: none;
+    background: #fff; border: 1px solid #ecd3c7; border-radius: 4px; box-shadow: 0 4px 12px rgba(59, 42, 37, .12); }
+  .nmbgmr-place .find .results li { padding: .35rem .7rem; cursor: pointer; font-size: .9rem; color: #3b2a25; }
+  .nmbgmr-place .find .results li:hover, .nmbgmr-place .find .results li[aria-selected="true"] { background: #e6f1f1; }
+  .nmbgmr-place .find .results li.msg { cursor: default; color: #8a7a74; }
+  .nmbgmr-place .find .results li.msg:hover { background: none; }
+  .nmbgmr-place .find .results .osm { font-size: .72rem; color: #8a7a74; padding: .2rem .7rem 0; border-top: 1px solid #f3e6df; margin-top: .2rem; }
+  .nmbgmr-place .find .results .osm a { color: inherit; text-decoration: underline; }
   .nmbgmr-place .where { color: #5c4a44; margin: -.4rem 0 1rem; }
   .nmbgmr-place .where b { color: #3b2a25; }
   .nmbgmr-place .box { border: 1px solid #ecd3c7; border-radius: 4px; background: #fff; padding: .8rem 1rem; margin-bottom: 1rem; }
@@ -61,9 +77,23 @@
 
   <div class="top">
     <div>
+      <form class="find" id="pl-find" role="search" autocomplete="off">
+        <div class="ui action input">
+          <input type="search" id="pl-q" name="q" aria-label="{{ _('Find a place') }}" aria-autocomplete="list" aria-controls="pl-results"
+                 placeholder="{{ _('Find an address, town or place in New Mexico, or type lat, lon') }}">
+          <button class="ui button" type="submit"><i class="search icon"></i>{{ _("Find") }}</button>
+        </div>
+        <ul class="results" id="pl-results" role="listbox" aria-label="{{ _('Places found') }}" hidden></ul>
+      </form>
       <div id="pl-map" role="region" aria-label="{{ _('Map: click to choose a place') }}"></div>
-      <div class="maphint">{{ _("Click the map to look at another spot.") }}
-        <label style="margin-left:.8rem"><input type="checkbox" id="pl-geo" checked> {{ _("Geologic map") }}</label></div>
+      <div class="layers" role="group" aria-label="{{ _('Map layers') }}">
+        <b>{{ _("Basemap") }}</b>
+        <label><input type="radio" name="pl-base" value="imagery" checked> {{ _("Satellite") }}</label>
+        <label><input type="radio" name="pl-base" value="topo"> {{ _("Topographic") }}</label>
+        <label><input type="radio" name="pl-base" value="relief"> {{ _("Shaded relief") }}</label>
+        <label style="margin-left:.4rem"><input type="checkbox" id="pl-geo" checked> {{ _("Geologic map") }}</label>
+      </div>
+      <div class="maphint">{{ _("Click the map to look at another spot.") }}</div>
     </div>
     {%- if has_point %}
     <div>
@@ -120,6 +150,9 @@
   const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services/";
   const PORTAL = "https://maps.nmt.edu/server/rest/services/";
   const WEAVER = "https://weaver-api.newmexicowaterdata.org";
+  const NOMINATIM = "https://nominatim.openstreetmap.org/search";
+  const NM_BOX = { w: -109.05, s: 31.33, e: -103.0, n: 37.0 };  // New Mexico
+  const PAGE = { lat: [31.0, 37.3], lon: [-109.3, -102.7] };  // what /place accepts (place.py)
   const T = {
     none: {{ _("No unit found here on the state map.") | tojson }},
     failed: {{ _("Couldn't reach the map portal.") | tojson }},
@@ -131,6 +164,9 @@
     loading: {{ _("Loading water levels…") | tojson }}, nodata: {{ _("No measurements to plot.") | tojson }},
     searchQuad: {{ _("Search the library for") | tojson }}, countyPubs: {{ _("Everything about") | tojson }},
     wellsTip: {{ _("Choose a well to see its water-level history") | tojson }},
+    searching: {{ _("Searching…") | tojson }}, noPlace: {{ _("Nothing found in New Mexico by that name.") | tojson }},
+    findFailed: {{ _("Couldn't reach the place search.") | tojson }}, outside: {{ _("That point is outside New Mexico.") | tojson }},
+    searchBy: {{ _("Search by") | tojson }}, contributors: {{ _("contributors") | tojson }},
   };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const getJSON = (url) => fetch(url, { headers: { Accept: "application/json" } }).then((r) => { if (!r.ok) { throw new Error(r.status); } return r.json(); });
@@ -138,6 +174,13 @@
   // ---- map: satellite + state geologic map; click to go to another spot
   const raster = (tiles, size, attribution, extra = {}) => ({ type: "raster", tiles, tileSize: size, attribution, ...extra });
   const geoTiles = [PORTAL + "State_Geologic_Map_1_500_000/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=png32&transparent=true&dpi=96&f=image"];
+  // Layer choice survives the reload that every click on the map does.
+  const BASES = ["imagery", "topo", "relief"], STORE = "nmbgmr.place.layers";
+  const layers = (() => {
+    try { const s = JSON.parse(localStorage.getItem(STORE) || "{}"); return { base: BASES.includes(s.base) ? s.base : "imagery", geo: s.geo !== false }; }
+    catch (e) { return { base: "imagery", geo: true }; }
+  })();
+  const saveLayers = () => { try { localStorage.setItem(STORE, JSON.stringify(layers)); } catch (e) { /* private mode */ } };
   const here = LAT != null ? { type: "Feature", geometry: { type: "Point", coordinates: [LON, LAT] } } : { type: "FeatureCollection", features: [] };
   const map = new maplibregl.Map({
     container: "pl-map",
@@ -147,13 +190,17 @@
       version: 8,
       sources: {
         imagery: raster([USGS + "USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"], 256, "USGS The National Map", { maxzoom: 16 }),
+        topo: raster([USGS + "USGSTopo/MapServer/tile/{z}/{y}/{x}"], 256, "USGS The National Map", { maxzoom: 16 }),
+        relief: raster([USGS + "USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}"], 256, "USGS The National Map", { maxzoom: 13 }),
         geology: raster(geoTiles, 512, "NMBGMR map portal"),
         here: { type: "geojson", data: here },
         wells: { type: "geojson", data: { type: "FeatureCollection", features: [] }, promoteId: "id" },
       },
       layers: [
-        { id: "imagery", type: "raster", source: "imagery" },
-        { id: "geology", type: "raster", source: "geology", paint: { "raster-opacity": 0.55 } },
+        { id: "imagery", type: "raster", source: "imagery", layout: { visibility: layers.base === "imagery" ? "visible" : "none" } },
+        { id: "topo", type: "raster", source: "topo", layout: { visibility: layers.base === "topo" ? "visible" : "none" } },
+        { id: "relief", type: "raster", source: "relief", layout: { visibility: layers.base === "relief" ? "visible" : "none" } },
+        { id: "geology", type: "raster", source: "geology", paint: { "raster-opacity": 0.55 }, layout: { visibility: layers.geo ? "visible" : "none" } },
         { id: "wells", type: "circle", source: "wells",
           paint: { "circle-radius": ["case", ["boolean", ["feature-state", "sel"], false], 7, 5],
                    "circle-color": "#1d6f75", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
@@ -165,7 +212,82 @@
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
   map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
   document.getElementById("pl-map")._nmbgmrMap = map;
-  document.getElementById("pl-geo").addEventListener("change", (e) => map.setLayoutProperty("geology", "visibility", e.target.checked ? "visible" : "none"));
+  const geoBox = document.getElementById("pl-geo");
+  geoBox.checked = layers.geo;
+  geoBox.addEventListener("change", (e) => {
+    layers.geo = e.target.checked; saveLayers();
+    map.setLayoutProperty("geology", "visibility", layers.geo ? "visible" : "none");
+  });
+  document.querySelectorAll('input[name="pl-base"]').forEach((r) => {
+    r.checked = r.value === layers.base;
+    r.addEventListener("change", () => {
+      if (!r.checked) { return; }
+      layers.base = r.value; saveLayers();
+      BASES.forEach((id) => map.setLayoutProperty(id, "visibility", id === r.value ? "visible" : "none"));
+    });
+  });
+
+  // ---- find a place: "lat, lon" goes straight there; anything else is geocoded
+  // (Nominatim, New Mexico only). Search on submit, never per keystroke: Nominatim's usage
+  // policy forbids autocomplete and allows at most one request a second.
+  const goTo = (lat, lon) => { location.href = "/place?" + new URLSearchParams({ lat: (+lat).toFixed(5), lon: (+lon).toFixed(5) }); };
+  const inPage = (lat, lon) => lat >= PAGE.lat[0] && lat <= PAGE.lat[1] && lon >= PAGE.lon[0] && lon <= PAGE.lon[1];
+  const findForm = document.getElementById("pl-find"), findQ = document.getElementById("pl-q"), results = document.getElementById("pl-results");
+  const findBtn = findForm.querySelector("button");
+  let found = [], active = -1, lastSearch = 0;
+  const showMsg = (text) => { found = []; active = -1; results.innerHTML = '<li class="msg" role="presentation">' + esc(text) + "</li>"; results.hidden = false; };
+  const closeResults = () => { results.hidden = true; active = -1; findQ.removeAttribute("aria-activedescendant"); };
+  const highlight = (i) => {
+    active = i;
+    results.querySelectorAll("li[role=option]").forEach((li, j) => li.setAttribute("aria-selected", String(j === i)));
+    if (i >= 0) { findQ.setAttribute("aria-activedescendant", "pl-res-" + i); } else { findQ.removeAttribute("aria-activedescendant"); }
+  };
+  const parseLatLon = (q) => {
+    const m = q.trim().match(/^\(?\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*\)?$/);
+    if (!m) { return null; }
+    let a = +m[1], b = +m[2];
+    if (a < 0 && b > 0) { [a, b] = [b, a]; }  // "lon, lat" (GIS order) -> lat, lon
+    return { lat: a, lon: b };
+  };
+  findForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const q = findQ.value.trim();
+    if (!q) { return; }
+    const ll = parseLatLon(q);
+    if (ll) { if (inPage(ll.lat, ll.lon)) { goTo(ll.lat, ll.lon); } else { showMsg(T.outside); } return; }
+    if (Date.now() - lastSearch < 1100) { return; }  // one request a second at most
+    lastSearch = Date.now(); findBtn.classList.add("loading"); findBtn.disabled = true;
+    showMsg(T.searching);
+    getJSON(NOMINATIM + "?" + new URLSearchParams({
+      q, format: "jsonv2", limit: "6", countrycodes: "us", bounded: "1",
+      viewbox: [NM_BOX.w, NM_BOX.n, NM_BOX.e, NM_BOX.s].join(","),
+      "accept-language": document.documentElement.lang || "en" })).then((rows) => {
+      found = (rows || []).map((r) => ({ lat: +r.lat, lon: +r.lon, name: r.display_name }))
+        .filter((r) => isFinite(r.lat) && isFinite(r.lon) && inPage(r.lat, r.lon));
+      if (!found.length) { showMsg(T.noPlace); return; }
+      if (found.length === 1) { goTo(found[0].lat, found[0].lon); return; }
+      results.innerHTML = found.map((r, i) => '<li role="option" id="pl-res-' + i + '" data-i="' + i + '">' +
+        esc(r.name.replace(/, United States$/, "")) + "</li>").join("") +
+        '<li class="osm" role="presentation">' + esc(T.searchBy) + ' <a href="https://nominatim.openstreetmap.org" rel="noopener">Nominatim</a>, © ' +
+        '<a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> ' + esc(T.contributors) + "</li>";
+      results.hidden = false; highlight(-1);
+    }).catch(() => showMsg(T.findFailed)).finally(() => { findBtn.classList.remove("loading"); findBtn.disabled = false; });
+  });
+  results.addEventListener("mousedown", (e) => {  // mousedown: before the input's blur closes the list
+    const li = e.target.closest("li[role=option]");
+    if (li) { e.preventDefault(); const r = found[+li.dataset.i]; goTo(r.lat, r.lon); }
+  });
+  findQ.addEventListener("keydown", (e) => {
+    if (results.hidden || !found.length) { if (e.key === "Escape") { closeResults(); } return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      highlight(e.key === "ArrowDown" ? (active + 1) % found.length : (active <= 0 ? found.length - 1 : active - 1));
+    } else if (e.key === "Enter" && active >= 0) {
+      e.preventDefault(); goTo(found[active].lat, found[active].lon);
+    } else if (e.key === "Escape") { closeResults(); }
+  });
+  findQ.addEventListener("input", () => { if (!results.hidden) { closeResults(); } });
+  findQ.addEventListener("blur", () => setTimeout(closeResults, 150));
   map.on("click", (e) => {
     if (map.queryRenderedFeatures(e.point, { layers: ["wells"] }).length) { return; }
     location.href = "/place?" + new URLSearchParams({ lat: e.lngLat.lat.toFixed(5), lon: e.lngLat.lng.toFixed(5) });
