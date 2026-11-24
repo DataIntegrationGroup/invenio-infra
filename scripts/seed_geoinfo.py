@@ -14,6 +14,7 @@ Crawls https://geoinfo.nmt.edu (index + detail pages) for these series:
     hr gw hs rm  water reports, Resource Maps; ar  Open-file Argon Reports
     lg em      Lite Geology, New Mexico Earth Matters (one record per issue)
     st dm      Scenic Trips, Decision-Makers Field Guides (bookstore lists)
+    nmms       New Mexico Mineral Symposium abstracts (number = DOI suffix "2010.350")
     iw         Isochron/West (one record per paper, number = issue.first page)
 
 samples each series evenly across its number range (1940s to today), maps every
@@ -256,6 +257,17 @@ SERIES = {
         "cf_series": "Isochron/West",
         "journal": True,
         "plural": "Isochron/West papers",
+    },
+    # New Mexico Mineral Symposium (the Mineral Museum's annual meeting, since 1979): one
+    # record per abstract, from the abstracts database's year lists. Each has a Bureau DOI
+    # (10.58799/NMMS-2010.350); the number is its suffix ("2010.350": year, abstract id).
+    "nmms": {
+        "name": "New Mexico Mineral Symposium",
+        "resource_type": "publication-conferencepaper",
+        "cf_series": "New Mexico Mineral Symposium",
+        "journal": True,
+        "topics": ["nm-mining-minerals"],
+        "plural": "New Mexico Mineral Symposium abstracts",
     },
     # The Bureau's journal: one record per article with a DOI (10.58799/NMG-v44n1.1), from
     # the back-issue list. The number is the DOI's suffix ("v44n1.1"); see nmg_articles().
@@ -534,6 +546,8 @@ def list_numbers(series_key, quiet=False):
         return list(nmg_articles())
     if series_key == "iw":
         return list(iw_articles())
+    if series_key == "nmms":
+        return list(nmms_abstracts())
     if SERIES[series_key].get("magazine"):
         return list(magazine_issues(series_key))
     s = SERIES[series_key]
@@ -1240,6 +1254,8 @@ def pub_url(series_key, number):
         return nmg_article(number)["url"]
     if series_key == "iw":
         return iw_articles()[number]["pdf"]
+    if series_key == "nmms":
+        return nmms_abstracts()[number]["url"]
     if SERIES[series_key].get("magazine"):
         return magazine_issues(series_key)[number]["pdf"]
     return SERIES[series_key]["details"].format(number=number)
@@ -1439,6 +1455,8 @@ def fetch_publication(series_key, number):
         return fetch_nmg_article(number)
     if series_key == "iw":
         return fetch_iw_article(number)
+    if series_key == "nmms":
+        return fetch_nmms_abstract(number)
     if SERIES[series_key].get("magazine"):
         return fetch_magazine_issue(series_key, number)
     s = SERIES[series_key]
@@ -1767,6 +1785,146 @@ def fetch_iw_article(number):
     nm = re.search(r"(?i)New Mexico|\bN\.\s?M(?:ex)?\.", pub["title"])
     pub["counties"] = counties_in_text(pub["title"]) if nm else []
     pub["quadrangles"] = quadrangles_in_title(pub["title"]) if nm else []
+    return pub
+
+
+# --------------------------------------------------------------------------- Mineral Symposium
+NMMS_BASE = GEOINFO + "/museum/nmms/abstracts"
+NMMS_FIRST_YEAR = 1979
+# "Print ISSN: 2836-7294 / Online ISSN: 2836-7308" (the Program and Abstracts volumes)
+NMMS_ISSN = "2836-7308"
+_NMMS = {}  # "2010.350" -> abstract
+
+
+def _ordinal(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+US_STATES_NOT_NM = "|".join([
+    "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware", "Florida",
+    "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana", "Maine",
+    "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana", "Nebraska",
+    "Nevada", "New Hampshire", "New Jersey", "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma",
+    "Oregon", "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah",
+    "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming", "Ariz", "Colo", "Nev", "Tex"])
+
+
+def parse_nmms_year(page, year):
+    """One year of the abstracts database (home.cfml?yr=2010): the meeting ("New Mexico
+    Mineral Symposium", "November 13-14, 2010, Socorro, NM"), its Program and Abstracts PDF
+    and volume number ("31st New Mexico Mineral Symposium: Program and Abstracts"), a volume
+    DOI if any, then per abstract its title (view.cfm?aid=350), authors, pages and DOI."""
+    content = page_content(page)
+    head = re.search(r"(?s)<p class=\"smallertext\"\s*>\s*<em>\s*<strong>(.*?)</strong>\s*</em>(.*?)</p>", content)
+    name = text(head.group(1)) if head else "New Mexico Mineral Symposium"
+    when = text(head.group(2)) if head else ""
+    dates, _, place = when.partition(f"{year},")
+    program = re.search(r'href="(/museum/nmms/program/[^"]+\.pdf)"[^>]*>(.*?)</a>', content, re.S)
+    volume = re.search(r"(\d+)\s*(?:<sup>)?\s*(?:st|nd|rd|th)", program.group(2)) if program else None
+    volume_doi = re.search(r"doi\.org/(10\.58799/NMMS-\d{4})(?![.\d])", content)
+    meeting = {"title": name, "acronym": "NMMS",
+               "dates": f"{dates.strip(' ,')}, {year}" if dates.strip(" ,") else str(year),
+               "place": place.strip(" ,") or None,
+               "url": GEOINFO + "/museum/nmms/home.cfml"}
+    out = {}
+    for block in re.findall(r'(?s)<div style="margin-bottom:1em;">(.*?)(?=<div style="margin-bottom:1em;">|$)', content):
+        link = re.search(r'(?s)<a href="view\.cfm\?aid=(\d+)">(.*?)</a>', block)
+        doi = re.search(r"doi\.org/(10\.58799/NMMS-(\d{4})\.(\d+))", block)
+        if not link or not doi:
+            continue
+        authors = re.search(r'(?s)font-size:0\.8em"\s*>(.*?)<div class="smallertext">', block)
+        pages = re.search(r"\bpp?\.\s*([0-9A-Za-z]+(?:\s*[-\u2013]\s*[0-9A-Za-z]+)?)\s*\.", text(block))
+        number = f"{doi.group(2)}.{doi.group(3)}"
+        out[number] = {
+            "aid": link.group(1), "doi": doi.group(1), "year": doi.group(2),
+            "title": text(link.group(2)).strip(" ."),
+            "authors": text(authors.group(1)).strip() if authors else "",
+            "pages": re.sub(r"\s*[-\u2013]\s*", "-", pages.group(1)) if pages else None,
+            "url": f"{NMMS_BASE}/view.cfm?aid={link.group(1)}",
+            "pdf": f"{NMMS_BASE}/viewPDF.cfm?aid={link.group(1)}",
+            "meeting": {k: v for k, v in meeting.items() if v},
+            "program": urllib.parse.urljoin(GEOINFO, program.group(1)) if program else None,
+            "volume": volume.group(1) if volume else None,
+            "volume_doi": volume_doi.group(1) if volume_doi else None,
+        }
+    return out
+
+
+def nmms_abstracts():
+    if not _NMMS:
+        for year in range(NMMS_FIRST_YEAR, datetime.now().year + 1):
+            try:
+                _NMMS.update(parse_nmms_year(fetch_page(f"{NMMS_BASE}/home.cfml?yr={year}"), year))
+            except Exception as e:  # noqa: BLE001
+                print(f"    ! Mineral Symposium {year}: {e}", file=sys.stderr)
+        if not _NMMS:
+            raise RuntimeError("no abstracts found in the New Mexico Mineral Symposium database")
+    return _NMMS
+
+
+ABSTRACT_TAGS = re.compile(r"(?i)</?(?!(?:p|br|b|i|em|strong|sub|sup|ul|ol|li)\b)[a-z][^>]*>")
+
+
+def parse_nmms_abstract(page, page_url):
+    """The abstract page (view.cfm): -> (abstract HTML, PDF URL). The text follows the PDF
+    link ("[view as PDF]" to the generated viewPDF.cfm, or, for recent years, "View PDF" to
+    the author's own PDF, ./2023/2023-NMMS_p34.pdf); figures and their pop-ups are dropped
+    and only simple formatting tags kept."""
+    content = page_content(page)
+    pdf = re.search(r'href="([^"]+\.pdf)"[^>]*>\s*View PDF', content, re.I)
+    pdf_url = urllib.parse.urljoin(page_url, html.unescape(pdf.group(1))) if pdf else None
+    m = re.search(r'(?s)(?:viewPDF\.cfm\?aid=\d+"|View PDF).*?</p>\s*<div[^>]*>(.*)', content)
+    if not m:
+        return None, pdf_url
+    body = m.group(1).split("<!-- InstanceEndEditable")[0]
+    body = re.sub(r"(?s)<(script|style)\b.*?</\1>", "", body)
+    body = re.sub(r'(?s)<div id="modal-\d+".*?</figure>\s*</div>\s*</div>', "", body)
+    body = re.sub(r"(?s)<figure\b.*?</figure>", "", body)
+    body = ABSTRACT_TAGS.sub("", body)
+    body = re.sub(r"(?:&raquo;|&laquo;|&times;)\s*", "", body).strip()
+    return (body if text(body) else None), pdf_url
+
+
+def fetch_nmms_abstract(number):
+    a = nmms_abstracts()[number]
+    abstract, own_pdf = None, None
+    try:
+        abstract, own_pdf = parse_nmms_abstract(fetch_page(a["url"]), a["url"])
+    except Exception as e:  # noqa: BLE001
+        print(f"    ! Mineral Symposium {number}: abstract page: {e}", file=sys.stderr)
+    relations = []
+    if a.get("program"):
+        relations.append(("ispartof", a["program"]))
+    if a.get("volume_doi"):
+        relations.append(("ispartof", "https://doi.org/" + a["volume_doi"]))
+    pub = {
+        "series": "nmms", "number": number, "url": a["url"],
+        "title": a["title"], "authors": a["authors"], "year": a["year"], "abstract": abstract,
+        "doi": a["doi"], "supplements": [],
+        # The authors' PDF where the page links one (recent years), else the one the site
+        # makes from the abstract (viewPDF.cfm), under a real file name.
+        "files": [{"url": own_pdf or a["pdf"], "size": 0, "key": f"NMMS-{number}.pdf"}],
+        "physical": None, "revised": None, "scale": None, "footprint": None, "cover": None,
+        "order_url": None, "isbns": [], "editions": [], "relations": relations, "edited": False,
+        "contents": [], "copublishers": [], "co_series": [], "notes": {},
+        "meeting": a["meeting"],
+        "journal": {"title": "New Mexico Mineral Symposium: Program and Abstracts",
+                    **({"volume": a["volume"]} if a.get("volume") else {}),
+                    **({"pages": a["pages"]} if a.get("pages") else {}), "issn": NMMS_ISSN},
+    }
+    fix = SOURCE_CORRECTIONS.get(("nmms", number), {})
+    pub.update({k: v for k, v in fix.items() if k in pub or k == "creators"})
+    # Many abstracts are about other states, which have their own Lincoln, Grant, Sierra,
+    # Union ... counties: drop a county named with another state ("Lincoln County, Nevada").
+    blob = fold(f"{pub['title']} {text(abstract or '')}")
+    # Strict forms only ("Taos County", "Grant and Luna counties"): abstracts are long, and the
+    # loose match read "the Harding pegmatite, Taos County" as Harding County.
+    strict = [c for c in counties_in_text(blob)
+              if re.search(rf"\b{re.escape(fold(c))}\s+County\b"
+                           rf"|\b{re.escape(fold(c))}(?:,?\s+(?:and\s+)?[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)*,?\s+[Cc]ounties", blob)]
+    pub["counties"] = [c for c in strict
+                       if not re.search(rf"\b{re.escape(fold(c))}\s+County,?\s+(?:{US_STATES_NOT_NM})\b", blob)]
+    pub["quadrangles"] = []
     return pub
 
 
@@ -2223,6 +2381,9 @@ def to_geojson(polygons):
 
 
 def topics_for(pub):
+    fixed = SERIES[pub["series"]].get("topics")
+    if fixed is not None:  # long, wide-ranging abstracts: keywords in them mislead
+        return list(fixed)
     hay = f" {pub['title']} {text(pub['abstract'] or '')} ".lower()
     return [t["slug"] for t in TOPICS
             if any(re.search(r"(?<![a-z])" + re.escape(k), hay) for k in t["keywords"])]
@@ -2262,6 +2423,13 @@ def generated_description(pub):
         text_ = f"New Mexico Earth Matters, Vol. {a.get('volume')}, No. {a.get('issue')}, {a.get('issued')}: "
         text_ += pub["title"] + (f", by {pub['authors']}" if pub.get("authors") else "")
         text_ += ". Earth Matters is the Bureau's newsletter on geologic issues facing New Mexico."
+        return f"<p>{html.escape(text_)}</p>"
+    if pub["series"] == "nmms":
+        m, j = pub.get("meeting") or {}, pub.get("journal") or {}
+        text_ = f"Abstract from the {m.get('title', s['name'])}"
+        text_ += f", {m['dates']}" if m.get("dates") else ""
+        text_ += f", {m['place']}" if m.get("place") else ""
+        text_ += f"; p. {j['pages']} of the Program and Abstracts." if j.get("pages") else "."
         return f"<p>{html.escape(text_)}</p>"
     if pub["series"] == "iw":
         j = pub.get("journal") or {}
@@ -2350,6 +2518,7 @@ def to_invenio(pub, with_files):
         "nmbgmr:print_order_url": pub.get("order_url"),
         "nmbgmr:print_editions": pub.get("editions") or None,
         "journal:journal": pub.get("journal"),
+        "meeting:meeting": pub.get("meeting"),
     }
     fp = pub.get("footprint")
     if fp:
@@ -2836,7 +3005,8 @@ def link_existing_dataset(inv, dataset_hit, args):
         return
     try:
         url = pub_url(*target)
-        doi = nmg_article(target[1])["doi"] if target[0] == "nmg" else None
+        doi = (nmg_article(target[1])["doi"] if target[0] == "nmg"
+               else nmms_abstracts()[target[1]]["doi"] if target[0] == "nmms" else None)
         pub_hit = inv.find_imported(url, doi=doi)
     except (KeyError, LookupFailed, RuntimeError):
         return
@@ -3774,7 +3944,8 @@ def import_one(inv, series_key, number, args):
         print(f"! {label}: not in the GeoInfo list")
         return "failed"
     lookup = inv or getattr(args, "lookup", None)  # --dry-run --existing-only: read-only lookup
-    doi = nmg_article(number)["doi"] if series_key == "nmg" else None
+    doi = (nmg_article(number)["doi"] if series_key == "nmg"
+           else nmms_abstracts()[number]["doi"] if series_key == "nmms" else None)
     try:
         existing = lookup.find_imported(url, doi=doi) if lookup else None
     except LookupFailed as e:
@@ -3884,7 +4055,7 @@ def import_one(inv, series_key, number, args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm,ar,lg,em,st,dm,iw",
+    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm,ar,lg,em,st,dm,iw,nmms",
                     help=f"comma-separated series to import ({', '.join(SERIES)})")
     ap.add_argument("--count", type=int, default=20, help="publications to sample per series")
     ap.add_argument("--numbers", help="specific numbers instead of a sample (needs a single --series)")

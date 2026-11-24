@@ -537,6 +537,26 @@ default `--series`.
 
 They are in the default `--series`.
 
+### New Mexico Mineral Symposium
+
+`--series nmms` imports the abstracts of the Mineral Museum's annual symposium (527 in 2026,
+1979-2023; 1981 and 2020 have none, and 2024-25 have no DOIs yet), one record per abstract
+from the abstracts database's year lists (`/museum/nmms/abstracts/home.cfml?yr=2010`):
+
+- the abstract's own Bureau DOI (`10.58799/NMMS-2010.350`) as its DOI, the suffix
+  ("2010.350": year, abstract id) as its number, resource type `publication-conferencepaper`;
+- the abstract text from its page (figures dropped), authors and pages;
+- the PDF: the authors' own where the page links one (recent years), else the one GeoInfo
+  generates from the abstract (`viewPDF.cfm`), saved as `NMMS-2010.350.pdf`;
+- the meeting (`meeting:meeting`: title, acronym NMMS, dates, place) and the Program and
+  Abstracts volume (`journal:journal`: title, volume = the symposium's ordinal, pages, ISSN
+  2836-7308), with the volume's PDF and DOI as relation `ispartof`;
+- counties only in strict forms ("Grant County", "Grant and Luna counties") and not when
+  followed by another state ("Lincoln County, Nevada").
+
+The meeting fields need `invenio rdm-records custom-fields init -f meeting:meeting` once,
+after the deploy that adds them.
+
 ### Data Repository datasets
 
 `--datasets` goes through every entry of the GeoInfo Data Repository (26 in 2026) and imports
