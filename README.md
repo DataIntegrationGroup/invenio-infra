@@ -116,6 +116,14 @@ kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records fixtures
 kubectl -n invenio exec deploy/invenio-worker -- invenio rdm fixtures
 ```
 
+`image/app_data/vocabularies.yaml` keeps InvenioRDM's demo vocabularies out: the 6,585
+sample ORCID `names` (offered as creators in the deposit form) and the CodeMeta `code:*`
+software vocabularies. They are created empty. On an instance that loaded them before,
+`scripts/remove_demo_vocabularies.sh` (counts) and `--apply` (deletes) remove the entries;
+don't use `invenio vocabularies delete --all` for them, which deletes every generic
+vocabulary.
+
+
 Create an admin user (the init job creates an `admin` role with superuser access):
 
 ```bash

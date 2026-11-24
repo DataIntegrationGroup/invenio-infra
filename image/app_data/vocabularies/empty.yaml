@@ -1,0 +1,3 @@
+# Deliberately empty. vocabularies.yaml points demo vocabularies here so that
+# `invenio rdm-records fixtures` creates them without entries (see there).
+[]
