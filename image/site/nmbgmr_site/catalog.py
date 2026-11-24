@@ -61,6 +61,8 @@ SERIES = {
                         "Guidebooks of the Decision-Makers Field Conferences on water, energy and land, 2001 to 2009."),
     "isochron-west": ("Isochron/West", "Isochron/West",
                       "Isotopic ages of rocks and minerals of the western United States, 1971 to 1996."),
+    "mineral-symposium": ("New Mexico Mineral Symposium", "New Mexico Mineral Symposium",
+                          "Abstracts of the Mineral Museum's annual symposium on minerals and mining, since 1979."),
 }
 SLUG_BY_SERIES = {v[0]: k for k, v in SERIES.items()}
 # /series groups its cards under these headings (series missing here go under "Other").
@@ -70,6 +72,7 @@ SERIES_GROUPS = [
     ("Water resources", ["hydrologic-reports", "groundwater-reports"]),
     ("Journals and magazines", ["new-mexico-geology", "isochron-west", "lite-geology", "earth-matters"]),
     ("Guidebooks", ["scenic-trips", "decision-makers"]),
+    ("Meetings", ["mineral-symposium"]),
 ]
 
 LIST_FIELDS = [
