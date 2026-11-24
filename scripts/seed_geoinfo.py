@@ -1922,9 +1922,13 @@ def fetch_nmms_abstract(number):
     blob = fold(f"{pub['title']} {text(abstract or '')}")
     # Strict forms only ("Taos County", "Grant and Luna counties"): abstracts are long, and the
     # loose match read "the Harding pegmatite, Taos County" as Harding County.
+    # The list form only chains other county names, so it can't backtrack (a loose "[A-Z][a-z]+"
+    # chain hung for good on 2005.290's long abstract).
+    names = "|".join(re.escape(fold(n)) for n in NM_COUNTIES)
     strict = [c for c in counties_in_text(blob)
               if re.search(rf"\b{re.escape(fold(c))}\s+County\b"
-                           rf"|\b{re.escape(fold(c))}(?:,?\s+(?:and\s+)?[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)*,?\s+[Cc]ounties", blob)]
+                           rf"|\b{re.escape(fold(c))}(?:\s*,\s*(?:and\s+)?(?:{names})|\s+and\s+(?:{names}))*,?\s+[Cc]ounties",
+                           blob)]
     pub["counties"] = [c for c in strict
                        if not re.search(rf"\b{re.escape(fold(c))}\s+County,?\s+(?:{US_STATES_NOT_NM})\b", blob)]
     pub["quadrangles"] = []
