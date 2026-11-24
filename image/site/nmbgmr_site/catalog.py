@@ -49,6 +49,12 @@ SERIES = {
                              "1:62,500 maps with groundwater elevations and chemistry."),
     "resource-maps": ("Resource Map", "Resource Maps",
                       "Statewide and regional maps of New Mexico's natural resources."),
+    "argon-reports": ("Open-file Argon Report", "Open-file Argon Reports",
+                      "40Ar/39Ar dating reports of the New Mexico Geochronology Research Laboratory."),
+    "lite-geology": ("Lite Geology", "Lite Geology",
+                     "The Bureau's magazine for teachers and the public, since 1992."),
+    "earth-matters": ("New Mexico Earth Matters", "New Mexico Earth Matters",
+                      "The Bureau's newsletter on geologic issues facing New Mexico, since 2001."),
 }
 SLUG_BY_SERIES = {v[0]: k for k, v in SERIES.items()}
 

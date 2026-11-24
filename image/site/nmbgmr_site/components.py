@@ -15,7 +15,7 @@ SORT_FIELD = "nmbgmr:number_sort"
 _LEADING_DIGITS = re.compile(r"\s*(\d+)")
 # New Mexico Geology articles are numbered by their DOI suffix: "v44n1.24" = volume 44,
 # number 1, starting on page 24.
-_JOURNAL_NUMBER = re.compile(r"\s*v(\d+)n(\d+)\.(\d+)\s*$")
+_JOURNAL_NUMBER = re.compile(r"\s*v(\d+)n(\d+)(?:\.(\d+))?\s*$")  # also "v18n1" (Earth Matters)
 
 
 def number_sort_key(number):
@@ -23,7 +23,7 @@ def number_sort_key(number):
     first page), None/'' / 'n.a.' -> None."""
     j = _JOURNAL_NUMBER.match(str(number or ""))
     if j:
-        vol, issue, page = (int(g) for g in j.groups())
+        vol, issue, page = (int(g or 0) for g in j.groups())
         return vol * 100000 + issue * 1000 + page
     m = _LEADING_DIGITS.match(str(number or ""))
     return int(m.group(1)) if m else None

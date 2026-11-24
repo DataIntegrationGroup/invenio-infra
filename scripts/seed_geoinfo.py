@@ -198,6 +198,35 @@ SERIES = {
         "resource_type": "image-map",
         "cf_series": "Resource Map",
     },
+    # 40Ar/39Ar lab reports of the New Mexico Geochronology Research Laboratory: list + detail
+    # pages (title in the heading, authors, year, downloads; no DOI or abstract).
+    "ar": {
+        "name": "Open-file Argon Report",
+        "index": GEOINFO + "/publications/openfile/argon/home.cfml",
+        "paged": False,
+        "link": r'href="/publications/openfile/argon/details\.cfml\?volume=(\d+[A-Za-z]?)"',
+        "details": GEOINFO + "/publications/openfile/argon/details.cfml?volume={number}",
+        "resource_type": "publication-report",
+        "cf_series": "Open-file Argon Report",
+        "parser": "argon",
+    },
+    # The Bureau's magazines, from their back-issue lists (no detail pages, one PDF an issue).
+    # Lite Geology: one record per issue (for teachers; articles with authors and pages).
+    "lg": {
+        "name": "Lite Geology",
+        "resource_type": "publication-journal",
+        "cf_series": "Lite Geology",
+        "magazine": True,
+        "plural": "Lite Geology issues",
+    },
+    # New Mexico Earth Matters: each issue is one feature article; number "v18n1".
+    "em": {
+        "name": "New Mexico Earth Matters",
+        "resource_type": "publication-article",
+        "cf_series": "New Mexico Earth Matters",
+        "magazine": True,
+        "plural": "New Mexico Earth Matters issues",
+    },
     # The Bureau's journal: one record per article with a DOI (10.58799/NMG-v44n1.1), from
     # the back-issue list. The number is the DOI's suffix ("v44n1.1"); see nmg_articles().
     "nmg": {
@@ -447,6 +476,8 @@ def index_authors(series_key, number):
 def list_numbers(series_key, quiet=False):
     if series_key == "nmg":
         return list(nmg_articles())
+    if SERIES[series_key].get("magazine"):
+        return list(magazine_issues(series_key))
     s = SERIES[series_key]
     numbers, start = [], 0
     while True:
@@ -950,6 +981,26 @@ def parse_water(number, page):
     }
 
 
+def parse_argon(number, page):
+    """Open-file Argon Reports: "<h1>Open-file Argon Report &mdash; 15 <title></h1>",
+    "<p><strong>Peters, L.</strong></p><p><em>2003</em></p>", then the downloads."""
+    h1 = re.search(r"(?s)<h1[^>]*>(.*?)</h1>", page)
+    title = None
+    if h1:
+        # "<sup>40</sup>Ar/<sup>39</sup>Ar" -> "40Ar/39Ar" (text() would space the tags apart)
+        t = text(re.sub(r"(?is)<sup>\s*(\d+)\s*</sup>\s*", r"\1", h1.group(1)))
+        title = re.sub(r"^Open-file Argon Report\s*[\u2014\u2013-]\s*\d+[A-Za-z]?\s*", "", t).strip() or None
+        title = re.sub(r"\b(\d+)\s*AR\b", r"\1Ar", title) if title else title  # "39 AR" typo
+    content = page[page.find('<div id="PageContent">'):]
+    authors_m = re.search(r"(?s)<p>\s*<strong>(.*?)</strong>\s*</p>", content)
+    year_m = re.search(r"(?s)<p>\s*<em>\s*((?:1[89]|20)\d\d)\s*</em>", content)
+    byline = re.sub(r"(?i)^\s*prepared\s+by\s+", "", text(authors_m.group(1)) if authors_m else "")
+    # "prepared by <lab staff> for <requesters>": the requesters are contributors, not authors
+    authors, _, requesters = byline.partition(" for ")
+    return {"title": title, "authors": authors.strip(" ;,"), "requesters": requesters.strip(" ;,") or None,
+            "year": year_m.group(1) if year_m else None, "abstract": None, "physical": None, "scale": None}
+
+
 def parse_cover(page, page_url):
     """Cover or map thumbnail image URL: OFR covers use backslash paths, circulars absolute
     paths, maps a relative MapImage.gif."""
@@ -1069,6 +1120,8 @@ _RELATION_CUES = [  # (sentence pattern, relation from this record's side)
 def pub_url(series_key, number):
     if series_key == "nmg":
         return nmg_article(number)["url"]
+    if SERIES[series_key].get("magazine"):
+        return magazine_issues(series_key)[number]["pdf"]
     return SERIES[series_key]["details"].format(number=number)
 
 
@@ -1264,11 +1317,14 @@ def parse_notes(page, series_key, files):
 def fetch_publication(series_key, number):
     if series_key == "nmg":
         return fetch_nmg_article(number)
+    if SERIES[series_key].get("magazine"):
+        return fetch_magazine_issue(series_key, number)
     s = SERIES[series_key]
     url = s["details"].format(number=number)
     page = fetch_page(url)
-    parser = {"water": parse_water}.get(s.get("parser"))
+    parser = {"water": parse_water, "argon": parse_argon}.get(s.get("parser"))
     parsed = (parser or (parse_ofr if series_key in ("ofr", "ofgm") else parse_monograph))(number, page)
+    requesters = parsed.get("requesters")
     cover = parse_cover(page, url)
     pub = {
         "series": series_key,
@@ -1299,6 +1355,7 @@ def fetch_publication(series_key, number):
             {"label": None, "title": p_["title"], "authors": p_["authors"]} for p_ in parsed.get("parts") or []],
     }
     pub["copublishers"], pub["co_series"] = parse_copublication(page)
+    pub["requesters"] = requesters
     # Related publications listed on the page, as relation "other" (unless already related).
     have = {u for _, u in pub["relations"]} | {url}
     pub["relations"] += [("other", u) for u in pub.pop("related") if u not in have]
@@ -1501,6 +1558,113 @@ def fetch_nmg_article(number):
     indexed = nmg_counties().get(a["doi"], [])
     pub["counties"] = [c for c in NM_COUNTIES if c in set(named) | set(indexed)]
     pub["quadrangles"] = quadrangles_in_title(pub["title"])
+    return pub
+
+
+# --------------------------------------------------------------------------- magazines
+
+MAGAZINE_LISTS = {
+    "lg": GEOINFO + "/publications/periodicals/litegeology/backissues/home.cfml?FromYear=1990&ToYear={year}&Submit=Search",
+    "em": GEOINFO + "/publications/periodicals/earthmatters/backissues/home.cfml?FromYear=2000&ToYear={year}&Submit=Search",
+}
+_MAGAZINES = {}  # series key -> {number: issue}
+
+
+def _articles(block):
+    """'<strong>Title</strong>, pp. 2-3<br> &mdash; <em>A. Author</em>' -> [{title, pages, authors}]."""
+    out = []
+    for m in re.finditer(r"(?s)<strong>(.*?)</strong>(.*?)&mdash;\s*<em>(.*?)</em>", block):
+        pages = re.search(r"\bpp?\.\s*([\dA-Za-z]+(?:\s*[-\u2013]\s*[\dA-Za-z]+)?)", text(m.group(2)))
+        out.append({"title": text(m.group(1)).rstrip(" ,."), "authors": text(m.group(3)).strip(" ,."),
+                    "pages": re.sub(r"\s*[-\u2013]\s*", "-", pages.group(1)) if pages else None})
+    return out
+
+
+def parse_lite_geology(page):
+    """Lite Geology back issues: "<h3>1992</h3>" years, then per issue "<h3>Issue: 40 &mdash;
+    <em>Dikes</em></h3>" (the theme, from 2016), its PDF and its articles. -> {number: issue}."""
+    content = page_content(page)
+    out, year = {}, None
+    marks = list(re.finditer(r"<h3>\s*((?:19|20)\d\d)\s*</h3>|<h3>\s*Issue:\s*(\d+)\s*(?:&mdash;\s*<em[^>]*>(.*?)</em>)?\s*</h3>", content))
+    for i, m in enumerate(marks):
+        if m.group(1):
+            year = m.group(1)
+            continue
+        block = content[m.end():marks[i + 1].start() if i + 1 < len(marks) else len(content)]
+        pdf = re.search(r'href="([^"]+\.pdf)"[^>]*>\s*Free Download', block)
+        if not pdf:
+            continue
+        size = re.search(r"Free Download</a>\s*<span[^>]*>\s*([\d.]+)\s*([KMG]?B)", block)
+        out[m.group(2)] = {"number": m.group(2), "year": year, "theme": text(m.group(3) or "") or None,
+                           "pdf": urllib.parse.urljoin(GEOINFO, html.unescape(pdf.group(1))),
+                           "size": parse_size(*size.groups()) if size else 0, "articles": _articles(block)}
+    return out
+
+
+def parse_earth_matters(page):
+    """Earth Matters back issues: per issue a PDF link labelled "Vol. 1, No. 1, Winter 2001"
+    and its feature article ("<strong>Title</strong><br> &mdash; <em>Author</em>"). Number
+    "v1n1". -> {number: issue}."""
+    content = page_content(page)
+    out = {}
+    links = list(re.finditer(r'(?s)<a href="([^"]+\.pdf)"[^>]*>\s*Vol\.\s*(\d+),\s*No\.\s*(\d+),\s*([^<]*?)\s*</a>'
+                             r'\s*(?:<span[^>]*>\s*([\d.]+)\s*([KMG]?B)\s*</span>)?', content))
+    for i, m in enumerate(links):
+        block = content[m.end():links[i + 1].start() if i + 1 < len(links) else m.end() + 3000]
+        number = f"v{m.group(2)}n{m.group(3)}"
+        year = re.search(r"((?:19|20)\d\d)", m.group(4))
+        out[number] = {"number": number, "volume": m.group(2), "issue": m.group(3), "issued": text(m.group(4)),
+                       "year": year.group(1) if year else None,
+                       "pdf": urllib.parse.urljoin(GEOINFO, html.unescape(m.group(1))),
+                       "size": parse_size(m.group(5), m.group(6)) if m.group(5) else 0,
+                       "articles": _articles(block)[:1]}
+    return out
+
+
+def magazine_issues(series_key):
+    if series_key not in _MAGAZINES:
+        page = fetch_page(MAGAZINE_LISTS[series_key].format(year=datetime.now().year))
+        _MAGAZINES[series_key] = (parse_lite_geology if series_key == "lg" else parse_earth_matters)(page)
+        if not _MAGAZINES[series_key]:
+            raise RuntimeError(f"no issues found in the {SERIES[series_key]['name']} back-issue list")
+    return _MAGAZINES[series_key]
+
+
+def fetch_magazine_issue(series_key, number):
+    a = magazine_issues(series_key)[number]
+    articles = a["articles"]
+    if series_key == "lg":
+        title = f"Lite Geology {number}" + (f": {a['theme']}" if a.get("theme") else "")
+        authors = list(dict.fromkeys(x["authors"] for x in articles if x["authors"]))
+        contents = [{"label": None, "title": x["title"] + (f" (p. {x['pages']})" if x.get("pages") else ""),
+                     "authors": x["authors"]} for x in articles]
+        journal = {"title": "Lite Geology", "issue": number}
+    else:
+        feature = articles[0] if articles else {"title": f"New Mexico Earth Matters, {a['issued']}", "authors": ""}
+        title, authors, contents = feature["title"], [feature["authors"]] if feature["authors"] else [], []
+        journal = {"title": "New Mexico Earth Matters", "volume": a["volume"], "issue": a["issue"]}
+    pub = {
+        "series": series_key, "number": number, "url": a["pdf"],
+        "title": title, "authors": "; ".join(authors), "year": a.get("year"), "abstract": None,
+        "doi": None, "supplements": [], "files": [{"url": a["pdf"], "size": a["size"]}],
+        "physical": None, "revised": None, "scale": None, "footprint": None, "cover": None,
+        "order_url": None, "isbns": [], "editions": [], "relations": [], "edited": False,
+        "contents": contents, "copublishers": [], "co_series": [], "notes": {},
+        "journal": journal, "issue": a,
+    }
+    # One creator per person across the issue's articles ("V. Lueth" and "Virgil W. Lueth"):
+    # same family name and first initial, keeping the fullest given name.
+    people = {}
+    for name in authors:
+        for c in parse_authors(name):
+            p = c["person_or_org"]
+            key = (fold(p.get("family_name") or p.get("name") or "").casefold(), fold(p.get("given_name") or "")[:1].casefold())
+            if key not in people or len(p.get("given_name") or "") > len(people[key]["person_or_org"].get("given_name") or ""):
+                people[key] = c
+    pub["creators"] = list(people.values())
+    blob = " ".join([title] + [x["title"] for x in articles])
+    pub["counties"] = counties_in_text(blob)
+    pub["quadrangles"] = []
     return pub
 
 
@@ -1869,6 +2033,21 @@ def generated_description(pub):
     counties = pub.get("counties") or []
     where = (f"{_join(counties)} {'County' if len(counties) == 1 else 'counties'}, New Mexico"
              if counties else "New Mexico")
+    if pub["series"] == "lg":
+        a = pub.get("issue") or {}
+        n = len(a.get("articles") or [])
+        text_ = f"Issue {pub['number']} of Lite Geology, the Bureau's magazine for teachers and the public"
+        text_ += f" ({pub['year']})" if pub.get("year") else ""
+        text_ += f", on {a['theme'].lower() if a['theme'].isupper() else a['theme']}" if a.get("theme") else ""
+        text_ += f": {n} articles" if n else ""
+        text_ += f", covering {where}." if counties else "."
+        return f"<p>{html.escape(text_)}</p>"
+    if pub["series"] == "em":
+        a = pub.get("issue") or {}
+        text_ = f"New Mexico Earth Matters, Vol. {a.get('volume')}, No. {a.get('issue')}, {a.get('issued')}: "
+        text_ += pub["title"] + (f", by {pub['authors']}" if pub.get("authors") else "")
+        text_ += ". Earth Matters is the Bureau's newsletter on geologic issues facing New Mexico."
+        return f"<p>{html.escape(text_)}</p>"
     if pub["series"] in JOURNAL_SERIES:
         j = pub.get("journal") or {}
         text_ = f"Article in {s['name']}, v. {j.get('volume')}, no. {j.get('issue')}"
@@ -1894,12 +2073,12 @@ def generated_description(pub):
 
 def to_invenio(pub, with_files):
     s = SERIES[pub["series"]]
-    creators = parse_authors(pub["authors"]) or [
+    creators = pub.get("creators") or parse_authors(pub["authors"]) or [
         {"person_or_org": {"type": "organizational", "name": PUBLISHER}}]
     meta = {
         "resource_type": {"id": s["resource_type"]},
         # Article titles stand alone; the journal citation is in journal:journal.
-        "title": pub["title"] if s.get("journal") else f"{pub['title']} ({s['name']} {pub['number']})",
+        "title": pub["title"] if (s.get("journal") or s.get("magazine")) else f"{pub['title']} ({s['name']} {pub['number']})",
         "publication_date": pub["year"] or UNKNOWN_YEAR,
         "creators": creators,
         "publisher": PUBLISHER,
@@ -2005,6 +2184,12 @@ def contributors_for(pub, creators):
                 out.append({**person, "role": {"id": "other"}})
     for name in pub.get("copublishers") or []:
         out.append({"person_or_org": {"type": "organizational", "name": name}, "role": {"id": "other"}})
+    # Argon reports "prepared ... for" outside researchers: those researchers.
+    for person in parse_authors(pub.get("requesters") or ""):
+        key = _person_key(person)
+        if key not in seen:
+            seen.add(key)
+            out.append({**person, "role": {"id": "researcher"}})
     return out
 
 
@@ -2320,6 +2505,12 @@ def list_datasets():
 
 def dataset_publication(ds):
     """(series key, number) of the imported series the dataset supplements, or None."""
+    lg = re.search(r"/periodicals/litegeology/(\d+)/", ds.get("pubinfo") or "")
+    if lg:
+        return "lg", lg.group(1)
+    em = re.search(r"/periodicals/earthmatters/(\d+)/n(\d+)/", ds.get("pubinfo") or "")
+    if em:
+        return "em", f"v{em.group(1)}n{em.group(2)}"
     m = re.search(r"/periodicals/nmg/(\d+)/n(\d+)/", ds.get("pubinfo") or "")
     pages = re.search(r"\bpp?\.\s*(\d+)", ds.get("citation") or "")
     if m and pages:
@@ -2400,6 +2591,34 @@ def link_supplement(inv, pub_rid, dataset_url, dry_run=False):
     return inv._edit_in_place(pub_rid, mutate)
 
 
+def link_existing_dataset(inv, dataset_hit, args):
+    """A dataset imported before its publication was (e.g. a Lite Geology issue imported
+    later): link the publication to it, once both are in."""
+    ds_url = f"{inv.base}/records/{dataset_hit['id']}"
+    rel = next((r for r in dataset_hit["metadata"].get("related_identifiers") or []
+                if (r.get("relation_type") or {}).get("id") == "issupplementto"), None)
+    if not rel:
+        return
+    target = dataset_publication({"pubinfo": rel["identifier"] if rel.get("scheme") == "url" else "",
+                                  "citation": "", "pub_doi": rel["identifier"] if rel.get("scheme") == "doi" else None})
+    if not target or target[0] not in SERIES:
+        return
+    try:
+        url = pub_url(*target)
+        doi = nmg_article(target[1])["doi"] if target[0] == "nmg" else None
+        pub_hit = inv.find_imported(url, doi=doi)
+    except (KeyError, LookupFailed, RuntimeError):
+        return
+    if not pub_hit or any(r.get("identifier") == ds_url for r in pub_hit["metadata"].get("related_identifiers") or []):
+        return
+    label = f"{SERIES[target[0]]['name']} {target[1]}"
+    if args.dry_run:
+        print(f"    would link from {label} ({inv.base}/records/{pub_hit['id']})")
+        return
+    ok, msg = link_supplement(inv, pub_hit["id"], ds_url)
+    print(f"    linked from {label}" if ok else f"    ! link from {label}: {msg}")
+
+
 def import_datasets(inv, args):
     """Every Data Repository entry not yet in the repository. A dataset of a publication in an
     imported series is linked to it (the publication is imported first if it isn't yet, which
@@ -2408,9 +2627,11 @@ def import_datasets(inv, args):
     for rid in list_datasets():
         url = REPOSITORY.format(rid=rid)
         try:
-            if inv and inv.find_imported(url):
+            existing = inv.find_imported(url) if inv else None
+            if existing:
                 print(f"= dataset {rid}: already imported")
                 totals["already imported"] += 1
+                link_existing_dataset(inv, existing, args)
                 continue
             ds = fetch_dataset(rid)
         except Exception as e:  # noqa: BLE001
@@ -3432,7 +3653,7 @@ def import_one(inv, series_key, number, args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm",
+    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm,ar,lg,em",
                     help=f"comma-separated series to import ({', '.join(SERIES)})")
     ap.add_argument("--count", type=int, default=20, help="publications to sample per series")
     ap.add_argument("--numbers", help="specific numbers instead of a sample (needs a single --series)")

@@ -445,7 +445,8 @@ kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fiel
 
 `scripts/seed_geoinfo.py` imports New Mexico Bureau of Geology publications from
 [GeoInfo](https://geoinfo.nmt.edu/publications/): Open-file Reports, Bulletins, Circulars,
-Memoirs, Open-file Geologic Maps, the GM map series and the journal New Mexico Geology (see
+Memoirs, Open-file Geologic Maps, the GM map series, the water reports, Resource Maps, Argon
+reports, the journal New Mexico Geology and the magazines Lite Geology and Earth Matters (see
 below). Per publication it records title,
 authors, year, abstract (or a generated description from catalog metadata), DOI, the custom
 fields above, the cover or map image (as the record's preview), the bookstore order link and
@@ -492,6 +493,24 @@ from the PDF text). A Resource Map of the whole state ("... of New Mexico", no s
 named, small scale) gets New Mexico's outline as its region. They are in the default
 `--series`, so a full import includes them.
 
+### Argon reports and magazines
+
+`--series ar,lg,em` imports:
+
+- the Open-file Argon Reports (20, 2003-2011, from the argon lab's detail pages): 40Ar/39Ar
+  data reports. A byline "prepared by <lab staff> for <researchers>" gives the lab staff as
+  authors and the researchers as contributors (role `researcher`);
+- Lite Geology (one record per issue, 1992 to today, from the back-issue list): titled
+  "Lite Geology N: theme", the issue's articles (with pages) as the table of contents, and
+  each article author once as a creator (initials and full names of one person merged);
+- New Mexico Earth Matters (one record per issue, `vXnY`): titled after the issue's feature
+  article, its authors as creators.
+
+Both magazines carry `journal:journal` (title, issue, and volume for Earth Matters), so they
+sort by issue on their series pages. A Data Repository dataset of an issue (Lite Geology 40
+and 45, Earth Matters v18n1) is linked to it by the next `--datasets` run. They are in the
+default `--series`.
+
 ### Data Repository datasets
 
 `--datasets` goes through every entry of the GeoInfo Data Repository (26 in 2026) and imports
@@ -503,8 +522,7 @@ that is imported; this catches the rest:
   Mexico Geology issue link plus first page an article) is linked to it, both ways. If the
   publication isn't imported yet, it is imported first, which brings the dataset in when the
   publication's page names it;
-- a dataset of a publication outside the imported series (Lite Geology, Earth Matters, Resource
-  Maps, or an article without a DOI yet) is imported on its own: titled after the publication,
+- a dataset of a publication outside the imported series (an article without a DOI yet) is imported on its own: titled after the publication,
   with its authors, its citation, a link to it (DOI, else its GeoInfo link) and the counties
   the title and description name.
 
