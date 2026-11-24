@@ -64,6 +64,15 @@ def available():
     return ids
 
 
+def read_cover(recid):
+    """The rendered cover's JPEG bytes, or None."""
+    try:
+        with _storage(_url(recid)).open("rb") as fp:
+            return fp.read()
+    except (FileNotFoundError, OSError):
+        return None
+
+
 def url_for_cover(recid):
     return f"/api/nmbgmr/cover/{recid}.jpg"
 
