@@ -141,6 +141,12 @@ New custom fields need the record index mapping updated after the deploy, as for
 kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fields init
 ```
 
+## Demo
+
+`scripts/seed_photoarchive.py --demo` imports a 47-item sample (37 photos, 10 documents)
+shipped in `scripts/photoarchive_demo/`: its export rows and the files the archive offers
+anonymously. No API key or file copy needed; see that folder's README.
+
 ## Running it
 
 1. **Export metadata.** On photoarchive.nmt.edu, search with the type filter (Photo, then
