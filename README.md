@@ -44,6 +44,8 @@ scripts/
   deploy.sh           build the image, set image_tag, terraform apply
   build_image.sh      Cloud Build image build (prints the tag)
   seed_geoinfo.py     GeoInfo importer and maintenance modes (see Sample data from GeoInfo)
+  seed_photoarchive.py  Photo & Document Archive (photoarchive.nmt.edu) importer
+                      (docs/photoarchive-migration.md); tests in scripts/tests/
   run_import_job.sh   run seed_geoinfo.py in the cluster as a Kubernetes Job
   parity_check.py     GeoInfo vs Invenio comparison as an interactive HTML report
   edit_progress.py    progress, rate and time left of a running in-place edit (--tidy-metadata, ...)
@@ -56,7 +58,7 @@ scripts/
   docs_screenshots.js regenerate the guide's screenshots (image/app_data/guide/screenshots/README.md)
 image/app_data/guide/ staff guide (Bureau workflows on InvenioRDM), served at /help/guide;
                       screenshots/ holds the generated images and shots.json, the list that produces them
-docs/                 demo presentation outline
+docs/                 demo presentation outline; photoarchive-migration.md (field mapping, plan)
 ```
 
 The platform and app layers are separate stacks on purpose: the Kubernetes and Helm
