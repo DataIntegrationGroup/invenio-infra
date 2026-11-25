@@ -103,6 +103,11 @@ resource "helm_release" "invenio" {
           var.contact_email == "" ? {} : {
             INVENIO_OAISERVER_ADMIN_EMAILS = jsonencode([var.contact_email])
           },
+          # PostHog web analytics (image/templates/nmbgmr/analytics.html).
+          var.posthog_api_key == "" ? {} : {
+            INVENIO_POSTHOG_API_KEY = var.posthog_api_key
+            INVENIO_POSTHOG_HOST    = var.posthog_host
+          },
           # "Ask the library" settings (ask.tf).
           local.ask_config,
           # Bookstore admin page (lightspeed.tf).

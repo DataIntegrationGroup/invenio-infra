@@ -52,6 +52,18 @@ variable "contact_email" {
   default     = "data-services-nmbg@nmt.edu"
 }
 
+variable "posthog_api_key" {
+  description = "PostHog project API key (phc_...) for web analytics. Public by design (it can only send events). Empty disables analytics."
+  type        = string
+  default     = ""
+}
+
+variable "posthog_host" {
+  description = "PostHog ingestion host. The image's CSP allows the US cloud; using the EU cloud also needs the CSP hosts in image/invenio.cfg changed."
+  type        = string
+  default     = "https://us.i.posthog.com"
+}
+
 variable "ask_enabled" {
   description = "\"Ask the library\" (/ask): Gemini on Vertex AI answers questions from the publications. Enables the Vertex AI API and lets the Invenio pods call it."
   type        = bool
