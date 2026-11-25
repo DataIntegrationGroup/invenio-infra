@@ -21,14 +21,16 @@ where it can be recognized.</p>
 <h2>Site analytics</h2>
 <p>To see which pages and features are used, the repository sends page views and clicks to PostHog, an analytics
 service. These events carry the page address, the referring page, and your browser, device type and approximate
-location (derived from your IP address). They are not linked to your account, no cookies or other identifiers are
-stored in your browser for them, and they are not sent if your browser asks sites not to track you (Do Not
-Track).</p>
+location (derived from your IP address), and a random identifier so that repeat visits can be counted (see
+Cookies). They are not linked to your account or your name and email address, and they are not sent if your
+browser asks sites not to track you (Do Not Track).</p>
 
 <h2>Cookies</h2>
 <p>The repository sets cookies needed for it to work: a session cookie, a security (CSRF) token, and your language
-choice. It does not use advertising or third-party tracking cookies. If you block cookies you can still search and
-download, but you cannot log in.</p>
+choice. For site analytics it also sets one cookie of its own, holding a random identifier that lets us count
+unique and returning visitors; it does not contain your name, email or account, and it is not shared with
+other sites. The repository does not use advertising or third-party cookies. If you block cookies you can still
+search and download (you are then counted as a new visitor on each visit), but you cannot log in.</p>
 
 <h2>Accounts</h2>
 <p>If you create an account or log in (for example to deposit a publication or dataset), we keep your email address,
