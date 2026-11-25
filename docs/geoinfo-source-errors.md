@@ -15,6 +15,7 @@ form was chosen from how the person is credited everywhere else (record counts, 
 |---|---|---|---|
 | OF-GM 139 | Title says *Rogers Ruins quadrangle, **Cibola** County* | **Otero** County | The map's own report ("Rogers Ruins Quadrangle, Otero County") and its footprint in the map portal (Timberon, Sacramento Mountains) |
 | RM-12 | Byline scale "1:1,000,**00**" | 1:1,000,000 | Statewide Landsat photomap, the same scale as the other statewide Resource Maps |
+| Mineral Symposium 2012.468 | Authors "W. W., **Jr Atkinson** and Sherman P. Marsh" | Atkinson, W. W., Jr.; Marsh, Sherman P. | The "Jr" sits between the initials and the surname, so the byline read as two people "W., W." and "Atkinson, Jr" |
 | Scenic Trip 16 | Bookstore list byline "Lozinsky**.** R. P.; Harrison, ..." | Lozinsky, R. P. | A period for the comma split the name into "Lozinsky" and "R. P." |
 | Isochron/West 12.5 | Authors "Taggart, J.E**'** Brookins, D.G." | Taggart, J.E.; Brookins, D.G. | An apostrophe for the semicolon |
 | Isochron/West 47.12 | Authors "M.J. Aldrich **JR.**" | Aldrich, M.J., Jr. | The suffix read as a surname |

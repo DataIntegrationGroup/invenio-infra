@@ -312,6 +312,8 @@ SOURCE_CORRECTIONS = {
     ("ofr", "275"): {"creators": [
         {"person_or_org": {"type": "organizational", "name": "GeoChem Laboratories, Inc."}},
         {"person_or_org": {"type": "organizational", "name": "Core Laboratories, Inc."}}]},
+    # Mineral Symposium list byline "W. W., Jr Atkinson and Sherman P. Marsh" (suffix inside).
+    ("nmms", "2012.468"): {"authors": "Atkinson, W. W., Jr.; Marsh, Sherman P."},
     ("st", "16"): {
         # The bookstore list reads "Lozinsky. R. P.; Harrison, ..." (a period for the comma).
         "authors": "Lozinsky, R. P.; Harrison, R. W.; Lekson, S. H.",
