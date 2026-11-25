@@ -178,3 +178,19 @@ def test_local_files_match_on_original_filename_then_resource_id(tmp_path):
     local = pa.LocalFiles(tmp_path)
     assert local.find(row(**{"Original filename": "p-02315.jpg"})).name == "P-02315.JPG"
     assert local.find(row(**{"Resource ID(s)": "983", "Original filename": "gone.pdf"})).name == "983_original.pdf"
+
+
+def test_demo_screen_copy_keeps_the_original_name_and_becomes_the_thumbnail(tmp_path):
+    (tmp_path / "25_scr_RS25_p-03023.jpg").write_bytes(b"jpeg")
+    files, thumb = pa.plan_files(row(**{"Original filename": "p-03023.tif"}), local=pa.LocalFiles(tmp_path))
+    assert [(f["key"], f["description"], f["preview"]) for f in files] == \
+        [("p-03023_screen.jpg", "Screen-size copy", True)]
+    assert thumb() == b"jpeg"
+
+
+@pytest.mark.skipif(not (pa.DEMO_DIR / "demo.csv").exists(), reason="demo sample not added yet")
+def test_demo_sample_ships_files_for_every_row():
+    demo = pa.read_export(str(pa.DEMO_DIR / "demo.csv"))
+    local = pa.LocalFiles(pa.DEMO_DIR / "files")
+    assert demo and all(local.find(r) for r in demo)
+    assert all(r["Access"] == "Open" for r in demo)

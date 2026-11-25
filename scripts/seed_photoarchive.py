@@ -70,6 +70,9 @@ ARCHIVE = "https://photoarchive.nmt.edu"
 VIEW_URL = ARCHIVE + "/pages/view.php?ref={ref}"
 PUBLISHER = geo.PUBLISHER
 ARCHIVE_NAME = "NMBGMR Photo & Document Archive"
+# A hand-picked sample (open access, dated, mapped) with the files the archive offers
+# anonymously, for a demo import without an API key: --demo.
+DEMO_DIR = Path(__file__).resolve().parent / "photoarchive_demo"
 
 # Before the earliest dated item in the archive (~1872); the end is the year the item was
 # entered. Used when the archive gives no usable date ("Unknown", "Pre 1998", blank).
@@ -656,8 +659,17 @@ def plan_files(row, rs=None, local=None):
     if local:
         p = local.find(row)
         if p:
-            files.append({"key": safe_key(p.name, key), "description": "Archive original",
-                          "fetch": p.read_bytes, "preview": p.suffix.lower() not in (".tif", ".tiff")})
+            suffix = p.suffix.lower()
+            # Demo files are named <ref>_<size>_<name> (scripts/photoarchive_demo): a screen or
+            # print-size copy keeps the original's name with a suffix saying so.
+            copy = re.match(rf"{ref}_(scr|lpr)_", p.name)
+            name = Path(key).stem + ("_screen" if copy and copy.group(1) == "scr" else "_print" if copy else "") + suffix
+            files.append({"key": safe_key(name, key),
+                          "description": "Screen-size copy" if copy and copy.group(1) == "scr"
+                          else "Low-resolution print copy" if copy else "Archive original",
+                          "fetch": p.read_bytes, "preview": suffix not in (".tif", ".tiff")})
+            if suffix in (".jpg", ".jpeg") and p.stat().st_size <= 2 * 1024 * 1024:
+                thumb = p.read_bytes  # search-result thumbnail
         return files, thumb
     if not rs:
         return files, thumb
@@ -850,8 +862,11 @@ def stats(rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--export", action="append", required=True,
+    ap.add_argument("--export", action="append",
                     help="ResourceSpace CSV export (repeatable; .csv or .csv.gz)")
+    ap.add_argument("--demo", action="store_true",
+                    help=f"import the demo sample in {DEMO_DIR.relative_to(DEMO_DIR.parents[1])}: "
+                         "metadata and the files the archive offers anonymously; no API key needed")
     ap.add_argument("--types", default="photo,document", help="photo,document (default both)")
     ap.add_argument("--refs", help="only these archive resource IDs, comma-separated")
     ap.add_argument("--limit", type=int, help="stop after this many resources")
@@ -872,6 +887,12 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="print the records as JSON; write nothing")
     args = ap.parse_args()
 
+    if args.demo:
+        args.export = args.export or [str(DEMO_DIR / "demo.csv")]
+        if not args.no_files:
+            args.files_dir = args.files_dir or str(DEMO_DIR / "files")
+    if not args.export:
+        ap.error("--export is required (or --demo)")
     rows = [r for path in args.export for r in read_export(path)]
     wanted = {t.strip() for t in args.types.split(",") if t.strip()}
     skipped = collections.Counter(r.get("Resource type", "?") for r in rows
