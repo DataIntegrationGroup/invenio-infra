@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Parity check: GeoInfo publications vs the Invenio repository, as an interactive HTML report.
 
-Lists every publication in the GeoInfo series indexes (Open-file Reports, Bulletins,
-Circulars, Memoirs, Open-file Geologic Maps, Geologic Maps), reads every record from the
-Invenio REST API, matches them (GeoInfo URL stored as an identifier, else series + number)
-and checks:
+Lists every publication GeoInfo has in each series the importer covers: the numbered series
+from their indexes (Open-file Reports, Bulletins, Circulars, Memoirs, Open-file and GM
+Geologic Maps, water reports, Resource Maps, Argon reports, Scenic Trips, Decision-Makers
+guides), and the rest from the importer's own lists (New Mexico Geology articles, Lite
+Geology and Earth Matters issues, Isochron/West papers, Mineral Symposium abstracts). It
+reads every record from the Invenio REST API, matches them (GeoInfo URL stored as an
+identifier, else series + number) and checks:
 
     missing      on GeoInfo, not in Invenio
     duplicate    more than one Invenio record for one publication
@@ -13,7 +16,10 @@ and checks:
     year         publication years differ; "undated" when Invenio has a year range
     authors      different author surnames
     no_files     GeoInfo offers a download, Invenio has no files
-    doi          DOI on GeoInfo missing or different in Invenio          (--deep)
+    doi          DOI on GeoInfo missing or different in Invenio (--deep; always for the
+                 journal and symposium, whose lists carry the DOI)
+    unlisted     a Bulletin, Circular or Memoir page GeoInfo has but its index omits (out of
+                 print, no download), and whether Invenio has it            (--unlisted)
     files        number of files differs (GeoInfo vs Invenio, not counting covers) (--deep)
     no_region    not on the map (no region of interest); informational
 
@@ -102,6 +108,61 @@ def crawl_index(series_key):
         start += s.get("step", 50)
 
 
+def list_source(series_key):
+    """Series without a numbered index (journal, magazines, Isochron/West, Mineral Symposium):
+    every item from the importer's own list, in the shape crawl_index returns, plus its DOI
+    where the list has one."""
+    if series_key == "nmg":
+        items = geo.nmg_articles()
+    elif series_key == "iw":
+        items = geo.iw_articles()
+    elif series_key == "nmms":
+        items = geo.nmms_abstracts()
+    elif geo.SERIES[series_key].get("magazine"):
+        # The issue's title and authors are put together from its articles, as on import.
+        items = {n: geo.fetch_magazine_issue(series_key, n) for n in geo.magazine_issues(series_key)}
+    else:
+        raise ValueError(f"{series_key}: no list")
+    out = {}
+    for number, a in items.items():
+        url = a.get("url") or a.get("pdf")
+        out[number] = {"number": number, "title": a.get("title") or "", "authors": a.get("authors") or "",
+                       "year": a.get("year"), "free": bool(a.get("pdf") or a.get("files")), "url": url,
+                       "doi": a.get("doi")}
+    print(f"  {series_key} list: {len(out)}", file=sys.stderr)
+    return out
+
+
+def source_index(series_key):
+    return crawl_index(series_key) if geo.SERIES[series_key].get("index") else list_source(series_key)
+
+
+# Series whose GeoInfo index lists only what's for sale or downloadable: their out-of-print
+# numbers still have a page at the details URL (Bulletin 1, 1909: "Out of Print").
+UNLISTED_SERIES = ("bulletin", "circular", "memoir")
+
+
+def unlisted_pages(series_key, index):
+    """Numbers from 1 to the index's highest that the index omits but GeoInfo has a page for:
+    {number: index-shaped entry}. One request a number (a 404 means no such publication)."""
+    nums = [int(m.group()) for n in index for m in [re.match(r"\d+", n)] if m]
+    out = {}
+    for n in range(1, max(nums or [0]) + 1):
+        if str(n) in index:
+            continue
+        url = geo.SERIES[series_key]["details"].format(number=n)
+        try:
+            page = geo.fetch_page(url)
+        except Exception:  # noqa: BLE001 - 404: no publication with this number
+            continue
+        parsed = geo.parse_monograph(str(n), page)
+        out[str(n)] = {"number": str(n), "title": parsed.get("title") or "", "authors": parsed.get("authors") or "",
+                       "year": parsed.get("year"), "free": bool(geo.parse_files(page)), "url": url,
+                       "unlisted": True}
+    print(f"  {series_key}: {len(out)} pages not in the index", file=sys.stderr)
+    return out
+
+
 def load_cache(path):
     try:
         with open(path) as fp:
@@ -120,11 +181,16 @@ def save_cache(path, cache):
 def deep_details(series_key, pub, cache, refresh, cache_path):
     """Title, year, authors, DOI and file list from the publication's own page (cached)."""
     url = pub["url"]
+    if not geo.SERIES[series_key].get("index"):
+        # Listed series: the list is the source; their URLs are often PDFs, not pages.
+        return {"title": pub["title"], "year": pub["year"], "authors": pub["authors"], "doi": pub.get("doi"),
+                "files": []}
     if url in cache and not refresh:
         return cache[url]
     try:
         page = fetch(url)
-        parsed = (geo.parse_ofr if series_key in ("ofr", "ofgm") else geo.parse_monograph)(pub["number"], page)
+        parser = {"water": geo.parse_water, "argon": geo.parse_argon}.get(geo.SERIES[series_key].get("parser"))
+        parsed = (parser or (geo.parse_ofr if series_key in ("ofr", "ofgm") else geo.parse_monograph))(pub["number"], page)
         d = {
             "title": parsed.get("title"),
             "year": parsed.get("year"),
@@ -179,6 +245,9 @@ def summarize_record(h, base):
         "title": md.get("title") or "",
         "date": md.get("publication_date") or "",
         "authors": [((c.get("person_or_org") or {}).get("name") or "") for c in md.get("creators") or []],
+        # Contributors too: GeoInfo's bylines include people the importer files as contributors
+        # (an Argon report's requesters, Isochron/West editors).
+        "contributors": [((c.get("person_or_org") or {}).get("name") or "") for c in md.get("contributors") or []],
         "series": cf.get("nmbgmr:series"),
         "number": cf.get("nmbgmr:number"),
         "doi": ((h.get("pids") or {}).get("doi") or {}).get("identifier"),
@@ -246,6 +315,9 @@ def compare(series_key, gi, recs, deep):
     """Issues for one GeoInfo publication and its Invenio record(s)."""
     issues = []
     if not recs:
+        if gi.get("unlisted"):
+            return [{"code": "unlisted", "level": "warn",
+                     "msg": "Not in Invenio; GeoInfo has a page but leaves it out of the index (out of print)"}]
         return [{"code": "missing", "level": "error", "msg": "Not in Invenio"}]
     if len(recs) > 1:
         issues.append({"code": "duplicate", "level": "error",
@@ -266,10 +338,18 @@ def compare(series_key, gi, recs, deep):
                        "msg": f"Year: GeoInfo {where} {g_year}, Invenio {r['date'][:4]}"
                        + ("" if deep else " (the index can list a reprint year; --deep reads the page)")})
     miss, extra = author_gaps((deep or {}).get("authors") or gi["authors"], r["authors"])
+    if miss:  # named on GeoInfo, credited in Invenio as a contributor: not a gap
+        listed = f" {_fold(' '.join(r.get('contributors') or []))} "
+        miss = [x for x in miss if f" {x} " not in listed]
     if (miss or extra) and (gi["authors"] or (deep or {}).get("authors")):
         issues.append({"code": "authors", "level": "warn", "msg": "Authors differ"
                        + (f"; not in Invenio: {', '.join(miss)}" if miss else "")
                        + (f"; only in Invenio: {', '.join(extra)}" if extra else "")})
+    if gi.get("doi") and not deep and (r["doi"] or "").lower() != gi["doi"].lower():
+        issues.append({"code": "doi", "level": "warn", "msg": f"DOI: GeoInfo {gi['doi']}, Invenio {r['doi'] or 'none'}"})
+    if gi.get("unlisted"):
+        issues.append({"code": "unlisted", "level": "info",
+                       "msg": "GeoInfo has a page for it but leaves it out of the series index"})
     i_files = [f for f in r["files"] if not is_cover(f["name"])]
     if gi["free"] and not i_files:
         issues.append({"code": "no_files", "level": "error", "msg": "GeoInfo has a download; Invenio has no files"})
@@ -321,6 +401,7 @@ CAUSES = {
     "no_place": "No county or quadrangle found to place it",
     "not_geoinfo": "Created in Invenio (not a GeoInfo series)",
     "page_unread": "GeoInfo page couldn't be read",
+    "out_of_print": "Out of print: GeoInfo's index omits it, so the import never saw it",
 }
 
 
@@ -353,10 +434,17 @@ def explain(issue, ctx):
     def put(cause, why):
         issue["cause"], issue["why"] = cause, why
 
-    if code == "missing":
+    if code == "unlisted":
+        if not ctx["rec"]:
+            put("out_of_print", "GeoInfo lists the series by number from its bookstore index, which leaves out "
+                "out-of-print numbers with no download; the page still exists. The importer follows the index, "
+                "so it never imported it. It could come in as a record without files.")
+        else:
+            put("out_of_print", "Imported, though GeoInfo's index leaves it out.")
+    elif code == "missing":
         if ctx["number"] not in ctx["sample200"] and ctx["series_size"] > 200:
             put("not_sampled", f"Earlier imports used --count 200, which takes an evenly spaced 200 of the "
-                f"{ctx['series_size']} {ctx['series']}s; this one wasn't among them. "
+                f"{ctx['series_size']} {geo.plural(ctx['key'])}; this one wasn't among them. "
                 "scripts/run_import_job.sh --count 10000 imports it.")
         else:
             put("import_failed", "It was in the import sample, so the import of this publication failed or was "
@@ -482,14 +570,17 @@ def explain(issue, ctx):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    # The journal (nmg) has no numbered index pages to compare against; see seed_geoinfo.py.
-    report_series = [k for k, v in geo.SERIES.items() if not v.get("journal")]
+    # Every series the importer covers: numbered indexes, or the importer's lists (source_index).
+    report_series = list(geo.SERIES)
     ap.add_argument("--series", default=",".join(report_series), help="comma-separated: " + ",".join(report_series))
     ap.add_argument("--deep", action="store_true", help="also read each publication page (DOIs, file lists)")
     ap.add_argument("--refresh", action="store_true", help="--deep: re-read pages already in the cache")
     ap.add_argument("--cache", default=".parity-cache.json", help="--deep page cache (default %(default)s)")
     ap.add_argument("--out", default="parity-report.html")
     ap.add_argument("--json", help="also write the raw results as JSON")
+    ap.add_argument("--unlisted", action="store_true",
+                    help="also look for Bulletin/Circular/Memoir pages the indexes omit (one request a number; "
+                         "on with --deep)")
     args = ap.parse_args()
 
     base = os.environ.get("INVENIO_URL")
@@ -506,8 +597,10 @@ def main():
 
     print(f"Invenio: {base}", file=sys.stderr)
     recs = [summarize_record(h, base) for h in invenio_records(base, token)]
-    by_url, by_num = {}, {}
+    by_url, by_num, by_doi = {}, {}, {}
     for r in recs:
+        if r["doi"]:
+            by_doi.setdefault(r["doi"].lower(), []).append(r)
         if r["geoinfo_url"]:
             by_url.setdefault(r["geoinfo_url"].rstrip("/").lower(), []).append(r)
         key = SERIES_BY_NAME.get(r["series"])
@@ -519,11 +612,14 @@ def main():
     rows, matched_ids, series_summary = [], set(), []
     for key in series:
         name = geo.SERIES[key]["name"]
-        print(f"GeoInfo: {name}s", file=sys.stderr)
-        index = crawl_index(key)
+        print(f"GeoInfo: {geo.plural(key)}", file=sys.stderr)
+        index = source_index(key)
+        if (args.unlisted or args.deep) and key in UNLISTED_SERIES:
+            index.update(unlisted_pages(key, index))
         sample200 = set(geo.sample(list(index), 200))  # what an earlier --count 200 import took
         for i, (number, gi) in enumerate(index.items(), 1):
-            hits = by_url.get(gi["url"].rstrip("/").lower()) or by_num.get((key, number.upper())) or []
+            hits = (by_url.get((gi["url"] or "").rstrip("/").lower()) or by_num.get((key, number.upper()))
+                    or by_doi.get((gi.get("doi") or "").lower()) or [])
             # Same publication under both keys: keep each record once.
             hits = list({r["id"]: r for r in hits + by_num.get((key, number.upper()), [])}.values())
             matched_ids.update(r["id"] for r in hits)
@@ -562,7 +658,8 @@ def main():
             "invenio": len({x["id"] for r in srows for x in r["invenio"]}),
             "matched": sum(1 for r in srows if r["geoinfo"] and r["invenio"]),
             **{c: sum(1 for r in srows if any(i["code"] == c for i in r["issues"]))
-               for c in ("missing", "duplicate", "extra", "title", "year", "authors", "no_files", "doi", "files", "no_region")},
+               for c in ("missing", "duplicate", "extra", "title", "year", "authors", "no_files", "doi", "files",
+                         "no_region", "unlisted")},
         })
     save_cache(args.cache, cache)
 
@@ -706,8 +803,10 @@ TEMPLATE = r"""<!doctype html>
   const D = JSON.parse(document.getElementById("data").textContent);
   const LABEL = { missing: "Missing in Invenio", duplicate: "Duplicate", extra: "Not on GeoInfo", title: "Title differs",
     year: "Year differs", authors: "Authors differ", no_files: "No files", doi: "DOI differs", files: "File count differs",
-    no_region: "Not on map", fetch: "Page not read", invenio_only: "Invenio only", ok: "OK" };
-  const ORDER = ["missing", "duplicate", "no_files", "extra", "title", "year", "authors", "doi", "files", "no_region", "fetch", "invenio_only", "ok"];
+    no_region: "Not on map", fetch: "Page not read", invenio_only: "Invenio only", unlisted: "Out of print (not in index)",
+    ok: "OK" };
+  const ORDER = ["missing", "duplicate", "no_files", "unlisted", "extra", "title", "year", "authors", "doi", "files", "no_region", "fetch",
+    "invenio_only", "ok"];
   const SEV = { error: 3, warn: 2, info: 1 };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const numKey = (n) => { const m = /^(\d+)(.*)$/.exec(String(n || "")); return m ? +m[1] + (m[2] ? 0.001 * m[2].charCodeAt(0) : 0) : 1e9; };
@@ -761,8 +860,9 @@ TEMPLATE = r"""<!doctype html>
   });
 
   // ---- per-series summary
-  const cols = ["missing", "duplicate", "no_files", "extra", "title", "year", "authors", "doi", "files", "no_region"]
-    .filter((c) => D.deep || !["doi", "files"].includes(c));
+  const cols = ["missing", "duplicate", "no_files", "unlisted", "extra", "title", "year", "authors", "doi", "files", "no_region"]
+    .filter((c) => (D.deep || c !== "files") && (c !== "unlisted" || D.series.some((x) => x.unlisted))
+      && (c !== "doi" || D.deep || D.series.some((x) => x.doi)));
   const st = document.getElementById("series");
   st.innerHTML = `<thead><tr><th>Series</th><th class="num">GeoInfo</th><th class="num">Invenio</th><th>Coverage</th>` +
     cols.map((c) => `<th class="num">${esc(LABEL[c])}</th>`).join("") + "</tr></thead><tbody>" +

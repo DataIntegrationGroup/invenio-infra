@@ -596,7 +596,7 @@ before GeoInfo shows their DOIs; in a volume with none on the list, the DOI is r
 article's PDF (an article not yet given one is left out until it has). The one print-only article
 (v35n4.103) is imported without a file and links to GeoInfo's subscription page. Records are
 matched on the DOI, so a re-run never duplicates one even if GeoInfo adds an abstract page.
-`parity_check.py` covers the numbered series only.
+`parity_check.py` covers the journal too, from the same back-issue list (and its DOIs).
 
 Before the first import, deploy the image, then:
 
@@ -658,12 +658,20 @@ your machine while an import is running.
 
 ## Parity check (GeoInfo vs Invenio)
 
-`scripts/parity_check.py` lists every publication in the GeoInfo series indexes, reads all
-Invenio records, matches them (GeoInfo URL identifier, else series + number) and writes an
-interactive HTML report (`parity-report.html`, git-ignored):
+`scripts/parity_check.py` lists every publication GeoInfo has in each series the importer
+covers, reads all Invenio records, matches them (GeoInfo URL identifier, else series + number,
+else DOI) and writes an interactive HTML report (`parity-report.html`, git-ignored). The
+numbered series come from their GeoInfo indexes; New Mexico Geology, Lite Geology, Earth
+Matters, Isochron/West and the Mineral Symposium have no such index, so it uses the importer's
+own lists of them (back issues, all-issues list, the abstracts database's year lists).
 
 - per-series coverage and issue counts: missing, duplicate, not on GeoInfo, title / year /
-  author differences, no files, not on the map (`--deep` adds DOIs and file lists);
+  author differences (contributors count, so an Argon report's requesters or Isochron/West's
+  editors aren't gaps), no files, not on the map; DOIs for the journal and the symposium,
+  whose lists carry them (`--deep` adds DOIs and file lists for the rest);
+- `--unlisted` (on with `--deep`): the Bulletins, Circulars and Memoirs that GeoInfo's
+  by-number indexes leave out (out of print, no download) though their pages exist, probed
+  number by number, and whether Invenio has them;
 - a **reason for every difference**, worked out from the GeoInfo publication page and the
   importer's own rules (outside the `--count` sample vs a failed import, GeoInfo's index and
   page disagreeing, reprint years, misread bylines, spelling variants, files over the size
@@ -674,6 +682,7 @@ interactive HTML report (`parity-report.html`, git-ignored):
 python3 scripts/parity_check.py                  # ~2-4 min (index pages + pages of differing rows)
 python3 scripts/parity_check.py --deep           # every publication page (~25 min first time; cached)
 python3 scripts/parity_check.py --series ofr --out /tmp/ofr.html
+python3 scripts/parity_check.py --series bulletin,circular,memoir --unlisted   # out-of-print numbers too
 ```
 
 GeoInfo pages are fetched at one per second and cached in `.parity-cache.json`.
