@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <!-- Historic Document Archive: a handwritten page with a seal over an older sheet, and a rolled map in front -->
+  <rect width="400" height="400" fill="#4b3d5c"/>
+  <!-- older sheet behind -->
+  <g transform="rotate(-10 200 200)">
+    <rect x="104" y="80" width="186" height="226" fill="#e9dcc6" stroke="#4b3d5c" stroke-width="5"/>
+  </g>
+  <!-- page with folded corner -->
+  <g stroke="#4b3d5c" stroke-width="5" stroke-linejoin="round">
+    <path d="M128 92 H254 L292 130 V300 H128 Z" fill="#fff"/>
+    <path d="M254 92 V130 H292 Z" fill="#d9cfe3"/>
+  </g>
+  <!-- handwriting -->
+  <g fill="none" stroke="#8a7ea0" stroke-width="7" stroke-linecap="round">
+    <path d="M150 132 C166 124 182 138 200 130 S226 128 236 132"/>
+    <path d="M150 164 C170 156 188 172 210 162 S252 160 270 166"/>
+    <path d="M150 196 C168 188 190 204 212 194 S248 192 270 198"/>
+    <path d="M150 228 C170 220 186 236 212 226"/>
+  </g>
+  <circle cx="250" cy="240" r="19" fill="#a33b3b" stroke="#4b3d5c" stroke-width="4"/>
+  <circle cx="250" cy="240" r="8" fill="none" stroke="#e8b4b4" stroke-width="3"/>
+  <!-- rolled map in front -->
+  <g transform="rotate(-8 200 300)" stroke="#4b3d5c" stroke-width="5">
+    <rect x="86" y="276" width="226" height="48" rx="4" fill="#e9dcc6"/>
+    <path d="M120 276 V324 M160 276 V324 M200 276 V324 M240 276 V324 M280 276 V324"
+          stroke="#cbb999" stroke-width="3"/>
+    <ellipse cx="312" cy="300" rx="14" ry="24" fill="#cbb999"/>
+    <ellipse cx="312" cy="300" rx="5" ry="10" fill="#9a8766" stroke-width="3"/>
+  </g>
+</svg>

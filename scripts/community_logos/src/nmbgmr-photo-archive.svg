@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <!-- Photo Archive: two old photo prints, the front one showing a mine headframe on a hill -->
+  <rect width="400" height="400" fill="#6b4a2e"/>
+  <!-- back print -->
+  <g transform="rotate(-9 200 200)">
+    <rect x="86" y="92" width="228" height="196" fill="#e9dcc6" stroke="#6b4a2e" stroke-width="5"/>
+  </g>
+  <!-- front print: white border, sepia picture -->
+  <g transform="rotate(5 200 210)">
+    <rect x="78" y="112" width="244" height="208" fill="#fff" stroke="#6b4a2e" stroke-width="5"/>
+    <rect x="96" y="128" width="208" height="152" fill="#e2c9a4"/>
+    <!-- hills -->
+    <path d="M96 248 C140 214 176 220 206 236 C236 252 266 232 304 222 V280 H96 Z" fill="#a9825a"/>
+    <path d="M96 262 C150 246 210 258 304 250 V280 H96 Z" fill="#8a6440"/>
+    <!-- headframe -->
+    <g fill="none" stroke="#4a3220" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M176 238 L196 160 L216 238"/>
+      <path d="M182 214 H210 M188 188 H204"/>
+      <path d="M196 160 L236 232"/>
+    </g>
+    <circle cx="196" cy="162" r="9" fill="#4a3220"/>
+    <!-- sun -->
+    <circle cx="268" cy="160" r="14" fill="#f3e6cf"/>
+  </g>
+</svg>
