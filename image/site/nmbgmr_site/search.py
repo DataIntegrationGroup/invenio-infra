@@ -12,8 +12,14 @@ ROI_FIELD = "custom_fields.nmbgmr:region_of_interest"
 PRECISION_FIELD = "custom_fields.nmbgmr:region_precision"
 SERIES_FIELD = "custom_fields.nmbgmr:series"
 DATE_FIELD = "metadata.publication_date_range"
+RESOURCE_TYPE_FIELD = "metadata.resource_type.id"
 RELATIONS = ("intersects", "within")
 PRECISIONS = ("all", "footprint")
+# Map layers: publications (mapped footprints and county-level regions) and the Photo &
+# Document Archive's items, which are located by a point (region_precision "point", a small
+# square around it: scripts/seed_photoarchive.py). Archive photos are image-photo records;
+# everything else with a point is an archive document.
+LAYERS = ("publications", "photos", "documents")
 
 
 class BBoxError(ValueError):
@@ -64,6 +70,37 @@ def precision_filter(precision):
     if precision == "footprint":
         return ~dsl.Q("term", **{PRECISION_FIELD: "county"})
     return None
+
+
+def parse_layers(value):
+    """``"publications,photos"`` -> a tuple of known layer names (at least one)."""
+    layers = tuple(dict.fromkeys(v.strip() for v in str(value).split(",") if v.strip()))
+    unknown = [v for v in layers if v not in LAYERS]
+    if unknown or not layers:
+        raise BBoxError(f"layers must be one or more of: {', '.join(LAYERS)}")
+    return layers
+
+
+def layer_filter(layers, series=None):
+    """Records in any of ``layers``. ``series`` narrows the publications layer only (archive
+    items have no series)."""
+    point = dsl.Q("term", **{PRECISION_FIELD: "point"})
+    photo = dsl.Q("term", **{RESOURCE_TYPE_FIELD: "image-photo"})
+    clauses = []
+    if "publications" in layers:
+        clauses.append(~point & series_filter(series) if series else ~point)
+    if "photos" in layers:
+        clauses.append(point & photo)
+    if "documents" in layers:
+        clauses.append(point & ~photo)
+    return dsl.Q("bool", should=clauses, minimum_should_match=1)
+
+
+def layer_of(precision, resource_type_id):
+    """Which map layer a hit belongs to."""
+    if precision != "point":
+        return "publications"
+    return "photos" if resource_type_id == "image-photo" else "documents"
 
 
 def series_filter(series):

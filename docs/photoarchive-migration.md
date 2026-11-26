@@ -131,6 +131,14 @@ The mapping is cautious, and **the archivist should confirm it before the import
   the record's additional details.
 - `nmbgmr:region_precision` accepts `point`. Map search's "footprint" filter only leaves out
   `county`, so points are included.
+
+Map search (`image/site/nmbgmr_site`): archive items are their own layers, **Photos** and
+**Documents**, off until their chips are pressed, so the page stays publication-first. They are
+drawn as dots in the archive logos' colours, clustered when zoomed out (click a cluster to zoom
+in), with the archive thumbnail in the results list and the hover popup. The API takes
+`layers=publications,photos,documents`; archive items are the `point` records, photos the
+`image-photo` ones, and the series chips narrow only the publications layer. Without `layers`
+the API behaves as before.
 - Commodity and Mining district facets on the search page (hidden when empty, so they show up
   only once archive records are in a result).
 

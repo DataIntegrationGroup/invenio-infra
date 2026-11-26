@@ -5,7 +5,10 @@
     "export" per tile), and records drawn from GeoJSON: footprints colored by series.
     Reports without a mapped footprint have a county-level region (the outline of the
     counties they cover): listed with an "approximate" label and outlined only on hover,
-    so they don't bury the real footprints. The series chips are both legend and filter. -#}
+    so they don't bury the real footprints. The series chips are both legend and filter.
+    Photo & Document Archive items (layers "photos" and "documents", off until their chips
+    are pressed) are located by a point: drawn as dots, clustered when zoomed out, with the
+    archive's thumbnail in the list and the hover popup. -#}
 {%- extends "invenio_app_rdm/page.html" %}
 {%- set title = _("Map search") %}
 {%- set series_names = config.get("NMBGMR_SERIES", []) | reject("equalto", "Other") | list %}
@@ -24,6 +27,12 @@
     border-radius: 999px; background: #fff; cursor: pointer; font: inherit; color: #3b2a25; }
   .nmbgmr-mapsearch .sw { width: .8rem; height: .8rem; border-radius: 2px; display: inline-block; flex: none; }
   .nmbgmr-mapsearch .chip[aria-pressed="false"] { opacity: .45; }
+  .nmbgmr-mapsearch .chips .sep { width: 1px; align-self: stretch; background: #d9c3b8; margin: 0 .2rem; }
+  .nmbgmr-mapsearch .dot { width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; flex: none; border: 2px solid; }
+  .nmbgmr-mapsearch .result .thumb { float: right; width: 56px; height: 56px; object-fit: cover; margin: 0 0 .3rem .5rem;
+    border-radius: 3px; background: #f2e8e1; }
+  .nmbgmr-mapsearch .result::after { content: ""; display: block; clear: both; }
+  .nmbgmr-mapsearch .maplibregl-popup-content img { display: block; max-width: 100%; max-height: 9rem; margin-bottom: .3rem; border-radius: 3px; }
   .nmbgmr-mapsearch .years input { width: 5.2rem; padding: .3rem .4rem; border: 1px solid #d9c3b8; border-radius: 4px; }
   .nmbgmr-mapsearch .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; }
   @media (max-width: 991px) { .nmbgmr-mapsearch .layout { grid-template-columns: 1fr; } }
@@ -50,7 +59,7 @@
 
 <div class="ui container nmbgmr-mapsearch">
   <h1 class="ui header">{{ _("Map search") }}</h1>
-  <p>{{ _("Find publications and data by location. Draw an area, or search the current map view; records whose region touches it are listed and outlined on the map. Reports without a mapped footprint are located by the counties they cover (approximate).") }}</p>
+  <p>{{ _("Find publications and data by location. Draw an area, or search the current map view; records whose region touches it are listed and outlined on the map. Reports without a mapped footprint are located by the counties they cover (approximate). Turn on Photos or Documents to add the Photo & Document Archive's historic photographs and documents, located by a point.") }}</p>
 
   <form class="controls" id="ms-form" role="search">
     <div class="ui action input">
@@ -67,7 +76,7 @@
   </form>
 
   <div class="filters">
-    <div class="chips" id="ms-series" role="group" aria-label="{{ _('Series (click to show or hide)') }}"></div>
+    <div class="chips" id="ms-series" role="group" aria-label="{{ _('Series and archive layers (click to show or hide)') }}"></div>
     <span class="years">
       <label for="ms-from">{{ _("Years") }}</label>
       <input type="number" id="ms-from" min="1900" max="2100" placeholder="{{ _('from') }}" aria-label="{{ _('From year') }}">
@@ -117,13 +126,21 @@
   const PALETTE = ["#22a5ad", "#e0603f", "#9a7fd1", "#e3b23c", "#5fb848", "#e0457b"];  // bright: read on imagery
   const COLOR = {}; SERIES.forEach((s, i) => { COLOR[s] = PALETTE[i % PALETTE.length]; });
   const OTHER = "#f2e8e1";
-  const colorOf = (h) => COLOR[h.series] || OTHER;
+  // Photo & Document Archive layers: off by default; fill and outline from the communities' logos.
+  const ARCHIVE = [
+    { key: "photos", label: {{ _("Photos") | tojson }}, color: "#f4e6cc", stroke: "#6b4a2e" },
+    { key: "documents", label: {{ _("Documents") | tojson }}, color: "#cdbfe0", stroke: "#4b3d5c" },
+  ];
+  const ARCHIVE_BY = Object.fromEntries(ARCHIVE.map((a) => [a.key, a]));
+  const isPoint = (h) => h.region_precision === "point";
+  const colorOf = (h) => (ARCHIVE_BY[h.layer] ? ARCHIVE_BY[h.layer].stroke : COLOR[h.series] || OTHER);
   const T = {
     searching: {{ _('Searching…') | tojson }}, failed: {{ _('Search failed:') | tojson }},
     record: {{ _('record') | tojson }}, records: {{ _('records') | tojson }}, showing: {{ _('showing') | tojson }},
     within: {{ _('entirely inside the area') | tojson }}, touching: {{ _('touching the area') | tojson }},
     anyRegion: {{ _('with a mapped or county-level region') | tojson }}, footprint: {{ _('with a mapped footprint') | tojson }},
-    noSeries: {{ _('Choose at least one series.') | tojson }}, county: {{ _('county-level') | tojson }},
+    noSeries: {{ _('Choose at least one series, Photos or Documents.') | tojson }}, county: {{ _('county-level') | tojson }},
+    cluster: {{ _('archive items here; click to zoom in') | tojson }},
     countyTip: {{ _('Located by the counties it covers, not a mapped footprint') | tojson }},
     place: {{ _('What do we know about this place?') | tojson }},
   };
@@ -152,6 +169,8 @@
         nm: { type: "geojson", data: { type: "Feature", geometry: { type: "LineString", coordinates: NM } } },
         footprints: { type: "geojson", data: empty, promoteId: "id" },
         approx: { type: "geojson", data: empty },
+        points: { type: "geojson", data: empty, cluster: true, clusterRadius: 36, clusterMaxZoom: 13 },
+        pointHover: { type: "geojson", data: empty },
         area: { type: "geojson", data: empty },
       },
       layers: [
@@ -171,6 +190,14 @@
         { id: "approx-fill", type: "fill", source: "approx", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.15 } },
         { id: "approx-line", type: "line", source: "approx",
           paint: { "line-color": ["get", "color"], "line-width": 2.5, "line-dasharray": [3, 2] } },
+        { id: "pt-cluster", type: "circle", source: "points", filter: ["has", "point_count"],
+          paint: { "circle-color": "#3b2a25", "circle-opacity": 0.8, "circle-stroke-color": "#f4e6cc", "circle-stroke-width": 2,
+                   "circle-radius": ["step", ["get", "point_count"], 9, 10, 13, 50, 17, 200, 22] } },
+        { id: "pt", type: "circle", source: "points", filter: ["!", ["has", "point_count"]],
+          paint: { "circle-color": ["get", "color"], "circle-stroke-color": ["get", "stroke"], "circle-stroke-width": 2,
+                   "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 4, 14, 7] } },
+        { id: "pt-hover", type: "circle", source: "pointHover",
+          paint: { "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 3, "circle-radius": 10 } },
         { id: "area", type: "line", source: "area", paint: { "line-color": "#ffffff", "line-width": 2, "line-dasharray": [2, 2] } },
       ],
     },
@@ -213,20 +240,26 @@
   const rect = (b) => ({ type: "Feature", geometry: { type: "LineString", coordinates: [
     [b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]] } });
   const round = (n) => Math.round(n * 1e5) / 1e5;
+  // An archive item's point: the middle of the small square it is indexed with.
+  function centerOf(geom) { const b = boundsOf([geom]).getCenter(); return [round(b.lng), round(b.lat)]; }
+  const thumbUrl = (id) => "/api/nmbgmr/cover/" + encodeURIComponent(id) + ".jpg";
 
   // ---- state + results
   const state = { bbox: null, relation: "intersects", q: "", page: 1, size: 200, total: 0,
-                  series: SERIES.slice(), yearFrom: null, yearTo: null, approx: true };
+                  series: SERIES.slice(), archive: [], yearFrom: null, yearTo: null, approx: true };
   const resultsEl = document.getElementById("ms-results"), summaryEl = document.getElementById("ms-summary");
   const moreBtn = document.getElementById("ms-more");
-  let byId = {}, features = [], hovered = null, run_id = 0;
+  let byId = {}, features = [], points = [], hovered = null, run_id = 0;
 
   function highlight(id, on) {
     const item = byId[id]; if (!item) { return; }
     item.el.classList.toggle("hover", on);
     item.el.style.borderLeftColor = on ? colorOf(item.hit) : "transparent";
     if (!item.geom) { return; }
-    if (item.county) {
+    if (item.point) {
+      map.getSource("pointHover").setData(on ? { type: "Feature", geometry: { type: "Point", coordinates: item.point },
+                                                 properties: { color: ARCHIVE_BY[item.hit.layer].color } } : empty);
+    } else if (item.county) {
       map.getSource("approx").setData(on ? { type: "Feature", geometry: item.geom, properties: { color: colorOf(item.hit) } } : empty);
     } else {
       map.setFeatureState({ source: "footprints", id }, { hover: on });
@@ -234,33 +267,44 @@
   }
 
   function render(hits, append) {
-    if (!append) { resultsEl.innerHTML = ""; byId = {}; features = []; }
+    if (!append) { resultsEl.innerHTML = ""; byId = {}; features = []; points = []; }
     for (const h of hits) {
       const county = h.region_precision === "county";
+      const archive = ARCHIVE_BY[h.layer];
       const el = document.createElement("div");
       el.className = "result";
-      const meta = [h.series && (h.series + (h.number ? " " + h.number : "")), (h.publication_date || "").slice(0, 4),
-                    (h.counties || []).join(", ")].filter(Boolean).join(" · ");
-      el.innerHTML = '<span class="sw" style="margin-right:.35rem;background:' + colorOf(h) + '"></span>' +
+      const meta = [h.series ? h.series + (h.number ? " " + h.number : "") : archive && h.resource_type,
+                    (h.publication_date || "").slice(0, 4), (h.counties || []).join(", ")].filter(Boolean).join(" · ");
+      el.innerHTML = (archive ? '<img class="thumb" loading="lazy" alt="" src="' + esc(thumbUrl(h.id)) + '">' : "") +
+        (archive ? '<span class="dot" style="margin-right:.35rem;background:' + archive.color + ";border-color:" + archive.stroke + '"></span>'
+                 : '<span class="sw" style="margin-right:.35rem;background:' + colorOf(h) + '"></span>') +
         '<a href="' + esc(h.links.self_html) + '"><strong>' + esc(h.title) + "</strong></a>" +
         (county ? '<span class="approx" title="' + esc(T.countyTip) + '">' + esc(T.county) + "</span>" : "") +
         '<div class="meta">' + esc(meta) + "</div>";
+      const img = el.querySelector("img.thumb");
+      if (img) { img.addEventListener("error", () => img.remove()); }  // no thumbnail stored
       resultsEl.appendChild(el);
       const geom = parseWKT(h.region_of_interest);
-      if (geom && !county) {
+      const point = geom && archive && isPoint(h) ? centerOf(geom) : null;
+      if (point) {
+        points.push({ type: "Feature", geometry: { type: "Point", coordinates: point },
+                      properties: { id: h.id, title: h.title, color: archive.color, stroke: archive.stroke, url: h.links.self_html } });
+      } else if (geom && !county) {
         features.push({ type: "Feature", id: h.id, geometry: geom,
                         properties: { id: h.id, title: h.title, color: colorOf(h), url: h.links.self_html } });
       }
       el.addEventListener("mouseenter", () => highlight(h.id, true));
       el.addEventListener("mouseleave", () => highlight(h.id, false));
-      byId[h.id] = { el, hit: h, geom, county };
+      byId[h.id] = { el, hit: h, geom, county, point };
     }
     map.getSource("footprints").setData({ type: "FeatureCollection", features });
+    map.getSource("points").setData({ type: "FeatureCollection", features: points });
   }
 
   async function run(append) {
     if (!append) { state.page = 1; }
-    if (!state.series.length) {
+    const layers = (state.series.length ? ["publications"] : []).concat(state.archive);
+    if (!layers.length) {
       render([], false); summaryEl.textContent = T.noSeries; moreBtn.style.display = "none"; return;
     }
     // The checkbox alone decides whether county-level (approximate) records are included, so
@@ -268,10 +312,10 @@
     // county outlines are only drawn on hover, so they don't tile the map.
     const withApprox = state.approx;
     const params = new URLSearchParams({ relation: state.relation, page: state.page, size: state.size,
-                                         precision: withApprox ? "all" : "footprint" });
+                                         precision: withApprox ? "all" : "footprint", layers: layers.join(",") });
     if (state.bbox) { params.set("bbox", state.bbox.join(",")); }
     if (state.q) { params.set("q", state.q); }
-    if (state.series.length < SERIES.length) { params.set("series", state.series.join(",")); }
+    if (state.series.length && state.series.length < SERIES.length) { params.set("series", state.series.join(",")); }
     if (state.yearFrom) { params.set("year_from", state.yearFrom); }
     if (state.yearTo) { params.set("year_to", state.yearTo); }
     const mine = ++run_id;
@@ -288,8 +332,9 @@
       summaryEl.textContent = d.total + " " + (d.total === 1 ? T.record : T.records) + " " + where +
         (shown < d.total ? " (" + T.showing + " " + shown + ")" : "");
       moreBtn.style.display = shown < d.total ? "" : "none";
-      if (!append && !state.bbox && features.length) {
-        map.fitBounds(boundsOf(features.map((f) => f.geometry)), { padding: 40, maxZoom: 9, duration: 600 });
+      const drawn = features.concat(points);
+      if (!append && !state.bbox && drawn.length) {
+        map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: 40, maxZoom: 9, duration: 600 });
       }
     } catch (e) {
       if (mine === run_id) { summaryEl.textContent = T.failed + " " + e.message; }
@@ -299,6 +344,7 @@
   // ---- map interaction: hover footprints, click to open
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
   map.on("mousemove", "fp-fill", (e) => {
+    if (map.queryRenderedFeatures(e.point, { layers: ["pt", "pt-cluster"] }).length) { return; }  // a dot on top wins
     const f = e.features[0];
     if (hovered !== f.id) {
       if (hovered) { highlight(hovered, false); }
@@ -313,10 +359,40 @@
     map.getCanvas().style.cursor = drawing ? "crosshair" : ""; popup.remove();
   });
   map.on("click", "fp-fill", (e) => { if (!drawing) { window.location.href = e.features[0].properties.url; } });
+  // Archive points: hover shows the thumbnail, click opens the record; clusters zoom in.
+  map.on("mousemove", "pt", (e) => {
+    const f = e.features[0], id = f.properties.id;
+    if (hovered !== id) {
+      if (hovered) { highlight(hovered, false); }
+      hovered = id; highlight(hovered, true);
+      byId[hovered] && byId[hovered].el.scrollIntoView({ block: "nearest" });
+      popup.setHTML('<img alt="" src="' + esc(thumbUrl(id)) + '" onerror="this.remove()">' + esc(f.properties.title));
+    }
+    map.getCanvas().style.cursor = drawing ? "crosshair" : "pointer";
+    popup.setLngLat(f.geometry.coordinates).addTo(map);
+  });
+  map.on("mouseleave", "pt", () => {
+    if (hovered) { highlight(hovered, false); hovered = null; }
+    map.getCanvas().style.cursor = drawing ? "crosshair" : ""; popup.remove();
+  });
+  map.on("click", "pt", (e) => { if (!drawing) { window.location.href = e.features[0].properties.url; } });
+  map.on("mousemove", "pt-cluster", (e) => {
+    map.getCanvas().style.cursor = drawing ? "crosshair" : "pointer";
+    popup.setLngLat(e.features[0].geometry.coordinates)
+      .setHTML(esc(e.features[0].properties.point_count) + " " + esc(T.cluster)).addTo(map);
+  });
+  map.on("mouseleave", "pt-cluster", () => { map.getCanvas().style.cursor = drawing ? "crosshair" : ""; popup.remove(); });
+  map.on("click", "pt-cluster", async (e) => {
+    if (drawing) { return; }
+    const f = e.features[0];
+    const zoom = await map.getSource("points").getClusterExpansionZoom(f.properties.cluster_id);
+    map.easeTo({ center: f.geometry.coordinates, zoom: Math.min(zoom, 16) });
+  });
   // Elsewhere: offer the place page for the clicked spot (geology, wells, publications).
   const placePopup = new maplibregl.Popup({ closeButton: true, offset: 6 });
   map.on("click", (e) => {
-    if (drawing || Date.now() - drawEnded < 400 || map.queryRenderedFeatures(e.point, { layers: ["fp-fill"] }).length) { return; }
+    if (drawing || Date.now() - drawEnded < 400 ||
+        map.queryRenderedFeatures(e.point, { layers: ["fp-fill", "pt", "pt-cluster"] }).length) { return; }
     const { lat, lng } = e.lngLat;
     if (lat < 31.2 || lat > 37.1 || lng < -109.2 || lng > -102.8) { return; }
     const href = "/place?" + new URLSearchParams({ lat: lat.toFixed(5), lon: lng.toFixed(5) });
@@ -359,7 +435,19 @@
     b.innerHTML = '<span class="sw" style="background:' + COLOR[s] + '"></span>' + esc(s);
     b.addEventListener("click", () => {
       b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
-      state.series = [...chips.querySelectorAll('.chip[aria-pressed="true"]')].map((c) => c.dataset.series);
+      state.series = [...chips.querySelectorAll('.chip[data-series][aria-pressed="true"]')].map((c) => c.dataset.series);
+      run(false);
+    });
+    chips.appendChild(b);
+  }
+  chips.appendChild(Object.assign(document.createElement("span"), { className: "sep" }));
+  for (const a of ARCHIVE) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", "false"); b.dataset.archive = a.key;
+    b.innerHTML = '<span class="dot" style="background:' + a.color + ";border-color:" + a.stroke + '"></span>' + esc(a.label);
+    b.addEventListener("click", () => {
+      b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+      state.archive = [...chips.querySelectorAll('.chip[data-archive][aria-pressed="true"]')].map((c) => c.dataset.archive);
       run(false);
     });
     chips.appendChild(b);
@@ -372,9 +460,9 @@
   document.getElementById("ms-clear").addEventListener("click", () => {
     state.bbox = null; state.q = ""; document.getElementById("ms-q").value = "";
     document.getElementById("ms-from").value = ""; document.getElementById("ms-to").value = "";
-    state.yearFrom = state.yearTo = null; state.series = SERIES.slice(); state.approx = true;
+    state.yearFrom = state.yearTo = null; state.series = SERIES.slice(); state.archive = []; state.approx = true;
     document.getElementById("ms-approx").checked = true;
-    chips.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", "true"));
+    chips.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(!c.dataset.archive)));
     map.getSource("area").setData(empty); run(false);
   });
   document.getElementById("ms-form").addEventListener("submit", (e) => {

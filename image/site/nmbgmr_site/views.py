@@ -27,13 +27,17 @@ from invenio_search.engine import dsl
 
 from . import ask, catalog, covers, fulltext, guide, lightspeed, place, usage, vocab_admin, water
 from .search import (
+    LAYERS,
     PRECISIONS,
     RELATIONS,
     ROI_FIELD,
     BBoxError,
     bbox_filter,
     has_region_filter,
+    layer_filter,
+    layer_of,
     parse_bbox,
+    parse_layers,
     precision_filter,
     series_filter,
     year_filter,
@@ -151,6 +155,7 @@ MAP_FIELDS = [
     "id",
     "metadata.title",
     "metadata.publication_date",
+    "metadata.resource_type.id",
     "metadata.resource_type.title",
     "custom_fields.nmbgmr:series",
     "custom_fields.nmbgmr:number",
@@ -180,8 +185,10 @@ def _slim(hit):
         "number": custom.get("nmbgmr:number"),
         "counties": custom.get("nmbgmr:counties", []),
         "region_of_interest": custom.get("nmbgmr:region_of_interest"),
-        # "county" = rough region from the counties a report names; else a mapped footprint
+        # "county" = rough region from the counties a report names; "point" = an archive
+        # photo or document located by a point; else a mapped footprint
         "region_precision": custom.get("nmbgmr:region_precision") or "footprint",
+        "layer": layer_of(custom.get("nmbgmr:region_precision"), metadata.get("resource_type", {}).get("id")),
         "links": {
             "self": hit.get("links", {}).get("self"),
             "self_html": hit.get("links", {}).get("self_html"),
@@ -200,6 +207,9 @@ def search_records():
       series    series name(s), comma-separated, e.g. "Bulletin,Circular"
       year_from / year_to   publication year range (inclusive)
       precision "all" (default) or "footprint" (leave out county-level regions)
+      layers    publications,photos,documents (default all). Photos and documents are the
+                Photo & Document Archive's items, located by a point; with layers given,
+                series narrows only the publications layer
       sort      bestmatch | published-desc | published-asc | newest | oldest | mostviewed | mostdownloaded | number | number-desc
       page/size paging; size up to 500
     """
@@ -223,11 +233,14 @@ def search_records():
         series = [v.strip() for v in args.get("series", "").split(",") if v.strip()]
         year_from = _int_arg("year_from", 0, 0, 9999) or None
         year_to = _int_arg("year_to", 0, 0, 9999) or None
+        layers = parse_layers(args["layers"]) if args.get("layers") else None
     except BBoxError as e:
         return _error(str(e))
 
     extra_filter = bbox_filter(bbox, relation) if bbox else has_region_filter()
-    for extra in (precision_filter(precision), series_filter(series), year_filter(year_from, year_to)):
+    # Without layers, the original behaviour: series filters everything.
+    by_kind = layer_filter(layers, series) if layers else series_filter(series)
+    for extra in (precision_filter(precision), by_kind, year_filter(year_from, year_to)):
         if extra is not None:
             extra_filter &= extra
     # The records service's own query (permission filter, query parser, sort, paging) but
@@ -258,6 +271,7 @@ def search_records():
             "bbox": list(bbox) if bbox else None,
             "relation": relation,
             "precision": precision,
+            "layers": list(layers or LAYERS),
             "field": ROI_FIELD,
             "hits": [_slim(h) for h in hits],
         }
