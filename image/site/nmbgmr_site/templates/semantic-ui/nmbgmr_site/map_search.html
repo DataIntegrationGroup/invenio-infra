@@ -580,7 +580,26 @@
   }
   let storedPanel = null; try { storedPanel = localStorage.getItem("nmbgmr-ms-panel"); } catch (e) { /* private mode */ }
   setPanel(storedPanel ? storedPanel === "1" : window.innerWidth > 700);
-  panelToggle.addEventListener("click", () => setPanel(panel.classList.contains("collapsed")));
+
+  // Frame things in the part of the map the overlays leave free: right of the Layers panel (when
+  // open), left of the zoom/tool buttons, above the legend. Clamped so a narrow map still works.
+  function framePadding(extra = 20) {
+    const w = map.getContainer().clientWidth, h = map.getContainer().clientHeight;
+    const open = !panel.classList.contains("collapsed");
+    const left = open ? Math.min(panel.offsetWidth + 10 + extra, w * 0.45) : extra;
+    return { top: Math.min(extra + 10, h * 0.2), bottom: Math.min(extra + 34, h * 0.2), left, right: Math.min(extra + 44, w * 0.15) };
+  }
+  let userMoved = false;
+  map.on("movestart", (e) => { if (e.originalEvent) { userMoved = true; } });
+  const frameNM = (duration = 0) => map.fitBounds(NM_BOUNDS, { padding: framePadding(), duration });
+  // Until the user moves the map, keep NM framed: the container can still change size after
+  // the map is created (fonts, scrollbar, the results column), and the default view is the point.
+  const keepFramed = () => { if (!userMoved && !state.bbox) { frameNM(); } };
+  keepFramed(); map.once("load", keepFramed); map.on("resize", keepFramed);
+  panelToggle.addEventListener("click", () => {
+    setPanel(panel.classList.contains("collapsed"));
+    if (!userMoved && !state.bbox) { frameNM(400); }  // still the default view: re-centre NM in the free space
+  });
 
   function layerRow({ id, name, swatchSvg, on, kind }) {
     return '<div class="lrow" data-kind="' + kind + '" data-id="' + esc(id) + '" data-on="' + on + '">' + swatchSvg +
@@ -836,7 +855,7 @@
       if (img) { img.addEventListener("error", () => img.remove()); }  // no thumbnail stored
       el.querySelector("[data-zoom]")?.addEventListener("click", () => {
         if (point) { map.easeTo({ center: point, zoom: Math.max(map.getZoom(), 13) }); }
-        else { map.fitBounds(boundsOf([geom]), { padding: 60, maxZoom: 13, duration: 600 }); }
+        else { map.fitBounds(boundsOf([geom]), { padding: framePadding(60), maxZoom: 13, duration: 600 }); }
       });
       resultsEl.appendChild(el);
       if (point) {
@@ -891,7 +910,7 @@
       $("ms-more").hidden = shown >= d.total;
       $("ms-more").textContent = T.more + " (" + Math.min(PAGE, d.total - shown) + ")";
       const drawn = features.concat(points);
-      if (opts.fit && drawn.length) { map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: 40, maxZoom: 11, duration: 600 }); }
+      if (opts.fit && drawn.length) { map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: framePadding(40), maxZoom: 11, duration: 600 }); }
     } catch (e) {
       if (mine === ui.run) { resultsEl.innerHTML = '<div class="empty"><strong>' + esc(T.failed) + "</strong>" + esc(e.message) + "</div>"; $("ms-count").textContent = ""; }
     } finally {
@@ -1005,8 +1024,8 @@
   });
   $("ms-fit").addEventListener("click", () => {
     const drawn = features.concat(points);
-    if (drawn.length) { map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: 40, maxZoom: 11, duration: 600 }); }
-    else { map.fitBounds(NM_BOUNDS, { padding: 20, duration: 600 }); }
+    if (drawn.length) { map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: framePadding(40), maxZoom: 11, duration: 600 }); }
+    else { frameNM(600); }
   });
 
   // "Search this map view": offered after the user moves the map while an area is set.
