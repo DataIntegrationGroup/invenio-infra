@@ -27,6 +27,7 @@ from invenio_search.engine import dsl
 
 from . import ask, catalog, covers, fulltext, guide, lightspeed, place, usage, vocab_admin, water
 from .search import (
+    COUNTIES_FIELD,
     LAYERS,
     PRECISIONS,
     RELATIONS,
@@ -34,6 +35,8 @@ from .search import (
     BBoxError,
     bbox_filter,
     counts_aggs,
+    county_filter,
+    county_level_filter,
     has_files_filter,
     has_region_filter,
     layer_filter,
@@ -199,6 +202,58 @@ def _slim(hit):
     }
 
 
+def _map_args(args):
+    """Parse and check the filters shared by map-search and map-features (BBoxError if bad)."""
+    relation = args.get("relation", "intersects")
+    if relation not in RELATIONS:
+        raise BBoxError(f"relation must be one of: {', '.join(RELATIONS)}")
+    precision = args.get("precision", "all")
+    if precision not in PRECISIONS:
+        raise BBoxError(f"precision must be one of: {', '.join(PRECISIONS)}")
+    return {
+        "relation": relation,
+        "bbox": parse_bbox(args["bbox"]) if args.get("bbox") else None,
+        "q": args.get("q", "").strip(),
+        "precision": precision,
+        "series": [v.strip() for v in args.get("series", "").split(",") if v.strip()],
+        "counties": [v.strip() for v in args.get("counties", "").split(",") if v.strip()],
+        "year_from": _int_arg("year_from", 0, 0, 9999) or None,
+        "year_to": _int_arg("year_to", 0, 0, 9999) or None,
+        "layers": parse_layers(args["layers"]) if args.get("layers") else None,
+        "with_files": args.get("files") in ("1", "true"),
+    }
+
+
+def _map_filters(a):
+    """(query filter, layer/series filter) for parsed map args. The second is applied as a
+    post_filter, so aggregations can still count every layer and series in the area."""
+    extra_filter = bbox_filter(a["bbox"], a["relation"]) if a["bbox"] else has_region_filter()
+    # Without layers, the original behaviour: series filters everything.
+    by_kind = layer_filter(a["layers"], a["series"]) if a["layers"] else series_filter(a["series"])
+    for extra in (precision_filter(a["precision"]), year_filter(a["year_from"], a["year_to"]),
+                  county_filter(a["counties"]), has_files_filter() if a["with_files"] else None):
+        if extra is not None:
+            extra_filter &= extra
+    return extra_filter, by_kind
+
+
+def _map_search(a, sort, page, size, fields):
+    """The records service's own query (permission filter, query parser, sort, paging) but
+    fetching only ``fields`` from the index: service.search() would build the full API
+    representation of every hit (links, stats, files, parent), which for a page of 100
+    records takes seconds."""
+    extra_filter, by_kind = _map_filters(a)
+    search = current_rdm_records_service._search(
+        "search",
+        g.identity,
+        {"q": a["q"], "sort": sort, "page": page, "size": size},
+        None,
+        extra_filter=extra_filter,
+        permission_action="read_deleted",  # as service.search() for published records
+    ).source(includes=fields)
+    return search, by_kind
+
+
 def search_records():
     """Search published records whose region of interest intersects/lies within a bbox.
 
@@ -208,6 +263,7 @@ def search_records():
       relation  "intersects" (default) or "within"
       q         optional full-text query, same syntax as /api/records
       series    series name(s), comma-separated, e.g. "Bulletin,Circular"
+      counties  county name(s), comma-separated: records that name any of them
       year_from / year_to   publication year range (inclusive)
       precision "all" (default) or "footprint" (leave out county-level regions)
       files     "1": only records with files attached (not metadata-only)
@@ -219,49 +275,18 @@ def search_records():
     """
     args = request.args
     try:
-        relation = args.get("relation", "intersects")
-        if relation not in RELATIONS:
-            raise BBoxError(f"relation must be one of: {', '.join(RELATIONS)}")
-        bbox = parse_bbox(args["bbox"]) if args.get("bbox") else None
+        a = _map_args(args)
         size = _int_arg("size", 100, 1, MAX_SIZE)
         page = _int_arg("page", 1, 1, MAX_WINDOW)
         if page * size > MAX_WINDOW:
             raise BBoxError(f"page * size can't exceed {MAX_WINDOW}; narrow the search instead")
-        q = args.get("q", "").strip()
-        sort = args.get("sort") or ("bestmatch" if q else "published-desc")
+        sort = args.get("sort") or ("bestmatch" if a["q"] else "published-desc")
         if sort not in SORTS:
             raise BBoxError(f"sort must be one of: {', '.join(SORTS)}")
-        precision = args.get("precision", "all")
-        if precision not in PRECISIONS:
-            raise BBoxError(f"precision must be one of: {', '.join(PRECISIONS)}")
-        series = [v.strip() for v in args.get("series", "").split(",") if v.strip()]
-        year_from = _int_arg("year_from", 0, 0, 9999) or None
-        year_to = _int_arg("year_to", 0, 0, 9999) or None
-        layers = parse_layers(args["layers"]) if args.get("layers") else None
-        with_files = args.get("files") in ("1", "true")
     except BBoxError as e:
         return _error(str(e))
 
-    extra_filter = bbox_filter(bbox, relation) if bbox else has_region_filter()
-    # Without layers, the original behaviour: series filters everything.
-    by_kind = layer_filter(layers, series) if layers else series_filter(series)
-    for extra in (precision_filter(precision), year_filter(year_from, year_to),
-                  has_files_filter() if with_files else None):
-        if extra is not None:
-            extra_filter &= extra
-    # The records service's own query (permission filter, query parser, sort, paging) but
-    # fetching only MAP_FIELDS from the index: service.search() would build the full API
-    # representation of every hit (links, stats, files, parent), which for a page of 100
-    # records takes seconds.
-    service = current_rdm_records_service
-    search = service._search(
-        "search",
-        g.identity,
-        {"q": q, "sort": sort, "page": page, "size": size},
-        None,
-        extra_filter=extra_filter,
-        permission_action="read_deleted",  # as service.search() for published records
-    ).source(includes=MAP_FIELDS)
+    search, by_kind = _map_search(a, sort, page, size, MAP_FIELDS)
     # Layer and series narrow the hits only (post_filter), so the aggregations count every
     # layer and series in the area: the layer panel shows what switching one on would add.
     if by_kind is not None:
@@ -280,15 +305,73 @@ def search_records():
             "total": total.value if hasattr(total, "value") else total,
             "page": page,
             "size": size,
-            "bbox": list(bbox) if bbox else None,
-            "relation": relation,
-            "precision": precision,
-            "layers": list(layers or LAYERS),
+            "bbox": list(a["bbox"]) if a["bbox"] else None,
+            "relation": a["relation"],
+            "precision": a["precision"],
+            "layers": list(a["layers"] or LAYERS),
             "field": ROI_FIELD,
             "counts": read_counts(response.aggregations.to_dict()),
             "hits": [_slim(h) for h in hits],
         }
     )
+
+
+FEATURE_CAP = 5000
+FEATURE_FIELDS = [
+    "id",
+    "metadata.title",
+    "metadata.resource_type.id",
+    "custom_fields.nmbgmr:series",
+    "custom_fields.nmbgmr:region_of_interest",
+    "custom_fields.nmbgmr:region_precision",
+]
+
+
+def map_features():
+    """Everything the map draws for a search: the same parameters as map-search (no paging).
+
+    Returns every matching record with a mapped footprint or a point (newest first, up to
+    FEATURE_CAP), and for the county-level records, how many there are per county: drawing
+    each one's county outline would tile the map. The results list pages through the same
+    search with map-search, so the map shows the whole result, not just the loaded page.
+
+        {"total": n, "truncated": bool, "county_total": n, "county_counts": {"Socorro": 12, ...},
+         "features": [{"id", "title", "series", "layer", "region_of_interest"}, ...]}
+    """
+    try:
+        a = _map_args(request.args)
+    except BBoxError as e:
+        return _error(str(e))
+    search, by_kind = _map_search(a, "published-desc", 1, FEATURE_CAP, FEATURE_FIELDS)
+    county = county_level_filter()
+    kind = by_kind if by_kind is not None else dsl.Q("match_all")
+    search = search.post_filter(kind & ~county)
+    search.aggs.bucket("county", dsl.A("filter", filter=kind & county,
+                                       aggs={"by": dsl.A("terms", field=COUNTIES_FIELD, size=100)}))
+    response = search.execute()
+    total = response.hits.total
+    total = total.value if hasattr(total, "value") else total
+    agg = response.aggregations.to_dict().get("county", {})
+    features = []
+    for h in response.hits:
+        doc = h.to_dict()
+        custom = doc.get("custom_fields", {})
+        features.append({
+            "id": doc.get("id"),
+            "title": doc.get("metadata", {}).get("title"),
+            "series": custom.get("nmbgmr:series"),
+            "layer": layer_of(custom.get("nmbgmr:region_precision"),
+                              doc.get("metadata", {}).get("resource_type", {}).get("id")),
+            "region_of_interest": custom.get("nmbgmr:region_of_interest"),
+            "url": _record_links(doc.get("id"))["self_html"],
+        })
+    return jsonify({
+        "total": total,
+        "truncated": total > len(features),
+        "county_total": agg.get("doc_count", 0),
+        "county_counts": {b["key"]: b["doc_count"] for b in agg.get("by", {}).get("buckets", [])},
+        "features": features,
+    })
 
 
 _RECID = re.compile(r"^[a-z0-9]{5}-[a-z0-9]{5}$")
@@ -358,6 +441,7 @@ def create_api_blueprint(app):
     """API blueprint (mounted under /api)."""
     bp = Blueprint("nmbgmr_site_api", __name__)
     bp.add_url_rule("/nmbgmr/map-search", "map_search", search_records, methods=["GET"])
+    bp.add_url_rule("/nmbgmr/map-features", "map_features", map_features, methods=["GET"])
     bp.add_url_rule("/nmbgmr/fulltext/<recid>", "fulltext", fulltext.fulltext_api, methods=["GET", "PUT"])
     bp.add_url_rule("/nmbgmr/snippets", "snippets", snippets, methods=["GET"])
     bp.add_url_rule("/nmbgmr/ask", "ask", ask.ask_api, methods=["POST"])

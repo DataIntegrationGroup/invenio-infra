@@ -195,7 +195,12 @@ are listed and outlined. It's backed by `GET /api/nmbgmr/map-search?bbox=minLon,
 records search with an OpenSearch `geo_shape` filter, so access permissions apply as usual.
 Series and layers are applied as a `post_filter`, so the response's `counts` (per series, per
 layer) cover everything in the area and the Layers panel can show what a switched-off layer
-would add. Documented for users at `/help/api`.
+would add. `counties=` narrows to records naming any of those counties. The map itself is drawn
+from `GET /api/nmbgmr/map-features` (same parameters, no paging): every matching footprint and
+archive point (newest first, up to 5,000) plus, for county-level records, a count per county,
+so the map shows the whole result while the list pages through it 50 at a time. County-level
+records appear on the map as one dashed marker per county with its count; clicking one adds a
+County filter. Documented for users at `/help/api`.
 
 The page (mocked up in `docs/mockups/map-search-controls.html`) has one toolbar: keywords, the
 search area as a three-way choice (All of NM, Map view, Draw a box; touching or inside) and a

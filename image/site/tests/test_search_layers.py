@@ -86,3 +86,10 @@ def test_read_counts():
 
 def test_has_files_filter():
     assert search.has_files_filter().to_dict() == {"term": {"files.enabled": True}}
+
+
+def test_county_filters():
+    assert search.county_filter([]) is None
+    assert search.county_filter(["Socorro", "Taos"]).to_dict() == {
+        "terms": {"custom_fields.nmbgmr:counties": ["Socorro", "Taos"]}}
+    assert search.county_level_filter().to_dict() == {"term": {"custom_fields.nmbgmr:region_precision": "county"}}

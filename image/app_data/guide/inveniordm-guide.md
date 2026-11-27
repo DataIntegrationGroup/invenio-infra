@@ -159,9 +159,12 @@ submitted to (section 5).
 4. Every active filter shows as a pill under the toolbar; click its × to drop it. **Copy link**
    copies a link to exactly this search. Results can be sorted and exported as CSV or GeoJSON.
 
-Geologic maps have **mapped footprints**. Reports, bulletins and circulars usually have only a
-**county-level** region (the outline of the counties they name, or that their PDF text keeps
-naming). Those are listed as *approximate* and outlined only on hover. Turn off *County-level
+The map always shows **every** record that matches, not just the ones loaded in the list; the
+note at the top of the map says how many are drawn. Geologic maps have **mapped footprints**.
+Reports, bulletins and circulars usually have only a **county-level** region (the outline of the
+counties they name, or that their PDF text keeps naming). Those appear on the map as one dashed
+circle per county with how many there are; click a circle to list that county's records. In the
+list they are marked *approximate*, and hovering one outlines its counties. Turn off *County-level
 locations* (in **Filters**) to hide them. The count is the same for *All of NM* and for an area
 drawn around the whole state.
 

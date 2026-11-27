@@ -151,6 +151,13 @@
   .nmbgmr-mapsearch .drawhint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; background: rgba(59,42,37,.92); color: #fff;
     border-radius: 999px; padding: .3rem .85rem; font-size: .82rem; display: flex; gap: .5rem; align-items: center; white-space: nowrap; }
   .nmbgmr-mapsearch .drawhint kbd { border: 1px solid rgba(255,255,255,.5); border-radius: 3px; padding: 0 .25rem; font-size: .72rem; font-family: inherit; }
+  .nmbgmr-mapsearch .mapstat { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 4; background: rgba(255,255,255,.93);
+    border-radius: 999px; padding: .2rem .75rem; font-size: .8rem; box-shadow: 0 1px 3px rgba(0,0,0,.2); white-space: nowrap; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+  .nmbgmr-mapsearch .drawhint:not([hidden]) ~ .mapstat, .nmbgmr-mapsearch #ms-map.drawing ~ .mapstat { display: none; }
+  .nmbgmr-mapsearch .cmark { border-radius: 50%; border: 2px dashed #fff; background: rgba(59,42,37,.8); color: #fff; font: 700 .72rem/1 inherit;
+    display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  .nmbgmr-mapsearch .cmark:hover, .nmbgmr-mapsearch .cmark:focus-visible { background: var(--ms-secondary); outline: none; }
+  .nmbgmr-mapsearch .cmark.on { background: var(--ms-secondary); border-style: solid; }
   .nmbgmr-mapsearch .searcharea { position: absolute; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; background: #fff; border-radius: 999px;
     box-shadow: var(--ms-shadow); overflow: hidden; }
   .nmbgmr-mapsearch .searcharea button { border: 0; background: #fff; height: 2.3rem; padding: 0 1rem; cursor: pointer; display: inline-flex; gap: .4rem; align-items: center;
@@ -323,6 +330,7 @@
         </div>
       </section>
 
+      <div class="mapstat" id="ms-mapstat" aria-live="polite" hidden></div>
       <div class="drawhint" id="ms-drawhint" hidden>{{ _("Drag on the map to draw a box") }} <kbd>Esc</kbd> {{ _("to cancel") }}</div>
       <div class="searcharea" id="ms-searcharea" hidden>
         <button type="button" id="ms-searcharea-go"><svg class="ico"><use href="#ms-i-refresh"/></svg>{{ _("Search this map view") }}</button>
@@ -361,7 +369,18 @@
   maplibregl.setWorkerUrl(new URL("{{ url_for('static', filename=ml ~ 'maplibre-gl-worker.js') }}", location.href).href);
 
   const $ = (id) => document.getElementById(id);
-  const API = "/api/nmbgmr/map-search";
+  const API = "/api/nmbgmr/map-search", FEATURES_API = "/api/nmbgmr/map-features";
+  // Where a county's count of county-level records is drawn: the centroid of each county
+  // polygon in the NMBGMR portal's NM Counties layer (Boundaries/Geographic_Resources/4).
+  const COUNTY_CENTERS = {"Union": [-103.471, 36.482], "Rio Arriba": [-106.693, 36.51], "San Juan": [-108.321, 36.508],
+    "Colfax": [-104.647, 36.606], "Taos": [-105.631, 36.578], "Mora": [-104.945, 36.01], "Sandoval": [-106.258, 35.851],
+    "Harding": [-103.82, 35.858], "McKinley": [-108.262, 35.581], "Santa Fe": [-105.976, 35.507], "Los Alamos": [-106.307, 35.869],
+    "San Miguel": [-104.816, 35.48], "Quay": [-103.55, 35.104], "Cibola": [-108.0, 34.913], "Bernalillo": [-106.67, 35.052],
+    "Guadalupe": [-104.791, 34.863], "Torrance": [-105.851, 34.64], "Valencia": [-106.809, 34.715], "Curry": [-103.347, 34.574],
+    "De Baca": [-104.412, 34.342], "Roosevelt": [-103.48, 34.021], "Catron": [-108.405, 33.915], "Socorro": [-106.93, 34.007],
+    "Lincoln": [-105.459, 33.745], "Chaves": [-104.467, 33.363], "Lea": [-103.412, 32.792], "Sierra": [-107.193, 33.13],
+    "Otero": [-105.742, 32.613], "Grant": [-108.382, 32.739], "Doña Ana": [-106.833, 32.353], "Eddy": [-104.304, 32.471],
+    "Hidalgo": [-108.715, 31.914], "Luna": [-107.75, 32.182]};
   const PAGE = 50, EXPORT_MAX = 500;
   const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services/";
   const PORTAL = "https://maps.nmt.edu/server/rest/services/";
@@ -418,12 +437,15 @@
     noShape: {{ _('No region on the map') | tojson }}, drawTool: {{ _('Draw a search box (B)') | tojson }},
     fitTool: {{ _('Zoom to results') | tojson }}, exporting: {{ _('Preparing export…') | tojson }},
     exportCap: {{ _('Exported the first {n} records') | tojson }}, footprint: {{ _('Mapped footprint') | tojson }},
-    countyLegend: {{ _('County-level') | tojson }}, archiveItem: {{ _('Archive item') | tojson }}, settings: {{ _('settings') | tojson }},
+    countyLegend: {{ _('County-level (count per county)') | tojson }}, countyPill: {{ _('County') | tojson }},
+    anyCounty: {{ _('Any county') | tojson }}, onMap: {{ _('on the map') | tojson }}, byCounty: {{ _('by county') | tojson }},
+    mapCap: {{ _('the map shows the newest {n}; narrow the search to see the rest') | tojson }},
+    countyMark: {{ _('{n} county-level records in {county} County. Click to list them.') | tojson }}, archiveItem: {{ _('Archive item') | tojson }}, settings: {{ _('settings') | tojson }},
   };
 
   // ---------------------------------------------------------------- state (mirrored in the URL)
   const DEFAULTS = { q: "", area: "all", rel: "intersects", bbox: null, series: SERIES.slice(), archive: [],
-                     from: null, to: null, approx: true, files: false, sort: "", base: "imagery", overlays: [] };
+                     from: null, to: null, approx: true, files: false, counties: [], sort: "", base: "imagery", overlays: [] };
   const state = structuredClone(DEFAULTS);
   const ui = { page: 1, total: 0, hits: [], counts: null, run: 0, opacity: {} };
 
@@ -441,6 +463,7 @@
     state.to = parseInt(p.get("to"), 10) || null;
     state.approx = p.get("approx") !== "0";
     state.files = p.get("files") === "1";
+    state.counties = p.has("county") ? p.get("county").split(",").filter((c) => COUNTY_CENTERS[c]) : [];
     state.sort = p.get("sort") || "";
     state.base = BASEMAPS.some((b) => b.key === p.get("base")) ? p.get("base") : "imagery";
     state.overlays = list("overlays", OVERLAYS.map((o) => o.key)) ?? [];
@@ -456,6 +479,7 @@
     if (state.to) { p.set("to", state.to); }
     if (!state.approx) { p.set("approx", "0"); }
     if (state.files) { p.set("files", "1"); }
+    if (state.counties.length) { p.set("county", state.counties.join(",")); }
     if (state.sort) { p.set("sort", state.sort); }
     if (state.base !== "imagery") { p.set("base", state.base); }
     if (state.overlays.length) { p.set("overlays", state.overlays.join(",")); }
@@ -538,7 +562,7 @@
       el.className = "maplibregl-ctrl legend";
       el.innerHTML =
         '<span><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="#5fb848" fill-opacity=".35" stroke="#5fb848" stroke-width="1.6"/></svg>' + esc(T.footprint) + "</span>" +
-        '<span title="' + esc(T.countyTip) + '"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="none" stroke="#3b2a25" stroke-width="1.6" stroke-dasharray="3 2"/></svg>' + esc(T.countyLegend) + "</span>" +
+        '<span title="' + esc(T.countyTip) + '"><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#3b2a25" fill-opacity=".8" stroke="#3b2a25" stroke-width="1.2" stroke-dasharray="2 1.5"/></svg>' + esc(T.countyLegend) + "</span>" +
         '<span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="#f4e6cc" stroke="#6b4a2e" stroke-width="2"/></svg>' + esc(T.archiveItem) + "</span>";
       return el;
     }
@@ -790,6 +814,7 @@
     if (state.archive.length) { pill(T.archive, state.archive.map((k) => ARCHIVE_BY[k].label).join(", "), () => { state.archive = []; }); }
     if (!state.approx) { pill(T.noApprox, "", () => { state.approx = true; }); }
     if (state.files) { pill(T.withFiles, "", () => { state.files = false; }); }
+    if (state.counties.length) { pill(T.countyPill, state.counties.join(", "), () => { state.counties = []; }); }
     const el = $("ms-active"); el.innerHTML = "";
     pills.forEach((p) => {
       const s = document.createElement("span"); s.className = "pill";
@@ -814,7 +839,7 @@
 
   // ---------------------------------------------------------------- search + results
   const resultsEl = $("ms-results");
-  let byId = {}, features = [], points = [], hovered = null;
+  let byId = {}, hovered = null;
 
   function params(page, size) {
     const layers = (state.series.length ? ["publications"] : []).concat(state.archive);
@@ -825,6 +850,7 @@
     if (state.from) { p.set("year_from", state.from); }
     if (state.to) { p.set("year_to", state.to); }
     if (state.files) { p.set("files", "1"); }
+    if (state.counties.length) { p.set("counties", state.counties.join(",")); }
     if (state.sort) { p.set("sort", state.sort); }
     return { p, layers };
   }
@@ -845,6 +871,7 @@
       if (!state.approx) { s.push(["approx", T.addApprox, () => { state.approx = true; }]); }
       if (state.from || state.to) { s.push(["years", T.anyYear, () => { state.from = state.to = null; }]); }
       if (state.q) { s.push(["q", T.clearQ, () => { state.q = ""; }]); }
+      if (state.counties.length) { s.push(["county", T.anyCounty, () => { state.counties = []; }]); }
       if (state.series.length < SERIES.length) { s.push(["series", T.allSeries, () => { state.series = SERIES.slice(); }]); }
     }
     resultsEl.innerHTML = '<div class="empty"><strong>' + esc(noLayers ? T.noLayers : T.none) + "</strong>" +
@@ -856,23 +883,84 @@
     });
   }
 
+  // Highlight a record in the list (if loaded) and on the map (if drawn there).
   function highlight(id, on) {
-    const item = byId[id]; if (!item) { return; }
-    item.el.classList.toggle("hover", on);
-    item.el.style.borderLeftColor = on ? colorOf(item.hit) : "transparent";
-    if (!item.geom) { return; }
-    if (item.point) {
-      map.getSource("pointHover").setData(on ? { type: "Feature", geometry: { type: "Point", coordinates: item.point },
-                                                 properties: { color: ARCHIVE_BY[item.hit.layer].color } } : empty);
-    } else if (item.county) {
-      map.getSource("approx").setData(on ? { type: "Feature", geometry: item.geom, properties: { color: colorOf(item.hit) } } : empty);
-    } else {
+    const item = byId[id], f = drawnById[id];
+    if (item) { item.el.classList.toggle("hover", on); item.el.style.borderLeftColor = on ? colorOf(item.hit) : "transparent"; }
+    if (f && f.point) {
+      map.getSource("pointHover").setData(on ? { type: "Feature", geometry: { type: "Point", coordinates: f.point },
+                                                 properties: { color: ARCHIVE_BY[f.layer].color } } : empty);
+    } else if (f) {
       map.setFeatureState({ source: "footprints", id }, { hover: on });
+    } else if (item && item.county && item.geom) {
+      map.getSource("approx").setData(on ? { type: "Feature", geometry: item.geom, properties: { color: colorOf(item.hit) } } : empty);
+    }
+  }
+
+  // ---- the map layer: every match, from map-features (the list pages separately)
+  let drawn = [], drawnById = {}, countyMarkers = [];
+  function drawMap(d) {
+    const footprints = [], pts = [];
+    drawn = []; drawnById = {};
+    for (const h of d.features || []) {
+      const geom = parseWKT(h.region_of_interest); if (!geom) { continue; }
+      const archive = ARCHIVE_BY[h.layer];
+      if (archive) {
+        const point = centerOf(geom);
+        pts.push({ type: "Feature", geometry: { type: "Point", coordinates: point },
+                   properties: { id: h.id, title: h.title, color: archive.color, stroke: archive.stroke, url: h.url } });
+        drawnById[h.id] = { point, layer: h.layer }; drawn.push({ type: "Point", coordinates: point });
+      } else {
+        footprints.push({ type: "Feature", id: h.id, geometry: geom,
+                          properties: { id: h.id, title: h.title, color: COLOR[h.series] || OTHER, url: h.url } });
+        drawnById[h.id] = { layer: h.layer }; drawn.push(geom);
+      }
+    }
+    map.getSource("footprints").setData({ type: "FeatureCollection", features: footprints });
+    map.getSource("points").setData({ type: "FeatureCollection", features: pts });
+    // County-level records: one marker per county with how many there are, not their outlines
+    // (each is a whole county, so drawing them would tile the map). Click to list them.
+    countyMarkers.forEach((m) => m.remove()); countyMarkers = [];
+    const counts = d.county_counts || {}, max = Math.max(1, ...Object.values(counts));
+    for (const [county, n] of Object.entries(counts)) {
+      const at = COUNTY_CENTERS[county]; if (!at) { continue; }
+      const el = document.createElement("button");
+      el.type = "button"; el.className = "cmark" + (state.counties.includes(county) ? " on" : "");
+      const size = Math.round(22 + 16 * Math.sqrt(n / max));
+      el.style.width = el.style.height = size + "px";
+      el.textContent = n > 999 ? Math.round(n / 100) / 10 + "k" : n;
+      el.title = T.countyMark.replace("{n}", n.toLocaleString()).replace("{county}", county);
+      el.setAttribute("aria-label", el.title);
+      el.addEventListener("click", (e) => { e.stopPropagation(); state.counties = [county]; search(); });
+      countyMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map));
+    }
+    const parts = [];
+    if (d.total) { parts.push(d.total.toLocaleString() + " " + T.onMap); }
+    if (d.county_total) { parts.push(d.county_total.toLocaleString() + " " + T.byCounty); }
+    $("ms-mapstat").textContent = parts.join(" · ") + (d.truncated ? " · " + T.mapCap.replace("{n}", d.features.length.toLocaleString()) : "");
+    $("ms-mapstat").hidden = !parts.length;
+  }
+  function clearMap() { drawMap({ features: [], county_counts: {} }); }
+  const fitDrawn = (duration = 600) => {
+    if (drawn.length) { map.fitBounds(boundsOf(drawn), { padding: framePadding(40), maxZoom: 11, duration }); } else { frameNM(duration); }
+  };
+  async function loadMap(mine, fit) {
+    const { p, layers } = params(1, 1); ["page", "size", "sort"].forEach((k) => p.delete(k));
+    if (!layers.length) { clearMap(); return; }  // no layers param would mean every layer
+    try {
+      const r = await fetch(FEATURES_API + "?" + p, { headers: { Accept: "application/json" }, credentials: "same-origin" });
+      const d = await r.json();
+      if (!r.ok) { throw new Error(d.message || r.status); }
+      if (mine !== ui.run) { return; }
+      drawMap(d);
+      if (fit) { fitDrawn(); }
+    } catch (e) {
+      if (mine === ui.run) { clearMap(); }
     }
   }
 
   function render(hits, append) {
-    if (!append) { resultsEl.innerHTML = ""; byId = {}; features = []; points = []; }
+    if (!append) { resultsEl.innerHTML = ""; byId = {}; }
     for (const h of hits) {
       const county = h.region_precision === "county";
       const archive = ARCHIVE_BY[h.layer];
@@ -902,21 +990,12 @@
         else { map.fitBounds(boundsOf([geom]), { padding: framePadding(60), maxZoom: 13, duration: 600 }); }
       });
       resultsEl.appendChild(el);
-      if (point) {
-        points.push({ type: "Feature", geometry: { type: "Point", coordinates: point },
-                      properties: { id: h.id, title: h.title, color: archive.color, stroke: archive.stroke, url: h.links.self_html } });
-      } else if (geom && !county) {
-        features.push({ type: "Feature", id: h.id, geometry: geom,
-                        properties: { id: h.id, title: h.title, color: colorOf(h), url: h.links.self_html } });
-      }
       el.addEventListener("mouseenter", () => highlight(h.id, true));
       el.addEventListener("mouseleave", () => highlight(h.id, false));
       el.addEventListener("focusin", () => highlight(h.id, true));
       el.addEventListener("focusout", () => highlight(h.id, false));
       byId[h.id] = { el, hit: h, geom, county, point };
     }
-    map.getSource("footprints").setData({ type: "FeatureCollection", features });
-    map.getSource("points").setData({ type: "FeatureCollection", features: points });
   }
 
   function setBusy(on) { $("ms-busy").hidden = !on; resultsEl.setAttribute("aria-busy", String(on)); }
@@ -928,6 +1007,7 @@
     syncToolbar(); syncLayerRows(); renderActive();
     const { p, layers } = params(ui.page, PAGE);
     const mine = ++ui.run;
+    if (!append) { loadMap(mine, opts.fit); }  // the map draws every match; the list pages
     if (!layers.length) {
       render([], false); emptyState(true); ui.total = 0;
       $("ms-count").textContent = "0 " + T.records; $("ms-where").textContent = whereText(); $("ms-more").hidden = true;
@@ -953,8 +1033,6 @@
       $("ms-where").textContent = whereText() + (shown < d.total ? " · " + T.showing + " " + shown : "");
       $("ms-more").hidden = shown >= d.total;
       $("ms-more").textContent = T.more + " (" + Math.min(PAGE, d.total - shown) + ")";
-      const drawn = features.concat(points);
-      if (opts.fit && drawn.length) { map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: framePadding(40), maxZoom: 11, duration: 600 }); }
     } catch (e) {
       if (mine === ui.run) { resultsEl.innerHTML = '<div class="empty"><strong>' + esc(T.failed) + "</strong>" + esc(e.message) + "</div>"; $("ms-count").textContent = ""; }
     } finally {
@@ -1067,9 +1145,7 @@
     if ((e.key === "b" || e.key === "B") && !e.metaKey && !e.ctrlKey && !e.altKey) { setDrawing(!drawing); }
   });
   $("ms-fit").addEventListener("click", () => {
-    const drawn = features.concat(points);
-    if (drawn.length) { map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: framePadding(40), maxZoom: 11, duration: 600 }); }
-    else { frameNM(600); }
+    fitDrawn();
   });
 
   // "Search this map view": offered after the user moves the map while an area is set.

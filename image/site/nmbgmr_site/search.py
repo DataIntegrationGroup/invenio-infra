@@ -11,6 +11,7 @@ from invenio_search.engine import dsl
 ROI_FIELD = "custom_fields.nmbgmr:region_of_interest"
 PRECISION_FIELD = "custom_fields.nmbgmr:region_precision"
 SERIES_FIELD = "custom_fields.nmbgmr:series"
+COUNTIES_FIELD = "custom_fields.nmbgmr:counties"
 DATE_FIELD = "metadata.publication_date_range"
 RESOURCE_TYPE_FIELD = "metadata.resource_type.id"
 RELATIONS = ("intersects", "within")
@@ -129,6 +130,17 @@ def read_counts(aggs):
 def has_files_filter():
     """Records with files attached (not metadata-only)."""
     return dsl.Q("term", **{"files.enabled": True})
+
+
+def county_filter(counties):
+    """Records that name any of ``counties`` (all precisions: a mapped footprint names its
+    counties too)."""
+    return dsl.Q("terms", **{COUNTIES_FIELD: list(counties)}) if counties else None
+
+
+def county_level_filter():
+    """Records located only by the counties they cover (no mapped footprint)."""
+    return dsl.Q("term", **{PRECISION_FIELD: "county"})
 
 
 def series_filter(series):
