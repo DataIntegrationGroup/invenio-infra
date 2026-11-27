@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Map search controls</title>
+<style>
+  /* Tokens named like the DataServices Design System (shadcn base-nova), valued from the
+     NMBGMR LESS theme (assets/less/nmbgmr/globals/site.variables). */
+  :root {
+    --background: #ffffff; --foreground: #3b2a25;
+    --card: #ffffff; --popover: #ffffff;
+    --primary: #a34a36; --primary-foreground: #fff;
+    --secondary: #1d6f75; --secondary-foreground: #fff;
+    --muted: #f8ece6; --muted-foreground: #6b5650;
+    --accent: #f3e3da; --border: #ecd3c7; --input: #d9c3b8; --ring: #1d6f75;
+    --link: #2b6299; --radius: .375rem;
+    --shadow: 0 1px 3px rgba(59,42,37,.18), 0 4px 14px rgba(59,42,37,.12);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.45 "Open Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--foreground); background: #fff; }
+  button, input, select { font: inherit; color: inherit; }
+  .topbar { border-top: 5px solid var(--primary); padding: .8rem 2rem; display: flex; gap: 2rem; align-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+  .topbar .brand { font-weight: 700; color: var(--primary); font-size: 1.1rem; }
+  .topbar .brand span { font-weight: 400; color: #6b5650; }
+  .topbar nav { display: flex; gap: 1.2rem; font-size: .95rem; }
+  .topbar nav a { color: var(--foreground); text-decoration: none; }
+  .topbar nav a.on { color: var(--primary); font-weight: 600; }
+  .page { max-width: 1320px; margin: 0 auto; padding: 1.2rem 2rem 3rem; }
+  h1 { margin: .2rem 0 .1rem; font-size: 1.9rem; }
+  .lede { margin: 0 0 1rem; color: var(--muted-foreground); display: flex; align-items: center; gap: .4rem; }
+
+  /* generic pieces (shadcn-like) */
+  .btn { display: inline-flex; align-items: center; gap: .4rem; height: 2.25rem; padding: 0 .8rem; border-radius: var(--radius);
+    border: 1px solid var(--input); background: #fff; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: var(--muted); }
+  .btn.primary { background: var(--secondary); border-color: var(--secondary); color: #fff; }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .btn.ghost:hover { background: var(--muted); }
+  .btn.sm { height: 1.9rem; padding: 0 .55rem; font-size: .85rem; }
+  .badge { display: inline-flex; min-width: 1.2rem; height: 1.2rem; padding: 0 .3rem; align-items: center; justify-content: center;
+    border-radius: 999px; background: var(--secondary); color: #fff; font-size: .72rem; font-weight: 700; }
+  .seg { display: inline-flex; border: 1px solid var(--input); border-radius: var(--radius); padding: 2px; background: var(--muted); gap: 2px; }
+  .seg button { border: 0; background: transparent; height: 1.95rem; padding: 0 .7rem; border-radius: calc(var(--radius) - 2px); cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; font-size: .9rem; }
+  .seg button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.15); font-weight: 600; }
+  .label { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted-foreground); font-weight: 700; }
+  .switch { position: relative; width: 2rem; height: 1.15rem; border-radius: 999px; background: #d6c8c2; border: 0; cursor: pointer; flex: none; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.15rem - 4px); height: calc(1.15rem - 4px); border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+  .switch[aria-checked="true"] { background: var(--secondary); }
+  .switch[aria-checked="true"]::after { transform: translateX(.85rem); }
+  .ico { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .callout { display: inline-flex; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: #e3b23c; color: #3b2a25; font-weight: 800;
+    font-size: .75rem; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #fff; flex: none; }
+  .callout.abs { position: absolute; z-index: 9; }
+
+  /* toolbar */
+  .toolbar { position: relative; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .7rem; border: 1px solid var(--border); border-radius: .5rem; background: #fff; }
+  .search { flex: 1 1 15rem; display: flex; align-items: center; gap: .4rem; height: 2.4rem; border: 1px solid var(--input); border-radius: var(--radius); padding: 0 .3rem 0 .6rem; }
+  .search:focus-within { outline: 2px solid color-mix(in srgb, var(--ring) 45%, transparent); border-color: var(--ring); }
+  .search input { border: 0; outline: 0; flex: 1; min-width: 0; }
+  .search .hint { font-size: .75rem; color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 4px; padding: 0 .3rem; white-space: nowrap; }
+  .group { display: flex; align-items: center; gap: .4rem; }
+  .vsep { width: 1px; height: 1.8rem; background: var(--border); }
+  .popover { position: absolute; top: calc(100% + 6px); right: .7rem; width: 19rem; background: #fff; border: 1px solid var(--border); border-radius: .5rem; box-shadow: var(--shadow); padding: .8rem; z-index: 20; display: none; }
+  .popover.open { display: block; }
+  .popover .row { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .55rem 0; border-top: 1px solid var(--border); }
+  .popover .row:first-of-type { border-top: 0; padding-top: .2rem; }
+  .years { display: flex; gap: .35rem; align-items: center; }
+  .years input { width: 4.6rem; height: 1.9rem; border: 1px solid var(--input); border-radius: var(--radius); padding: 0 .4rem; }
+  .range { position: relative; height: 1.4rem; margin: .3rem 0 0; }
+  .range .track { position: absolute; top: .6rem; left: 0; right: 0; height: 4px; border-radius: 2px; background: #e8dcd6; }
+  .range .fill { position: absolute; top: .6rem; left: 42%; right: 8%; height: 4px; background: var(--secondary); }
+  .range .knob { position: absolute; top: .25rem; width: .9rem; height: .9rem; border-radius: 50%; background: #fff; border: 2px solid var(--secondary); }
+  .muted { color: var(--muted-foreground); font-size: .82rem; }
+
+  .active { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .6rem 0 .8rem; font-size: .85rem; }
+  .pill { display: inline-flex; align-items: center; gap: .3rem; height: 1.7rem; padding: 0 .3rem 0 .6rem; border-radius: 999px; background: var(--muted); border: 1px solid var(--border); }
+  .pill b { font-weight: 600; }
+  .pill button { border: 0; background: transparent; cursor: pointer; width: 1.3rem; height: 1.3rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+  .pill button:hover { background: #fff; }
+  .linkbtn { border: 0; background: none; color: var(--link); cursor: pointer; padding: 0; text-decoration: underline; }
+
+  /* map + results */
+  .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; }
+  .mapwrap { position: relative; height: 640px; border: 1px solid var(--border); border-radius: .5rem; overflow: hidden;
+    background: radial-gradient(ellipse at 30% 30%, #8d8466 0%, #7a6f55 30%, #6a6650 55%, #5b5a49 100%); }
+  .mapwrap svg.map { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  .panel { position: absolute; top: 12px; left: 12px; width: 17.5rem; max-height: calc(100% - 64px); display: flex; flex-direction: column;
+    background: rgba(255,255,255,.97); border-radius: .5rem; box-shadow: var(--shadow); z-index: 5; }
+  .panel header { display: flex; align-items: center; justify-content: space-between; padding: .5rem .6rem .5rem .8rem; border-bottom: 1px solid var(--border); }
+  .panel header strong { display: flex; align-items: center; gap: .4rem; }
+  .panel .body { overflow-y: auto; padding: .3rem .8rem .7rem; }
+  .panel.collapsed .body { display: none; }
+  .panel.collapsed header { border-bottom: 0; }
+  .sec { padding-top: .6rem; }
+  .sec-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: .3rem; }
+  .sec-h .linkbtn { font-size: .78rem; text-decoration: none; }
+  .lrow { display: flex; align-items: center; gap: .55rem; padding: .22rem 0; font-size: .88rem; }
+  .lrow .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .lrow .count { font-size: .75rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .lrow .gear { border: 0; background: transparent; padding: 2px; border-radius: 4px; color: var(--muted-foreground); cursor: pointer; display: inline-flex; }
+  .lrow .gear:hover { background: var(--muted); }
+  .lrow.off .name, .lrow.off svg.sw { opacity: .45; }
+  .bm { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+  .bm button { position: relative; padding: 0; border: 2px solid var(--border); border-radius: .4rem; overflow: hidden; cursor: pointer; aspect-ratio: 4/3; background: #ccc; }
+  .bm button[aria-checked="true"] { border-color: var(--secondary); }
+  .bm button span { position: absolute; inset: auto 0 0 0; padding: .1rem .3rem; font-size: .68rem; font-weight: 700; color: #fff; text-align: left; background: linear-gradient(transparent, rgba(0,0,0,.7)); }
+  .bm button[aria-checked="true"]::after { content: "✓"; position: absolute; top: 2px; right: 2px; width: 1rem; height: 1rem; border-radius: 50%; background: var(--secondary); color: #fff; font-size: .65rem; display: flex; align-items: center; justify-content: center; }
+  .bm .sat { background: radial-gradient(circle at 30% 40%, #9b9170, #5d5a48 70%); }
+  .bm .topo { background: repeating-radial-gradient(circle at 60% 55%, #f3eedd 0 5px, #c9b48a 5px 6px); }
+  .bm .relief { background: linear-gradient(135deg, #fafafa 0%, #c8c8c8 35%, #f0f0f0 50%, #9e9e9e 80%); }
+  .opacity { display: flex; align-items: center; gap: .5rem; padding: .1rem 0 .35rem 1.6rem; font-size: .75rem; color: var(--muted-foreground); }
+  .opacity input { flex: 1; accent-color: var(--secondary); }
+
+  .tools { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+  .tools .stack { display: flex; flex-direction: column; background: #fff; border-radius: .4rem; box-shadow: var(--shadow); overflow: hidden; }
+  .tools button { width: 2.2rem; height: 2.2rem; border: 0; background: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #3b2a25; }
+  .tools .stack button + button { border-top: 1px solid var(--border); }
+  .tools button:hover { background: var(--muted); }
+  .tools button[aria-pressed="true"] { background: var(--secondary); color: #fff; }
+
+  .drawhint { position: absolute; top: 12px; left: 50%; transform: translateX(-8%); z-index: 6; background: rgba(59,42,37,.9); color: #fff;
+    border-radius: 999px; padding: .3rem .8rem; font-size: .82rem; display: flex; gap: .5rem; align-items: center; }
+  kbd { border: 1px solid rgba(255,255,255,.5); border-radius: 3px; padding: 0 .25rem; font-size: .72rem; }
+  .searcharea { position: absolute; bottom: 52px; left: 50%; transform: translateX(-20%); z-index: 6; display: flex; align-items: center; gap: 0;
+    background: #fff; border-radius: 999px; box-shadow: var(--shadow); overflow: hidden; }
+  .searcharea button { border: 0; background: #fff; height: 2.3rem; padding: 0 1rem; cursor: pointer; display: inline-flex; gap: .4rem; align-items: center; font-weight: 600; color: var(--secondary); }
+  .searcharea button + button { border-left: 1px solid var(--border); padding: 0 .7rem; color: var(--muted-foreground); font-weight: 400; }
+  .legend { position: absolute; bottom: 10px; left: 12px; z-index: 5; display: flex; gap: .9rem; align-items: center; background: rgba(255,255,255,.93);
+    border-radius: .4rem; padding: .3rem .6rem; font-size: .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .legend span { display: inline-flex; gap: .3rem; align-items: center; }
+  .scale { border: 1.5px solid #3b2a25; border-top: 0; height: .45rem; width: 4rem; margin-right: .2rem; }
+  .attrib { position: absolute; bottom: 4px; right: 6px; font-size: .65rem; color: #fff; opacity: .85; z-index: 5; }
+
+  .results { display: flex; flex-direction: column; height: 640px; border: 1px solid var(--border); border-radius: .5rem; }
+  .results header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .6rem .8rem; border-bottom: 1px solid var(--border); background: #fffaf7; border-radius: .5rem .5rem 0 0; position: relative; }
+  .results header .count { font-weight: 700; }
+  .results header .where { font-size: .82rem; color: var(--muted-foreground); }
+  .results select { height: 1.9rem; border: 1px solid var(--input); border-radius: var(--radius); padding: 0 .4rem; background: #fff; font-size: .85rem; }
+  .list { overflow-y: auto; flex: 1; }
+  .item { display: grid; grid-template-columns: auto 1fr auto; gap: .2rem .6rem; padding: .65rem .8rem; border-bottom: 1px solid var(--border); border-left: 4px solid transparent; }
+  .item.hover { background: var(--muted); border-left-color: #5fb848; }
+  .item a { color: var(--link); font-weight: 600; text-decoration: none; line-height: 1.3; }
+  .item .meta { grid-column: 2; font-size: .82rem; color: var(--muted-foreground); }
+  .item .tag { font-size: .7rem; border: 1px dashed #8a7a74; border-radius: 3px; padding: 0 .3rem; color: var(--muted-foreground); white-space: nowrap; margin-left: .25rem; }
+  .item .acts { grid-row: 1 / span 2; grid-column: 3; display: flex; flex-direction: column; gap: 2px; opacity: 0; }
+  .item:hover .acts, .item.hover .acts { opacity: 1; }
+  .item .acts button { border: 0; background: transparent; width: 1.8rem; height: 1.8rem; border-radius: 4px; cursor: pointer; color: var(--muted-foreground); display: flex; align-items: center; justify-content: center; }
+  .item .acts button:hover { background: #fff; color: var(--secondary); }
+  .item img, .item .thumb { width: 44px; height: 44px; border-radius: 4px; grid-column: 3; grid-row: 1 / span 2; background: linear-gradient(135deg,#c9b392,#7f6a4f); }
+  .results footer { padding: .5rem .8rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-size: .82rem; color: var(--muted-foreground); }
+
+  /* notes */
+  .notes { margin-top: 2.2rem; display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+  .notes h2 { font-size: 1.25rem; margin: 0 0 .6rem; }
+  .notes ol { padding: 0; margin: 0; list-style: none; }
+  .notes li { display: flex; gap: .6rem; margin-bottom: .7rem; }
+  .notes li p { margin: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .87rem; }
+  th, td { text-align: left; vertical-align: top; padding: .4rem .5rem; border-bottom: 1px solid var(--border); }
+  th { background: var(--muted); }
+  code { font-size: .85em; background: var(--muted); padding: 0 .25rem; border-radius: 3px; }
+  .banner { background: #fff7e0; border: 1px solid #e9d28f; border-radius: .4rem; padding: .5rem .8rem; font-size: .85rem; margin-bottom: 1rem; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-sq" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 2.5"/></symbol>
+  <symbol id="i-view" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/></symbol>
+  <symbol id="i-nm" viewBox="0 0 24 24"><path d="M5 3h14v17h-7v1.5H8V21H5z"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10"/><path d="M3 3l4 4M21 3l-4 4M3 21l4-4M21 21l-4-4"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
+</svg>
+
+<div class="topbar">
+  <div class="brand">NMBGMR <span>Data Repository</span></div>
+  <nav><a class="on" href="#">Map search</a><a href="#">Series</a><a href="#">Authors</a><a href="#">Communities</a><a href="#">Ask the library</a><a href="#">About</a></nav>
+</div>
+
+<div class="page">
+  <div class="banner"><strong>Mockup.</strong> Static layout for review, not wired to the API. Yellow numbers match the notes below the map. Map styling is unchanged and drawn here as a placeholder.</div>
+  <h1>Map search</h1>
+  <p class="lede">Find publications, data, photos and documents by location.
+    <button class="btn ghost sm" title="Draw an area or search the current view; records whose region touches it are listed and outlined. Reports without a mapped footprint are located by the counties they cover (approximate)."><svg class="ico"><use href="#i-info"/></svg>How it works</button>
+  </p>
+
+  <!-- toolbar -->
+  <form class="toolbar" onsubmit="return false">
+    <span class="callout abs" style="top:-9px;left:-9px">1</span>
+    <label class="search">
+      <svg class="ico" style="color:var(--muted-foreground)"><use href="#i-search"/></svg>
+      <input value="Mancos" aria-label="Keywords" placeholder="Keywords, e.g. Abo Formation">
+      <span class="hint">searches PDFs too</span>
+      <button class="btn primary sm" type="submit">Search</button>
+    </label>
+    <div class="vsep"></div>
+    <div class="group" role="group" aria-label="Search area">
+      <span class="callout">2</span>
+      <span class="label">Area</span>
+      <div class="seg" id="area">
+        <button type="button" aria-pressed="false"><svg class="ico"><use href="#i-nm"/></svg>All of NM</button>
+        <button type="button" aria-pressed="false"><svg class="ico"><use href="#i-view"/></svg>Map view</button>
+        <button type="button" aria-pressed="true"><svg class="ico"><use href="#i-sq"/></svg>Drawn box</button>
+      </div>
+      <div class="seg" id="rel" title="How a record's region must relate to the area">
+        <button type="button" aria-pressed="true">Touching</button>
+        <button type="button" aria-pressed="false">Inside</button>
+      </div>
+    </div>
+    <div class="vsep"></div>
+    <span class="callout">3</span>
+    <button type="button" class="btn" id="filters-btn" aria-expanded="false"><svg class="ico"><use href="#i-filter"/></svg>Filters <span class="badge">2</span></button>
+    <div class="popover" id="filters" role="dialog" aria-label="Filters">
+      <div class="row" style="display:block">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="label">Published</span>
+          <div class="years"><input value="1960" aria-label="From year"> – <input value="2015" aria-label="To year"></div>
+        </div>
+        <div class="range"><div class="track"></div><div class="fill"></div><div class="knob" style="left:calc(42% - .45rem)"></div><div class="knob" style="left:calc(92% - .45rem)"></div></div>
+        <div class="muted" style="display:flex;justify-content:space-between"><span>1890</span><span>2026</span></div>
+      </div>
+      <div class="row">
+        <div><div style="font-size:.9rem">County-level locations</div><div class="muted">Reports with no mapped footprint, placed by the counties they cover</div></div>
+        <button type="button" class="switch" role="switch" aria-checked="true" aria-label="Include county-level locations"></button>
+      </div>
+      <div class="row">
+        <div><div style="font-size:.9rem">Has downloadable files</div><div class="muted">PDF, GIS data or map packages</div></div>
+        <button type="button" class="switch" role="switch" aria-checked="false" aria-label="Has downloadable files"></button>
+      </div>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="linkbtn">Reset filters</button></div>
+    </div>
+  </form>
+
+  <div class="active" aria-label="Active filters">
+    <span class="callout">4</span>
+    <span class="muted">Active:</span>
+    <span class="pill">Keywords <b>Mancos</b><button aria-label="Remove"><svg class="ico" style="width:12px;height:12px"><use href="#i-x"/></svg></button></span>
+    <span class="pill">Area <b>Drawn box, touching</b><button aria-label="Remove"><svg class="ico" style="width:12px;height:12px"><use href="#i-x"/></svg></button></span>
+    <span class="pill">Published <b>1960–2015</b><button aria-label="Remove"><svg class="ico" style="width:12px;height:12px"><use href="#i-x"/></svg></button></span>
+    <span class="pill">Series <b>5 of 6</b><button aria-label="Remove"><svg class="ico" style="width:12px;height:12px"><use href="#i-x"/></svg></button></span>
+    <button class="linkbtn" type="button">Clear all</button>
+    <span style="flex:1"></span>
+    <button class="btn ghost sm" type="button" title="Copy a link to this search"><svg class="ico"><use href="#i-link"/></svg>Copy link</button>
+  </div>
+
+  <div class="layout">
+    <div class="mapwrap" id="mapwrap">
+      <!-- placeholder map: NM outline, county-ish grid, footprints, archive points -->
+      <svg class="map" viewBox="0 0 880 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="grain" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="none"/><circle cx="2" cy="3" r=".7" fill="rgba(255,255,255,.07)"/></pattern>
+        </defs>
+        <rect width="880" height="640" fill="url(#grain)"/>
+        <g transform="translate(230,70) scale(.78)">
+        <path d="M150 20H724.6V72.5L718.7 545H380.9L389.5 567.7H230V615H150Z" fill="rgba(255,255,255,.04)" stroke="#fff" stroke-opacity=".85" stroke-width="1.5"/>
+        <g id="fps"></g>
+        <path d="M270 150h150v130H270z" fill="#22a5ad" fill-opacity=".14" stroke="#22a5ad" stroke-width="2.5" stroke-dasharray="7 5"/>
+        <rect x="205" y="70" width="290" height="250" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="6 5"/>
+        <g fill="#fff" stroke="#3b2a25" stroke-width="1.2"><rect x="201" y="66" width="8" height="8"/><rect x="491" y="66" width="8" height="8"/><rect x="201" y="316" width="8" height="8"/><rect x="491" y="316" width="8" height="8"/></g>
+        <g id="pts"></g>
+        <circle cx="560" cy="200" r="15" fill="#3b2a25" fill-opacity=".85" stroke="#f4e6cc" stroke-width="2"/>
+        <text x="560" y="204.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">38</text>
+        <circle cx="430" cy="420" r="11" fill="#3b2a25" fill-opacity=".85" stroke="#f4e6cc" stroke-width="2"/>
+        <text x="430" y="424" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">9</text>
+        </g>
+      </svg>
+
+      <!-- layers panel -->
+      <section class="panel" id="panel" aria-label="Layers">
+        <span class="callout abs" style="top:-8px;right:-8px">5</span>
+        <header>
+          <strong><svg class="ico"><use href="#i-layers"/></svg>Layers</strong>
+          <button class="btn ghost sm" id="collapse" aria-expanded="true" aria-label="Collapse layers"><svg class="ico"><use href="#i-chev"/></svg></button>
+        </header>
+        <div class="body">
+          <div class="sec">
+            <div class="sec-h"><span class="label">Publications</span><span><button class="linkbtn" type="button">All</button> · <button class="linkbtn" type="button">None</button></span></div>
+            <div id="series"></div>
+          </div>
+          <div class="sec">
+            <div class="sec-h"><span class="label">Photo &amp; Document Archive</span></div>
+            <div id="archive"></div>
+          </div>
+          <div class="sec">
+            <div class="sec-h"><span class="label">Basemap</span><span class="callout" style="width:1.1rem;height:1.1rem;font-size:.65rem">6</span></div>
+            <div class="bm" role="radiogroup" aria-label="Basemap">
+              <button role="radio" aria-checked="true" class="sat"><span>Satellite</span></button>
+              <button role="radio" aria-checked="false" class="topo"><span>Topo</span></button>
+              <button role="radio" aria-checked="false" class="relief"><span>Relief</span></button>
+            </div>
+          </div>
+          <div class="sec">
+            <div class="sec-h"><span class="label">Reference</span><span class="callout" style="width:1.1rem;height:1.1rem;font-size:.65rem">7</span></div>
+            <div id="ref"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- map tools -->
+      <div class="tools">
+        <span class="callout abs" style="top:-8px;left:-26px">8</span>
+        <div class="stack"><button title="Zoom in"><svg class="ico"><use href="#i-plus"/></svg></button><button title="Zoom out"><svg class="ico"><use href="#i-minus"/></svg></button></div>
+        <div class="stack">
+          <button title="Draw a search box (B)" aria-pressed="false" id="drawtool"><svg class="ico"><use href="#i-sq"/></svg></button>
+          <button title="Zoom to results"><svg class="ico"><use href="#i-fit"/></svg></button>
+          <button title="What do we know about a place? Click the map"><svg class="ico"><use href="#i-pin"/></svg></button>
+        </div>
+        <div class="stack"><button title="Full screen"><svg class="ico"><use href="#i-full"/></svg></button></div>
+      </div>
+
+      <div class="drawhint" id="drawhint" hidden>Drag on the map to draw a box <kbd>Esc</kbd> to cancel</div>
+
+      <div class="searcharea">
+        <span class="callout abs" style="top:-10px;left:-10px">9</span>
+        <button type="button"><svg class="ico"><use href="#i-refresh"/></svg>Search this map view</button>
+        <button type="button" aria-label="Dismiss"><svg class="ico"><use href="#i-x"/></svg></button>
+      </div>
+
+      <div class="legend">
+        <span class="callout" style="width:1.1rem;height:1.1rem;font-size:.65rem">10</span>
+        <span><span class="scale"></span>20 mi</span>
+        <span><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#5fb848" fill-opacity=".35" stroke="#5fb848" stroke-width="1.6"/></svg>Mapped footprint</span>
+        <span><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="none" stroke="#3b2a25" stroke-width="1.6" stroke-dasharray="3 2"/></svg>County-level</span>
+        <span><svg width="12" height="12"><circle cx="6" cy="6" r="4.5" fill="#f4e6cc" stroke="#6b4a2e" stroke-width="2"/></svg>Archive item</span>
+      </div>
+      <div class="attrib">USGS The National Map · NMBGMR</div>
+    </div>
+
+    <!-- results -->
+    <section class="results" aria-label="Results">
+      <header>
+        <span class="callout abs" style="top:-9px;left:-9px">11</span>
+        <div><div class="count">142 records</div><div class="where">in the drawn box · showing 50</div></div>
+        <div class="group">
+          <select aria-label="Sort"><option>Best match</option><option>Newest</option><option>Oldest</option><option>Title A–Z</option><option>Smallest area first</option></select>
+          <button class="btn sm" type="button" title="Download results as CSV or GeoJSON"><svg class="ico"><use href="#i-dl"/></svg>Export</button>
+        </div>
+      </header>
+      <div class="list" id="list"></div>
+      <footer><span>Hover a result to outline it on the map</span><button class="btn sm" type="button">Load 50 more</button></footer>
+    </section>
+  </div>
+
+  <div class="notes">
+    <section>
+      <h2>What changes</h2>
+      <ol>
+        <li><span class="callout">1</span><p><strong>One toolbar.</strong> The search, area and filter controls sit in a single bordered bar instead of two loose rows. "Searches PDFs too" becomes a small hint instead of placeholder text that vanishes once you type. The page lede drops to one line, and the long explanation moves behind "How it works".</p></li>
+        <li><span class="callout">2</span><p><strong>Area is one choice with three options.</strong> Today "Draw area", "Search this view" and "Reset" act on the same hidden state, and nothing shows which one is active. A segmented control makes the current scope visible: All of NM, Map view or Drawn box. "Touching / Inside" sits beside it and is disabled for All of NM, where it has no effect.</p></li>
+        <li><span class="callout">3</span><p><strong>Filters popover.</strong> The year range and the county-level checkbox move into a popover with a count badge, which leaves room in the bar. Years get a slider alongside the inputs. "Has downloadable files" is shown as an example of where new filters would go.</p></li>
+        <li><span class="callout">4</span><p><strong>Active-filter pills.</strong> Each filter can be removed on its own, which replaces the all-or-nothing Reset. "Copy link" assumes the state moves into the URL query string, so searches can be shared and the back button works.</p></li>
+        <li><span class="callout">5</span><p><strong>Unified layers panel.</strong> The series chips above the map are currently both legend and filter. They move into the panel, so legend, visibility and per-series counts sit in one place next to the map. Each section gets a heading, and Publications gets All / None shortcuts. Rows use switches with the same swatch the map draws. The panel collapses to a "Layers" button on any screen size, not only on phones.</p></li>
+        <li><span class="callout">6</span><p><strong>Basemap thumbnails</strong> replace the radio buttons. This is the design system's <code>basemap-selector</code> pattern.</p></li>
+        <li><span class="callout">7</span><p><strong>Reference overlays</strong> (geology, counties, quads) get switches plus an opacity slider when they're on, because the geologic map at a fixed 60% fights with the footprints. Quads show "zoom in to see" below zoom 8 instead of silently drawing nothing.</p></li>
+        <li><span class="callout">8</span><p><strong>Map tools on the map.</strong> Drawing a box becomes a map tool (keyboard <kbd style="border-color:#ccc">B</kbd>), and a hint pill shows while it's armed. "Zoom to results" and the place-lookup pin join it. The place lookup is currently an undiscoverable click on empty map.</p></li>
+        <li><span class="callout">9</span><p><strong>"Search this map view" appears after the user pans or zooms</strong> while the area is Map view or a drawn box. It replaces the fixed button and is the pattern most people already know from web maps.</p></li>
+        <li><span class="callout">10</span><p><strong>Legend for line styles.</strong> Solid footprints, dashed county-level regions and archive dots are explained once on the map rather than only in the intro paragraph.</p></li>
+        <li><span class="callout">11</span><p><strong>Results header</strong> gets sort and export. Hovering a row also shows zoom-to and open actions. Page size drops from 200 to 50 so the first paint is faster.</p></li>
+      </ol>
+    </section>
+    <section>
+      <h2>Using the DataServices Design System</h2>
+      <p>Yes, with one caveat. The registry (<code>DataIntegrationGroup/DataServicesDesignSystem</code>) already has most of what this page needs:</p>
+      <table>
+        <tr><th>Mockup part</th><th>Registry item</th><th>Gap</th></tr>
+        <tr><td>Layers panel rows (5, 7)</td><td><code>@dataservices/layer-selector</code></td><td>Has the swatch, switch, opacity popover and loading spinner. Missing: section headings, per-layer counts, All/None, and a polygon / dashed-outline swatch (<code>PointSwatch</code> only draws circle, square and line)</td></tr>
+        <tr><td>Basemap (6)</td><td><code>@dataservices/basemap-selector</code></td><td>None. Pass the three USGS raster styles and preview images</td></tr>
+        <tr><td>Area / filter bar (2, 3)</td><td><code>filter-controls</code> plus upstream <code>toggle-group</code>, <code>popover</code>, <code>slider</code>, <code>switch</code></td><td><code>filter-controls</code> is a single "filter to map view" switch, so the three-way area control would be new</td></tr>
+        <tr><td>Map</td><td><code>@dataservices/map</code> (react-map-gl)</td><td>Defaults to CARTO. Pass the existing USGS and NMBGMR raster style</td></tr>
+        <tr><td>Results list</td><td>upstream <code>item</code>, <code>badge</code>, <code>select</code></td><td>None</td></tr>
+        <tr><td>Colors</td><td><code>theme-ocotillo</code> / <code>theme-weaver</code></td><td>No NMBGMR (terracotta/teal) theme yet. Add a <code>theme-nmbgmr</code> item</td></tr>
+      </table>
+      <p><strong>The caveat:</strong> the registry targets React 19, Base UI and Tailwind v4. This page is a Jinja template with vanilla JS on top of InvenioRDM's Semantic UI, and Tailwind's preflight reset would restyle the header and footer. The components can't be dropped into the template as they are.</p>
+      <p><strong>Recommended route: a React island.</strong> Add a small Vite project (for example <code>image/frontend/map-search/</code>) that installs the items with <code>shadcn add @dataservices/…</code> and builds one ES module and one CSS file into <code>static/nmbgmr/map-search/</code>. That's the same way MapLibre is vendored today. Tailwind runs with preflight off and is scoped to <code>.nmbgmr-mapsearch</code>. The template keeps the page shell and passes series, colors and translated strings in a JSON <code>&lt;script&gt;</code> block. The API and <code>tests/test_search_layers.py</code> don't change. The costs are a Node build stage in the Dockerfile and a second React copy on this one page.</p>
+      <p><strong>Cheaper fallback:</strong> keep vanilla JS and copy the patterns and token names (as this mockup does). There's no build step, but it will drift from the registry over time.</p>
+      <p>The layer-selector gaps above are worth adding upstream either way, because Ocotillo's map would use them too.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+  const SERIES = [["Open-file Report", "#22a5ad", 58], ["Bulletin", "#e0603f", 21], ["Circular", "#9a7fd1", 17],
+                  ["Memoir", "#e3b23c", 9], ["Open-file Geologic Map", "#5fb848", 31], ["Geologic Map", "#e0457b", 6]];
+  const sw = (fill, stroke, kind) => kind === "dot"
+    ? `<svg class="sw" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="${fill}" stroke="${stroke}" stroke-width="2"/></svg>`
+    : `<svg class="sw" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="${fill}" fill-opacity=".45" stroke="${fill}" stroke-width="1.8"/></svg>`;
+  const row = (name, swatch, on, count, gear) => `<div class="lrow${on ? "" : " off"}">${swatch}<span class="name">${name}</span>` +
+    (count != null ? `<span class="count">${count}</span>` : "") +
+    (gear ? `<button class="gear" title="${name} settings"><svg class="ico" style="width:14px;height:14px"><use href="#i-gear"/></svg></button>` : "") +
+    `<button class="switch" role="switch" aria-checked="${on}" aria-label="${name}"></button></div>`;
+  document.getElementById("series").innerHTML = SERIES.map(([n, c, k], i) => row(n, sw(c), i !== 5, i !== 5 ? k : "–")).join("");
+  document.getElementById("archive").innerHTML =
+    row("Photos", sw("#f4e6cc", "#6b4a2e", "dot"), true, 47) + row("Documents", sw("#cdbfe0", "#4b3d5c", "dot"), false, "–");
+  const refSw = (c) => `<svg class="sw" width="16" height="16" aria-hidden="true"><path d="M2 12 6 5l4 5 4-7" fill="none" stroke="${c}" stroke-width="2"/></svg>`;
+  document.getElementById("ref").innerHTML =
+    row("Geologic map 1:500k", refSw("#b5563f"), true, null, true) +
+    `<div class="opacity">Opacity <input type="range" value="45" aria-label="Geologic map opacity"> 45%</div>` +
+    row("Counties", refSw("#3b2a25"), false) +
+    row("7.5′ quadrangles", refSw("#3b2a25"), false) +
+    `<div class="muted" style="padding-left:1.6rem;margin-top:-.15rem">Zoom in to see quadrangles</div>`;
+
+  // switches + segmented controls + basemap radios
+  document.addEventListener("click", (e) => {
+    const s = e.target.closest(".switch");
+    if (s) { const on = s.getAttribute("aria-checked") !== "true"; s.setAttribute("aria-checked", on); s.closest(".lrow")?.classList.toggle("off", !on); }
+    const b = e.target.closest(".seg button");
+    if (b) {
+      b.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      if (b.closest("#area")) {
+        const all = b === b.parentElement.firstElementChild;
+        document.querySelectorAll("#rel button").forEach((x) => { x.disabled = all; x.style.opacity = all ? .45 : 1; });
+      }
+    }
+    const r = e.target.closest(".bm button");
+    if (r) { r.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", x === r)); }
+  });
+  const fb = document.getElementById("filters-btn"), fp = document.getElementById("filters");
+  fb.addEventListener("click", () => { const o = fp.classList.toggle("open"); fb.setAttribute("aria-expanded", o); });
+  const panel = document.getElementById("panel"), col = document.getElementById("collapse");
+  col.addEventListener("click", () => { const c = panel.classList.toggle("collapsed"); col.setAttribute("aria-expanded", !c); col.style.transform = c ? "rotate(180deg)" : ""; });
+  const dt = document.getElementById("drawtool"), dh = document.getElementById("drawhint");
+  dt.addEventListener("click", () => { const on = dt.getAttribute("aria-pressed") !== "true"; dt.setAttribute("aria-pressed", on); dh.hidden = !on; });
+
+  // placeholder footprints (quad-sized squares) and archive points
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const fps = [], clusters = [[240, 110, 0], [330, 250, 4], [450, 330, 4], [300, 420, 1], [560, 470, 4], [620, 130, 2], [250, 300, 4]];
+  for (const [cx, cy, si] of clusters) for (let i = 0; i < 9; i++) {
+    const x = cx + Math.floor(rnd() * 5) * 13, y = cy + Math.floor(rnd() * 5) * 14, c = SERIES[si][1];
+    fps.push(`<rect x="${x}" y="${y}" width="12" height="13" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="1.4"/>`);
+  }
+  fps.push(`<rect x="356" y="264" width="12" height="13" fill="#5fb848" fill-opacity=".6" stroke="#fff" stroke-width="3"/>`);
+  document.getElementById("fps").innerHTML = fps.join("");
+  const pts = [];
+  for (let i = 0; i < 14; i++) pts.push(`<circle cx="${200 + rnd() * 420}" cy="${80 + rnd() * 420}" r="5" fill="#f4e6cc" stroke="#6b4a2e" stroke-width="2"/>`);
+  document.getElementById("pts").innerHTML = pts.join("");
+
+  // results
+  const R = [
+    ["Geology of the Cebolleta Mesa area, Cibola County", "Open-file Geologic Map 128 · 2008 · Cibola", 4, false, true],
+    ["Hydrologic assessment of oil and gas resource development of the Mancos Shale in the San Juan Basin", "Open-file Report 566 · 2014 · McKinley, San Juan", 0, true],
+    ["Stratigraphy of the Mancos Shale near Gallup", "Bulletin 92 · 1968 · McKinley", 1, true],
+    ["Mancos Shale outcrop, Rio Puerco valley", "Photo · 1951 · Sandoval", -1, false],
+    ["Geology of the Chama Quadrangle, New Mexico", "Bulletin 89 · 1967 · Rio Arriba", 1, true],
+    ["Collignoniceras woollgari ammonite fauna from the Upper Cretaceous", "Memoir 37 · 1979 · Socorro", 3, true],
+    ["Test data for New Mexico clay materials, Part I", "Circular 110 · 1970 · Bernalillo, Sandoval", 2, true],
+  ];
+  const ico = (id) => `<svg class="ico"><use href="#${id}"/></svg>`;
+  document.getElementById("list").innerHTML = R.map(([t, m, si, approx, hover]) => {
+    const s = si < 0 ? sw("#f4e6cc", "#6b4a2e", "dot") : sw(SERIES[si][1]);
+    return `<div class="item${hover ? " hover" : ""}">${s}<div><a href="#">${t}</a>${approx ? '<span class="tag" title="Located by the counties it covers">county-level</span>' : ""}</div>` +
+      (si < 0 ? '<div class="thumb"></div>' : `<div class="acts"><button title="Zoom to on map">${ico("i-fit")}</button><button title="What else is here?">${ico("i-pin")}</button></div>`) +
+      `<div class="meta">${m}</div></div>`;
+  }).join("");
+</script>
+</body>
+</html>
