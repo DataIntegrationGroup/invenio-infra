@@ -58,7 +58,8 @@ scripts/
   docs_screenshots.js regenerate the guide's screenshots (image/app_data/guide/screenshots/README.md)
 image/app_data/guide/ staff guide (Bureau workflows on InvenioRDM), served at /help/guide;
                       screenshots/ holds the generated images and shots.json, the list that produces them
-docs/                 demo presentation outline; photoarchive-migration.md (field mapping, plan)
+docs/                 demo presentation outline; photoarchive-migration.md (field mapping, plan);
+                      design-system-adoption.md (DSDS vs Semantic UI); mockups/
 ```
 
 The platform and app layers are separate stacks on purpose: the Kubernetes and Helm
