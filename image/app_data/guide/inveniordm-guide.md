@@ -146,17 +146,24 @@ submitted to (section 5).
 
 `/map-search` finds records whose **region of interest** touches (or lies within) an area:
 
-1. **Draw area** (drag a box), or pan and zoom and press **Search this view**.
-2. Optional keywords (also searched inside PDFs), the series chips (colour legend and filter),
-   a year range, and *Touching the area* / *Within the area*.
-3. Basemap (satellite, topographic, shaded relief) and overlays from the Bureau's map portal:
-   the 1:500,000 state geologic map, counties and 7.5' quadrangles.
+1. Choose the **Area**: *All of NM*, *Map view* (what the map shows now), or *Draw a box* (then
+   drag on the map; the **B** key does the same, **Esc** cancels). After you pan or zoom, a
+   **Search this map view** button offers to search the new view. *Touching* / *Inside* decides
+   whether a record's region may extend past the area.
+2. Optional keywords (also searched inside PDFs). **Filters** holds the year range (with
+   presets), *County-level locations* and *Has files*.
+3. The **Layers** panel on the map: each publication series and the archive's Photos and
+   Documents with its colour, how many records it has in the area, and a switch; the basemap
+   (satellite, topographic, shaded relief); and overlays from the Bureau's map portal (the
+   1:500,000 state geologic map, counties, 7.5' quadrangles), each with an opacity slider.
+4. Every active filter shows as a pill under the toolbar; click its × to drop it. **Copy link**
+   copies a link to exactly this search. Results can be sorted and exported as CSV or GeoJSON.
 
 Geologic maps have **mapped footprints**. Reports, bulletins and circulars usually have only a
 **county-level** region (the outline of the counties they name, or that their PDF text keeps
-naming). Those are listed as *approximate* and outlined only on hover; untick *Include
-county-level locations* to hide them. The count is the same for the statewide view (after
-*Reset*) and for an area drawn around the whole state.
+naming). Those are listed as *approximate* and outlined only on hover. Turn off *County-level
+locations* (in **Filters**) to hide them. The count is the same for *All of NM* and for an area
+drawn around the whole state.
 
 Click an empty spot on the map and choose **What do we know about this place?** to get a place
 page.

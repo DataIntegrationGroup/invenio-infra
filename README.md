@@ -190,18 +190,31 @@ python3 scripts/seed_geoinfo.py --count 20   # repopulate
 `/map-search` (in the main menu) finds records by location: draw an area or search the current
 map view, optionally with keywords; records whose region of interest touches (or lies within) it
 are listed and outlined. It's backed by `GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat`
-(`relation=intersects|within`, `q`, `series`, `year_from`, `year_to`,
-`precision=all|footprint`, `sort`, `page`, `size` up to 500), which runs the normal records
-search with an OpenSearch `geo_shape` filter, so access permissions apply as usual.
-Documented for users at `/help/api`.
+(`relation=intersects|within`, `q`, `series`, `year_from`, `year_to`, `files=1`,
+`precision=all|footprint`, `layers`, `sort`, `page`, `size` up to 500), which runs the normal
+records search with an OpenSearch `geo_shape` filter, so access permissions apply as usual.
+Series and layers are applied as a `post_filter`, so the response's `counts` (per series, per
+layer) cover everything in the area and the Layers panel can show what a switched-off layer
+would add. Documented for users at `/help/api`.
 
-Footprints are colored by series; the series chips double as legend and filter, next to a
-year range. Overlays from the NMBGMR map portal (state geologic map 1:500,000, counties, 7.5'
+The page (mocked up in `docs/mockups/map-search-controls.html`) has one toolbar: keywords, the
+search area as a three-way choice (All of NM, Map view, Draw a box; touching or inside) and a
+Filters popover (years with presets, county-level locations, has files). Each active filter is a
+removable pill, and the whole search lives in the URL query string, so "Copy link" shares it and
+the back button steps through searches. On the map: a collapsible Layers panel (series and
+archive layers as swatch + count + switch, basemap thumbnails, reference overlays with an opacity
+slider), a draw-box tool (key `B`, `Esc` cancels), zoom to results, a "Search this map view"
+button after the user pans, and a legend. Results have sort, CSV / GeoJSON export (first 500,
+built in the browser from the same API) and hover actions (zoom to, place page).
+
+Footprints are colored by series; the series rows in the Layers panel double as legend and
+filter. Overlays from the NMBGMR map portal (state geologic map 1:500,000, counties, 7.5'
 quadrangles) are drawn from its ArcGIS `export` endpoint. Reports, bulletins and circulars
 have no mapped footprint, so the importer gives them a **county-level** region (the outline of
 the counties they name, `nmbgmr:region_precision = county`). Map search lists those with an
-"approximate" label and outlines them only on hover, statewide too (the "Include county-level
-locations" box alone hides them, so Reset and a statewide area give the same count). Record
+"approximate" label and outlines them only on hover, statewide too (the "County-level
+locations" switch in Filters alone hides them, so All of NM and an area drawn around the state
+give the same count). Record
 pages draw county-level regions dashed, with a note.
 
 ## Full-text search

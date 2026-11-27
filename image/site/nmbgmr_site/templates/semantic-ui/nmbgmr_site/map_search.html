@@ -1,14 +1,21 @@
 {#- Map search page (nmbgmr_site.views.create_ui_blueprint). Calls /api/nmbgmr/map-search.
 
-    MapLibre GL (WebGL, static/nmbgmr/maplibre-gl-6.19.0): USGS National Map satellite
-    imagery or topo basemaps, NMBGMR map-portal overlays as cached raster tiles (ArcGIS
-    "export" per tile), and records drawn from GeoJSON: footprints colored by series.
-    Reports without a mapped footprint have a county-level region (the outline of the
-    counties they cover): listed with an "approximate" label and outlined only on hover,
-    so they don't bury the real footprints. The series chips are both legend and filter.
-    Photo & Document Archive items (layers "photos" and "documents", off until their chips
-    are pressed) are located by a point: drawn as dots, clustered when zoomed out, with the
-    archive's thumbnail in the list and the hover popup. -#}
+    Layout (docs/mockups/map-search-controls.html):
+      * one toolbar: keywords, the search area (all of NM / map view / drawn box, touching
+        or inside) and a Filters popover (years, county-level regions, has files);
+      * removable pills for every active filter, and "Copy link": the whole search lives in
+        the URL query string, so a search can be shared and the back button works;
+      * on the map: a Layers panel (publication series and the Photo & Document Archive as
+        legend + switch + count, basemap thumbnails, reference overlays with opacity), map
+        tools (draw a box, zoom to results), a "Search this map view" button after panning,
+        and a legend for the three ways a record is located;
+      * results with sort, export (CSV / GeoJSON) and hover actions.
+
+    MapLibre GL (WebGL, static/nmbgmr/maplibre-gl-6.19.0): USGS National Map basemaps, NMBGMR
+    map-portal overlays as cached raster tiles (ArcGIS "export" per tile), and records drawn
+    from GeoJSON: footprints colored by series. Reports without a mapped footprint have a
+    county-level region, outlined only on hover so they don't bury the real footprints.
+    Archive items are located by a point: dots, clustered when zoomed out. -#}
 {%- extends "invenio_app_rdm/page.html" %}
 {%- set title = _("Map search") %}
 {%- set series_names = config.get("NMBGMR_SERIES", []) | reject("equalto", "Other") | list %}
@@ -17,97 +24,327 @@
 {%- block page_body %}
 <link rel="stylesheet" href="{{ url_for('static', filename=ml ~ 'maplibre-gl.css') }}">
 <style>
-  .nmbgmr-mapsearch { padding: 1.5rem 0 3rem; }
-  .nmbgmr-mapsearch .controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .6rem; }
-  .nmbgmr-mapsearch .controls .ui.input { flex: 1 1 18rem; }
-  .nmbgmr-mapsearch .controls .ui.button.active { background: #1d6f75; color: #fff; }
-  .nmbgmr-mapsearch .filters { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; margin-bottom: .75rem; font-size: .92rem; }
-  .nmbgmr-mapsearch .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
-  .nmbgmr-mapsearch .chip { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .6rem; border: 1px solid #d9c3b8;
-    border-radius: 999px; background: #fff; cursor: pointer; font: inherit; color: #3b2a25; }
-  .nmbgmr-mapsearch .sw { width: .8rem; height: .8rem; border-radius: 2px; display: inline-block; flex: none; }
-  .nmbgmr-mapsearch .chip[aria-pressed="false"] { opacity: .45; }
-  .nmbgmr-mapsearch .chips .sep { width: 1px; align-self: stretch; background: #d9c3b8; margin: 0 .2rem; }
-  .nmbgmr-mapsearch .dot { width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; flex: none; border: 2px solid; }
-  .nmbgmr-mapsearch .result .thumb { float: right; width: 56px; height: 56px; object-fit: cover; margin: 0 0 .3rem .5rem;
-    border-radius: 3px; background: #f2e8e1; }
-  .nmbgmr-mapsearch .result::after { content: ""; display: block; clear: both; }
-  .nmbgmr-mapsearch .maplibregl-popup-content img { display: block; max-width: 100%; max-height: 9rem; margin-bottom: .3rem; border-radius: 3px; }
-  .nmbgmr-mapsearch .years input { width: 5.2rem; padding: .3rem .4rem; border: 1px solid #d9c3b8; border-radius: 4px; }
-  .nmbgmr-mapsearch .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; }
-  @media (max-width: 991px) { .nmbgmr-mapsearch .layout { grid-template-columns: 1fr; } }
-  .nmbgmr-mapsearch .mapwrap { position: relative; }
-  .nmbgmr-mapsearch #ms-map { height: 620px; border: 1px solid #ecd3c7; border-radius: 6px; overflow: hidden; }
-  .nmbgmr-mapsearch #ms-map.drawing .maplibregl-canvas { cursor: crosshair; }
-  .nmbgmr-mapsearch .layers { position: absolute; top: 10px; left: 10px; z-index: 2; background: rgba(255,255,255,.95);
-    border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3); padding: .5rem .7rem; font-size: .85rem; line-height: 1.6; }
-  .nmbgmr-mapsearch .layers b { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #7a3324; }
-  .nmbgmr-mapsearch .layers label { display: block; cursor: pointer; white-space: nowrap; }
-  .nmbgmr-mapsearch .layers .toggle { display: none; }
-  @media (max-width: 700px) {
-    .nmbgmr-mapsearch .layers .toggle { display: block; background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; }
-    .nmbgmr-mapsearch .layers:not(.open) .body { display: none; }
+  /* Token names follow the DataServices Design System; values are the NMBGMR theme's. */
+  .nmbgmr-mapsearch {
+    --ms-fg: #3b2a25; --ms-muted: #f8ece6; --ms-muted-fg: #6b5650; --ms-border: #ecd3c7; --ms-input: #d9c3b8;
+    --ms-primary: #a34a36; --ms-secondary: #1d6f75; --ms-link: #2b6299; --ms-radius: .375rem;
+    --ms-shadow: 0 1px 3px rgba(59,42,37,.18), 0 4px 14px rgba(59,42,37,.12);
+    --ms-height: 640px;
+    padding: 1.25rem 0 3rem; color: var(--ms-fg);
   }
-  .nmbgmr-mapsearch .results { max-height: 620px; overflow-y: auto; }
-  .nmbgmr-mapsearch .result { padding: .55rem .5rem; border-bottom: 1px solid #ecd3c7; border-left: 4px solid transparent; }
-  .nmbgmr-mapsearch .result.hover { background: #f8ece6; }
-  .nmbgmr-mapsearch .result .meta { font-size: .88em; color: #5c4a44; }
-  .nmbgmr-mapsearch .result .approx { font-size: .78em; color: #5c4a44; border: 1px dashed #8a7a74; border-radius: 3px; padding: 0 .3rem; margin-left: .3rem; white-space: nowrap; }
-  .nmbgmr-mapsearch .summary { margin: .25rem 0 .5rem; font-weight: 600; color: #3b2a25; }
+  .nmbgmr-mapsearch * { box-sizing: border-box; }
+  .nmbgmr-mapsearch [hidden] { display: none !important; }
+  .nmbgmr-mapsearch h1.ui.header { margin-bottom: .15rem; }
+  .nmbgmr-mapsearch .lede { margin: 0 0 1rem; color: var(--ms-muted-fg); }
+  .nmbgmr-mapsearch .lede details { display: inline; }
+  .nmbgmr-mapsearch .lede summary { display: inline; cursor: pointer; color: var(--ms-link); margin-left: .3rem; }
+  .nmbgmr-mapsearch .lede details[open] p { margin: .4rem 0 0; padding: .6rem .8rem; background: var(--ms-muted); border-radius: var(--ms-radius); color: var(--ms-fg); }
+  .nmbgmr-mapsearch button { font: inherit; color: inherit; }
+  .nmbgmr-mapsearch .ico { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .nmbgmr-mapsearch .btn { display: inline-flex; align-items: center; gap: .4rem; height: 2.25rem; padding: 0 .8rem; border-radius: var(--ms-radius);
+    border: 1px solid var(--ms-input); background: #fff; cursor: pointer; white-space: nowrap; }
+  .nmbgmr-mapsearch .btn:hover { background: var(--ms-muted); }
+  .nmbgmr-mapsearch .btn:focus-visible, .nmbgmr-mapsearch .seg button:focus-visible, .nmbgmr-mapsearch .switch:focus-visible,
+  .nmbgmr-mapsearch .bm button:focus-visible, .nmbgmr-mapsearch .linkbtn:focus-visible { outline: 2px solid var(--ms-secondary); outline-offset: 2px; }
+  .nmbgmr-mapsearch .btn.primary { background: var(--ms-secondary); border-color: var(--ms-secondary); color: #fff; }
+  .nmbgmr-mapsearch .btn.primary:hover { background: #175c61; }
+  .nmbgmr-mapsearch .btn.ghost { border-color: transparent; background: transparent; }
+  .nmbgmr-mapsearch .btn.ghost:hover { background: var(--ms-muted); }
+  .nmbgmr-mapsearch .btn.sm { height: 1.9rem; padding: 0 .55rem; font-size: .85rem; }
+  .nmbgmr-mapsearch .badge { display: inline-flex; min-width: 1.2rem; height: 1.2rem; padding: 0 .3rem; align-items: center; justify-content: center;
+    border-radius: 999px; background: var(--ms-secondary); color: #fff; font-size: .72rem; font-weight: 700; }
+  .nmbgmr-mapsearch .seg { display: inline-flex; border: 1px solid var(--ms-input); border-radius: var(--ms-radius); padding: 2px; background: var(--ms-muted); gap: 2px; }
+  .nmbgmr-mapsearch .seg button { border: 0; background: transparent; height: 1.95rem; padding: 0 .65rem; border-radius: calc(var(--ms-radius) - 2px);
+    cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; font-size: .9rem; white-space: nowrap; }
+  .nmbgmr-mapsearch .seg button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.15); font-weight: 600; }
+  .nmbgmr-mapsearch .seg button:disabled { opacity: .45; cursor: not-allowed; }
+  .nmbgmr-mapsearch .label { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ms-muted-fg); font-weight: 700; }
+  .nmbgmr-mapsearch .muted { color: var(--ms-muted-fg); font-size: .82rem; }
+  .nmbgmr-mapsearch .linkbtn { border: 0; background: none; color: var(--ms-link); cursor: pointer; padding: 0; text-decoration: underline; font-size: inherit; }
+  .nmbgmr-mapsearch .switch { position: relative; width: 2rem; height: 1.15rem; border-radius: 999px; background: #d6c8c2; border: 0; cursor: pointer; flex: none; padding: 0; transition: background .15s; }
+  .nmbgmr-mapsearch .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.15rem - 4px); height: calc(1.15rem - 4px);
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+  .nmbgmr-mapsearch .switch[aria-checked="true"] { background: var(--ms-secondary); }
+  .nmbgmr-mapsearch .switch[aria-checked="true"]::after { transform: translateX(.85rem); }
+
+  /* toolbar */
+  .nmbgmr-mapsearch .toolbar { position: relative; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .65rem; border: 1px solid var(--ms-border); border-radius: .5rem; background: #fff; }
+  .nmbgmr-mapsearch .search { flex: 1 1 16rem; display: flex; align-items: center; gap: .4rem; height: 2.4rem; border: 1px solid var(--ms-input); border-radius: var(--ms-radius); padding: 0 .3rem 0 .6rem; background: #fff; }
+  .nmbgmr-mapsearch .search:focus-within { border-color: var(--ms-secondary); box-shadow: 0 0 0 3px rgba(29,111,117,.18); }
+  .nmbgmr-mapsearch .search input { border: 0; outline: 0; flex: 1; min-width: 0; font: inherit; background: transparent; }
+  .nmbgmr-mapsearch .search .hint { font-size: .75rem; color: var(--ms-muted-fg); border: 1px solid var(--ms-border); border-radius: 4px; padding: 0 .3rem; white-space: nowrap; }
+  .nmbgmr-mapsearch .search .clearq { border: 0; background: none; cursor: pointer; color: var(--ms-muted-fg); display: inline-flex; padding: 2px; border-radius: 4px; }
+  .nmbgmr-mapsearch .group { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+  .nmbgmr-mapsearch .vsep { width: 1px; height: 1.8rem; background: var(--ms-border); }
+  .nmbgmr-mapsearch .popover { position: absolute; top: calc(100% + 6px); right: .65rem; width: 20rem; background: #fff; border: 1px solid var(--ms-border);
+    border-radius: .5rem; box-shadow: var(--ms-shadow); padding: .8rem; z-index: 20; }
+  .nmbgmr-mapsearch .popover .row { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .6rem 0; border-top: 1px solid var(--ms-border); }
+  .nmbgmr-mapsearch .popover .row:first-child { border-top: 0; padding-top: .1rem; }
+  .nmbgmr-mapsearch .popover .row.col { display: block; }
+  .nmbgmr-mapsearch .years { display: flex; gap: .35rem; align-items: center; }
+  .nmbgmr-mapsearch .years input { width: 4.8rem; height: 1.9rem; border: 1px solid var(--ms-input); border-radius: var(--ms-radius); padding: 0 .4rem; font: inherit; }
+  .nmbgmr-mapsearch .presets { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
+  .nmbgmr-mapsearch .presets button { border: 1px solid var(--ms-border); background: #fff; border-radius: 999px; padding: .05rem .55rem; font-size: .78rem; cursor: pointer; }
+  .nmbgmr-mapsearch .presets button:hover { background: var(--ms-muted); }
+
+  .nmbgmr-mapsearch .active { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .6rem 0 .75rem; font-size: .85rem; min-height: 1.9rem; }
+  .nmbgmr-mapsearch .pill { display: inline-flex; align-items: center; gap: .3rem; height: 1.75rem; padding: 0 .25rem 0 .6rem; border-radius: 999px; background: var(--ms-muted); border: 1px solid var(--ms-border); }
+  .nmbgmr-mapsearch .pill b { font-weight: 600; }
+  .nmbgmr-mapsearch .pill button { border: 0; background: transparent; cursor: pointer; width: 1.35rem; height: 1.35rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .nmbgmr-mapsearch .pill button:hover { background: #fff; }
+  .nmbgmr-mapsearch .active .spacer { flex: 1; }
+
+  /* map */
+  .nmbgmr-mapsearch .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; }
+  @media (max-width: 991px) { .nmbgmr-mapsearch .layout { grid-template-columns: 1fr; } .nmbgmr-mapsearch .results { height: auto; max-height: 36rem; } }
+  .nmbgmr-mapsearch .mapwrap { position: relative; height: var(--ms-height); border: 1px solid var(--ms-border); border-radius: .5rem; overflow: hidden; background: #6a6650; }
+  .nmbgmr-mapsearch .mapwrap:fullscreen { border-radius: 0; height: 100vh; }
+  .nmbgmr-mapsearch #ms-map { position: absolute; inset: 0; }
+  .nmbgmr-mapsearch #ms-map.drawing .maplibregl-canvas { cursor: crosshair; }
+  .nmbgmr-mapsearch .busy { position: absolute; top: 0; left: 0; right: 0; height: 3px; z-index: 7; overflow: hidden; }
+  .nmbgmr-mapsearch .busy::after { content: ""; position: absolute; top: 0; bottom: 0; width: 35%; background: var(--ms-secondary); animation: ms-busy 1s ease-in-out infinite; }
+  @keyframes ms-busy { from { left: -35%; } to { left: 100%; } }
+
+  .nmbgmr-mapsearch .panel { position: absolute; top: 10px; left: 10px; width: 17.5rem; max-height: calc(100% - 58px); display: flex; flex-direction: column;
+    background: rgba(255,255,255,.97); border-radius: .5rem; box-shadow: var(--ms-shadow); z-index: 5; font-size: .88rem; }
+  .nmbgmr-mapsearch .panel > header { display: flex; align-items: center; justify-content: space-between; padding: .35rem .4rem .35rem .75rem; border-bottom: 1px solid var(--ms-border); }
+  .nmbgmr-mapsearch .panel > header strong { display: flex; align-items: center; gap: .4rem; font-size: .95rem; }
+  .nmbgmr-mapsearch .panel > header .btn .ico { transition: transform .15s; }
+  .nmbgmr-mapsearch .panel.collapsed > header { border-bottom: 0; }
+  .nmbgmr-mapsearch .panel.collapsed > header .btn .ico { transform: rotate(180deg); }
+  .nmbgmr-mapsearch .panel.collapsed .pbody { display: none; }
+  .nmbgmr-mapsearch .pbody { overflow-y: auto; padding: .1rem .75rem .7rem; }
+  .nmbgmr-mapsearch .sec { padding-top: .6rem; }
+  .nmbgmr-mapsearch .sec-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: .25rem; }
+  .nmbgmr-mapsearch .sec-h .linkbtn { font-size: .78rem; text-decoration: none; }
+  .nmbgmr-mapsearch .lrow { display: flex; align-items: center; gap: .5rem; padding: .2rem 0; }
+  .nmbgmr-mapsearch .lrow .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .nmbgmr-mapsearch .lrow .count { font-size: .75rem; color: var(--ms-muted-fg); font-variant-numeric: tabular-nums; min-width: 1.5rem; text-align: right; }
+  .nmbgmr-mapsearch .lrow .count.zero { opacity: .5; }
+  .nmbgmr-mapsearch .lrow[data-on="false"] .name, .nmbgmr-mapsearch .lrow[data-on="false"] .sw { opacity: .45; }
+  .nmbgmr-mapsearch .lnote { padding: 0 0 .3rem 1.6rem; font-size: .75rem; color: var(--ms-muted-fg); }
+  .nmbgmr-mapsearch .opacity { display: flex; align-items: center; gap: .45rem; padding: 0 0 .35rem 1.6rem; font-size: .75rem; color: var(--ms-muted-fg); }
+  .nmbgmr-mapsearch .opacity input { flex: 1; accent-color: var(--ms-secondary); min-width: 0; }
+  .nmbgmr-mapsearch .opacity output { width: 2.2rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .nmbgmr-mapsearch .bm { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+  .nmbgmr-mapsearch .bm button { position: relative; padding: 0; border: 2px solid var(--ms-border); border-radius: .4rem; overflow: hidden; cursor: pointer; aspect-ratio: 4 / 3; background: #ccc; }
+  .nmbgmr-mapsearch .bm button img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* shown if the preview tile can't load */
+  .nmbgmr-mapsearch .bm [data-base="imagery"] { background: radial-gradient(circle at 30% 40%, #9b9170, #5d5a48 70%); }
+  .nmbgmr-mapsearch .bm [data-base="topo"] { background: repeating-radial-gradient(circle at 60% 55%, #f3eedd 0 5px, #c9b48a 5px 6px); }
+  .nmbgmr-mapsearch .bm [data-base="relief"] { background: linear-gradient(135deg, #fafafa 0%, #c8c8c8 35%, #f0f0f0 50%, #9e9e9e 80%); }
+  .nmbgmr-mapsearch .bm button[aria-checked="true"] { border-color: var(--ms-secondary); }
+  .nmbgmr-mapsearch .bm button span { position: absolute; inset: auto 0 0 0; padding: .1rem .3rem; font-size: .68rem; font-weight: 700; color: #fff; text-align: left;
+    background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+  .nmbgmr-mapsearch .bm button[aria-checked="true"]::after { content: "✓"; position: absolute; top: 2px; right: 2px; width: 1rem; height: 1rem; border-radius: 50%;
+    background: var(--ms-secondary); color: #fff; font-size: .65rem; display: flex; align-items: center; justify-content: center; }
+
+  .nmbgmr-mapsearch .ms-tools button { display: flex; align-items: center; justify-content: center; color: #3b2a25; }
+  .nmbgmr-mapsearch .ms-tools button[aria-pressed="true"] { background: var(--ms-secondary); color: #fff; }
+  .nmbgmr-mapsearch .drawhint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; background: rgba(59,42,37,.92); color: #fff;
+    border-radius: 999px; padding: .3rem .85rem; font-size: .82rem; display: flex; gap: .5rem; align-items: center; white-space: nowrap; }
+  .nmbgmr-mapsearch .drawhint kbd { border: 1px solid rgba(255,255,255,.5); border-radius: 3px; padding: 0 .25rem; font-size: .72rem; font-family: inherit; }
+  .nmbgmr-mapsearch .searcharea { position: absolute; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; background: #fff; border-radius: 999px;
+    box-shadow: var(--ms-shadow); overflow: hidden; }
+  .nmbgmr-mapsearch .searcharea button { border: 0; background: #fff; height: 2.3rem; padding: 0 1rem; cursor: pointer; display: inline-flex; gap: .4rem; align-items: center;
+    font-weight: 600; color: var(--ms-secondary); white-space: nowrap; }
+  .nmbgmr-mapsearch .searcharea button:hover { background: var(--ms-muted); }
+  .nmbgmr-mapsearch .searcharea button + button { border-left: 1px solid var(--ms-border); padding: 0 .7rem; color: var(--ms-muted-fg); font-weight: 400; }
+  .nmbgmr-mapsearch .legend { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; background: rgba(255,255,255,.93); border-radius: .4rem; padding: .25rem .55rem;
+    font-size: .74rem; box-shadow: 0 1px 3px rgba(0,0,0,.2); margin: 0 0 10px 10px; }
+  .nmbgmr-mapsearch .legend span { display: inline-flex; gap: .3rem; align-items: center; }
+  .nmbgmr-mapsearch .maplibregl-ctrl-scale { margin-left: 10px; }
   .nmbgmr-mapsearch .maplibregl-popup-content { font-size: .85rem; padding: .4rem .6rem; max-width: 18rem; }
+  .nmbgmr-mapsearch .maplibregl-popup-content img { display: block; max-width: 100%; max-height: 9rem; margin-bottom: .3rem; border-radius: 3px; }
+
+  /* results */
+  .nmbgmr-mapsearch .results { display: flex; flex-direction: column; height: var(--ms-height); border: 1px solid var(--ms-border); border-radius: .5rem; background: #fff; }
+  .nmbgmr-mapsearch .results > header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .75rem;
+    border-bottom: 1px solid var(--ms-border); background: #fffaf7; border-radius: .5rem .5rem 0 0; position: relative; flex-wrap: wrap; }
+  .nmbgmr-mapsearch .results .count { font-weight: 700; font-size: 1.02rem; }
+  .nmbgmr-mapsearch .results .where { font-size: .82rem; color: var(--ms-muted-fg); }
+  .nmbgmr-mapsearch .results select { height: 1.9rem; border: 1px solid var(--ms-input); border-radius: var(--ms-radius); padding: 0 .4rem; background: #fff; font: inherit; font-size: .85rem; }
+  .nmbgmr-mapsearch .menu { position: absolute; right: .75rem; top: calc(100% - 4px); background: #fff; border: 1px solid var(--ms-border); border-radius: .4rem; box-shadow: var(--ms-shadow);
+    z-index: 10; padding: .25rem; min-width: 13rem; }
+  .nmbgmr-mapsearch .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: .4rem .55rem; border-radius: .3rem; cursor: pointer; }
+  .nmbgmr-mapsearch .menu button:hover { background: var(--ms-muted); }
+  .nmbgmr-mapsearch .menu small { display: block; color: var(--ms-muted-fg); }
+  .nmbgmr-mapsearch .list { overflow-y: auto; flex: 1; }
+  .nmbgmr-mapsearch .result { position: relative; display: grid; grid-template-columns: auto 1fr auto; gap: .15rem .55rem; padding: .6rem .75rem;
+    border-bottom: 1px solid var(--ms-border); border-left: 4px solid transparent; }
+  .nmbgmr-mapsearch .result.hover { background: var(--ms-muted); }
+  .nmbgmr-mapsearch .result .sw { margin-top: .2rem; }
+  .nmbgmr-mapsearch .result a.title { color: var(--ms-link); font-weight: 600; line-height: 1.3; text-decoration: none; }
+  .nmbgmr-mapsearch .result a.title:hover { text-decoration: underline; }
+  .nmbgmr-mapsearch .result .meta { grid-column: 2; font-size: .82rem; color: var(--ms-muted-fg); }
+  .nmbgmr-mapsearch .result .approx { font-size: .7rem; border: 1px dashed #8a7a74; border-radius: 3px; padding: 0 .3rem; color: var(--ms-muted-fg); white-space: nowrap; margin-left: .3rem; }
+  .nmbgmr-mapsearch .result .side { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: .35rem; align-items: flex-start; }
+  .nmbgmr-mapsearch .result .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: #f2e8e1; }
+  .nmbgmr-mapsearch .result .acts { position: absolute; top: .45rem; right: .5rem; display: flex; gap: 2px; padding: 2px; border-radius: .35rem;
+    background: rgba(255,255,255,.95); box-shadow: 0 1px 3px rgba(0,0,0,.15); opacity: 0; transition: opacity .1s; }
+  .nmbgmr-mapsearch .result:hover .acts, .nmbgmr-mapsearch .result.hover .acts, .nmbgmr-mapsearch .result:focus-within .acts { opacity: 1; }
+  .nmbgmr-mapsearch .result .acts button, .nmbgmr-mapsearch .result .acts a { border: 0; background: transparent; width: 1.8rem; height: 1.8rem; border-radius: 4px; cursor: pointer;
+    color: var(--ms-muted-fg); display: flex; align-items: center; justify-content: center; }
+  .nmbgmr-mapsearch .result .acts button:hover, .nmbgmr-mapsearch .result .acts a:hover { background: #fff; color: var(--ms-secondary); }
+  .nmbgmr-mapsearch .results > footer { padding: .45rem .75rem; border-top: 1px solid var(--ms-border); display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+    font-size: .8rem; color: var(--ms-muted-fg); }
+  .nmbgmr-mapsearch .skel { padding: .7rem .75rem; border-bottom: 1px solid var(--ms-border); }
+  .nmbgmr-mapsearch .skel i { display: block; height: .75rem; border-radius: 3px; background: linear-gradient(90deg, #f2e8e1, #faf4f0, #f2e8e1); background-size: 200% 100%;
+    animation: ms-shimmer 1.2s linear infinite; margin: .3rem 0; }
+  @keyframes ms-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .nmbgmr-mapsearch .empty { padding: 2rem 1.2rem; text-align: center; color: var(--ms-muted-fg); }
+  .nmbgmr-mapsearch .empty strong { display: block; color: var(--ms-fg); font-size: 1.05rem; margin-bottom: .3rem; }
+  .nmbgmr-mapsearch .empty .sugg { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; margin-top: .8rem; }
+  .nmbgmr-mapsearch .toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); background: #3b2a25; color: #fff; padding: .5rem 1rem; border-radius: .4rem;
+    z-index: 1000; font-size: .9rem; box-shadow: var(--ms-shadow); }
+  @media (max-width: 700px) {
+    .nmbgmr-mapsearch { --ms-height: 480px; }
+    .nmbgmr-mapsearch .vsep, .nmbgmr-mapsearch .search .hint { display: none; }
+    .nmbgmr-mapsearch .panel { width: calc(100% - 64px); }
+    .nmbgmr-mapsearch .legend { display: none; }
+  }
 </style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ms-i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="ms-i-box" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 2.5"/></symbol>
+  <symbol id="ms-i-view" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/></symbol>
+  <symbol id="ms-i-nm" viewBox="0 0 24 24"><path d="M5 3h14v17h-7v1.5H8V21H5z"/></symbol>
+  <symbol id="ms-i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></symbol>
+  <symbol id="ms-i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="ms-i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="ms-i-chev" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="ms-i-fit" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10"/><path d="M3 3l4 4M21 3l-4 4M3 21l4-4M21 21l-4-4"/></symbol>
+  <symbol id="ms-i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></symbol>
+  <symbol id="ms-i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+  <symbol id="ms-i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="ms-i-dl" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
+</svg>
 
 <div class="ui container nmbgmr-mapsearch">
   <h1 class="ui header">{{ _("Map search") }}</h1>
-  <p>{{ _("Find publications and data by location. Draw an area, or search the current map view; records whose region touches it are listed and outlined on the map. Reports without a mapped footprint are located by the counties they cover (approximate). Turn on Photos or Documents to add the Photo & Document Archive's historic photographs and documents, located by a point.") }}</p>
-
-  <form class="controls" id="ms-form" role="search">
-    <div class="ui action input">
-      <input type="text" id="ms-q" placeholder="{{ _('Optional keywords, e.g. Abo Formation (also searches inside PDFs)') }}" aria-label="{{ _('Keywords') }}">
-      <button type="submit" class="ui icon button" aria-label="{{ _('Search') }}"><i class="search icon"></i></button>
-    </div>
-    <button type="button" class="ui button" id="ms-draw"><i class="square outline icon"></i>{{ _("Draw area") }}</button>
-    <button type="button" class="ui button" id="ms-view"><i class="expand icon"></i>{{ _("Search this view") }}</button>
-    <select class="ui dropdown" id="ms-relation" aria-label="{{ _('Match') }}">
-      <option value="intersects">{{ _("Touching the area") }}</option>
-      <option value="within">{{ _("Entirely inside the area") }}</option>
-    </select>
-    <button type="button" class="ui basic button" id="ms-clear"><i class="undo icon"></i>{{ _("Reset") }}</button>
-  </form>
-
-  <div class="filters">
-    <div class="chips" id="ms-series" role="group" aria-label="{{ _('Series and archive layers (click to show or hide)') }}"></div>
-    <span class="years">
-      <label for="ms-from">{{ _("Years") }}</label>
-      <input type="number" id="ms-from" min="1900" max="2100" placeholder="{{ _('from') }}" aria-label="{{ _('From year') }}">
-      –
-      <input type="number" id="ms-to" min="1900" max="2100" placeholder="{{ _('to') }}" aria-label="{{ _('To year') }}">
-    </span>
-    <label><input type="checkbox" id="ms-approx" checked> {{ _("Include county-level (approximate) locations") }}</label>
+  <div class="lede">{{ _("Find publications, data, photos and documents by location.") }}
+    <details><summary>{{ _("How it works") }}</summary>
+      <p>{{ _("Choose where to look: all of New Mexico, the current map view, or a box you draw. Records whose region touches that area (or lies entirely inside it) are listed and outlined on the map. Reports without a mapped footprint are located by the counties they cover, so their outline is approximate. Turn on Photos or Documents in the Layers panel to add the Photo & Document Archive's historic photographs and documents, located by a point. Click anywhere else on the map to see what we know about that place.") }}</p>
+    </details>
   </div>
 
-  <div class="layout">
-    <div class="mapwrap">
-      <div id="ms-map" role="region" aria-label="{{ _('Map') }}"></div>
-      <div class="layers" id="ms-layers">
-        <button type="button" class="toggle" aria-expanded="false">{{ _("Layers") }} ▾</button>
-        <div class="body">
-          <b>{{ _("Basemap") }}</b>
-          <label><input type="radio" name="ms-base" value="imagery" checked> {{ _("Satellite") }}</label>
-          <label><input type="radio" name="ms-base" value="topo"> {{ _("Topographic") }}</label>
-          <label><input type="radio" name="ms-base" value="relief"> {{ _("Shaded relief") }}</label>
-          <b style="margin-top:.35rem">{{ _("Overlays") }}</b>
-          <label><input type="checkbox" value="geology"> {{ _("Geologic map (1:500,000)") }}</label>
-          <label><input type="checkbox" value="counties"> {{ _("Counties") }}</label>
-          <label><input type="checkbox" value="quads"> {{ _("7.5′ quadrangles") }}</label>
-        </div>
+  <form class="toolbar" id="ms-form" role="search">
+    <div class="search">
+      <svg class="ico" style="color:var(--ms-muted-fg)"><use href="#ms-i-search"/></svg>
+      <input type="search" id="ms-q" placeholder="{{ _('Keywords, e.g. Abo Formation') }}" aria-label="{{ _('Keywords') }}" autocomplete="off">
+      <span class="hint" title="{{ _('Keywords are also matched against the full text of PDFs') }}">{{ _("searches PDFs too") }}</span>
+      <button type="submit" class="btn primary sm">{{ _("Search") }}</button>
+    </div>
+    <div class="vsep"></div>
+    <div class="group" role="group" aria-label="{{ _('Search area') }}">
+      <span class="label">{{ _("Area") }}</span>
+      <div class="seg" id="ms-area">
+        <button type="button" data-area="all" aria-pressed="true" title="{{ _('Search all of New Mexico') }}"><svg class="ico"><use href="#ms-i-nm"/></svg>{{ _("All of NM") }}</button>
+        <button type="button" data-area="view" aria-pressed="false" title="{{ _('Search the area shown on the map') }}"><svg class="ico"><use href="#ms-i-view"/></svg>{{ _("Map view") }}</button>
+        <button type="button" data-area="box" aria-pressed="false" title="{{ _('Draw a box on the map (B)') }}"><svg class="ico"><use href="#ms-i-box"/></svg>{{ _("Draw a box") }}</button>
+      </div>
+      <div class="seg" id="ms-rel" title="{{ _('How a record\'s region must relate to the area') }}">
+        <button type="button" data-rel="intersects" aria-pressed="true">{{ _("Touching") }}</button>
+        <button type="button" data-rel="within" aria-pressed="false">{{ _("Inside") }}</button>
       </div>
     </div>
-    <div>
-      <div class="summary" id="ms-summary" aria-live="polite"></div>
-      <div class="results" id="ms-results"></div>
-      <button type="button" class="ui fluid basic button" id="ms-more" style="display:none;margin-top:.5rem">{{ _("Load more") }}</button>
+    <div class="vsep"></div>
+    <button type="button" class="btn" id="ms-filters-btn" aria-expanded="false" aria-controls="ms-filters">
+      <svg class="ico"><use href="#ms-i-filter"/></svg>{{ _("Filters") }} <span class="badge" id="ms-filter-count" hidden></span></button>
+    <div class="popover" id="ms-filters" role="dialog" aria-label="{{ _('Filters') }}" hidden>
+      <div class="row col">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="label">{{ _("Published") }}</span>
+          <div class="years">
+            <input type="number" id="ms-from" min="1800" max="2100" placeholder="{{ _('from') }}" aria-label="{{ _('From year') }}"> –
+            <input type="number" id="ms-to" min="1800" max="2100" placeholder="{{ _('to') }}" aria-label="{{ _('To year') }}">
+          </div>
+        </div>
+        <div class="presets" id="ms-presets">
+          <button type="button" data-from="" data-to="1949">{{ _("Before 1950") }}</button>
+          <button type="button" data-from="1950" data-to="1999">1950–1999</button>
+          <button type="button" data-from="2000" data-to="">{{ _("2000 on") }}</button>
+          <button type="button" data-from="" data-to="">{{ _("Any year") }}</button>
+        </div>
+      </div>
+      <div class="row">
+        <div><div>{{ _("County-level locations") }}</div><div class="muted">{{ _("Reports with no mapped footprint, placed by the counties they cover") }}</div></div>
+        <button type="button" class="switch" role="switch" id="ms-approx" aria-checked="true" aria-label="{{ _('Include county-level locations') }}"></button>
+      </div>
+      <div class="row">
+        <div><div>{{ _("Has files") }}</div><div class="muted">{{ _("Leave out metadata-only records (no PDF, data or map package)") }}</div></div>
+        <button type="button" class="switch" role="switch" id="ms-files" aria-checked="false" aria-label="{{ _('Only records with files') }}"></button>
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <button type="button" class="linkbtn" id="ms-filters-reset">{{ _("Reset filters") }}</button>
+        <button type="button" class="btn sm" id="ms-filters-done">{{ _("Done") }}</button>
+      </div>
     </div>
+  </form>
+
+  <div class="active" id="ms-active" aria-label="{{ _('Active filters') }}" aria-live="polite"></div>
+
+  <div class="layout">
+    <div class="mapwrap" id="ms-mapwrap">
+      <div id="ms-map" role="region" aria-label="{{ _('Map') }}"></div>
+      <div class="busy" id="ms-busy" hidden></div>
+
+      <section class="panel" id="ms-panel" aria-label="{{ _('Layers') }}">
+        <header>
+          <strong><svg class="ico"><use href="#ms-i-layers"/></svg>{{ _("Layers") }}</strong>
+          <button type="button" class="btn ghost sm" id="ms-panel-toggle" aria-expanded="true" aria-controls="ms-panel-body" aria-label="{{ _('Show or hide layers') }}"><svg class="ico"><use href="#ms-i-chev"/></svg></button>
+        </header>
+        <div class="pbody" id="ms-panel-body">
+          <div class="sec">
+            <div class="sec-h"><span class="label">{{ _("Publications") }}</span>
+              <span><button type="button" class="linkbtn" id="ms-series-all">{{ _("All") }}</button> · <button type="button" class="linkbtn" id="ms-series-none">{{ _("None") }}</button></span></div>
+            <div id="ms-series"></div>
+          </div>
+          <div class="sec">
+            <div class="sec-h"><span class="label">{{ _("Photo & Document Archive") }}</span></div>
+            <div id="ms-archive"></div>
+          </div>
+          <div class="sec">
+            <div class="sec-h"><span class="label">{{ _("Basemap") }}</span></div>
+            <div class="bm" role="radiogroup" aria-label="{{ _('Basemap') }}" id="ms-basemaps"></div>
+          </div>
+          <div class="sec">
+            <div class="sec-h"><span class="label">{{ _("Reference") }}</span></div>
+            <div id="ms-ref"></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="drawhint" id="ms-drawhint" hidden>{{ _("Drag on the map to draw a box") }} <kbd>Esc</kbd> {{ _("to cancel") }}</div>
+      <div class="searcharea" id="ms-searcharea" hidden>
+        <button type="button" id="ms-searcharea-go"><svg class="ico"><use href="#ms-i-refresh"/></svg>{{ _("Search this map view") }}</button>
+        <button type="button" id="ms-searcharea-x" aria-label="{{ _('Dismiss') }}"><svg class="ico"><use href="#ms-i-x"/></svg></button>
+      </div>
+    </div>
+
+    <section class="results" aria-label="{{ _('Results') }}">
+      <header>
+        <div><div class="count" id="ms-count" aria-live="polite">&nbsp;</div><div class="where" id="ms-where">&nbsp;</div></div>
+        <div class="group">
+          <select id="ms-sort" aria-label="{{ _('Sort') }}">
+            <option value="">{{ _("Best match") }}</option>
+            <option value="published-desc">{{ _("Newest") }}</option>
+            <option value="published-asc">{{ _("Oldest") }}</option>
+            <option value="number">{{ _("Series number") }}</option>
+            <option value="mostviewed">{{ _("Most viewed") }}</option>
+          </select>
+          <button type="button" class="btn sm" id="ms-export-btn" aria-haspopup="menu" aria-expanded="false"><svg class="ico"><use href="#ms-i-dl"/></svg>{{ _("Export") }}</button>
+        </div>
+        <div class="menu" id="ms-export" role="menu" hidden>
+          <button type="button" role="menuitem" data-fmt="csv">CSV<small>{{ _("Spreadsheet: title, series, year, counties, link") }}</small></button>
+          <button type="button" role="menuitem" data-fmt="geojson">GeoJSON<small>{{ _("Regions for GIS (QGIS, ArcGIS Pro)") }}</small></button>
+        </div>
+      </header>
+      <div class="list" id="ms-results"></div>
+      <footer><span id="ms-foot">{{ _("Hover a result to outline it on the map") }}</span>
+        <button type="button" class="btn sm" id="ms-more" hidden>{{ _("Load more") }}</button></footer>
+    </section>
   </div>
 </div>
 
@@ -116,7 +353,9 @@
   // Served as .js (not .mjs) so any server sends a JavaScript MIME type; point at the worker.
   maplibregl.setWorkerUrl(new URL("{{ url_for('static', filename=ml ~ 'maplibre-gl-worker.js') }}", location.href).href);
 
+  const $ = (id) => document.getElementById(id);
   const API = "/api/nmbgmr/map-search";
+  const PAGE = 50, EXPORT_MAX = 500;
   const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services/";
   const PORTAL = "https://maps.nmt.edu/server/rest/services/";
   const NM_BOUNDS = [[-109.05, 31.33], [-103.0, 37.0]];
@@ -132,37 +371,106 @@
     { key: "documents", label: {{ _("Documents") | tojson }}, color: "#cdbfe0", stroke: "#4b3d5c" },
   ];
   const ARCHIVE_BY = Object.fromEntries(ARCHIVE.map((a) => [a.key, a]));
+  // Basemap previews: one live tile over central New Mexico (z6/y25/x13).
+  const BASEMAPS = [
+    { key: "imagery", label: {{ _("Satellite") | tojson }}, service: "USGSImageryOnly", maxzoom: 16 },
+    { key: "topo", label: {{ _("Topo") | tojson }}, service: "USGSTopo", maxzoom: 16 },
+    { key: "relief", label: {{ _("Relief") | tojson }}, service: "USGSShadedReliefOnly", maxzoom: 13 },
+  ];
+  const OVERLAYS = [
+    { key: "geology", label: {{ _("Geologic map (1:500,000)") | tojson }}, color: "#b5563f", opacity: 0.6 },
+    { key: "counties", label: {{ _("Counties") | tojson }}, color: "#3b2a25", opacity: 1 },
+    { key: "quads", label: {{ _("7.5′ quadrangles") | tojson }}, color: "#3b2a25", opacity: 0.85, minzoom: 8,
+      note: {{ _("Zoom in to see quadrangles") | tojson }} },
+  ];
   const isPoint = (h) => h.region_precision === "point";
   const colorOf = (h) => (ARCHIVE_BY[h.layer] ? ARCHIVE_BY[h.layer].stroke : COLOR[h.series] || OTHER);
   const T = {
-    searching: {{ _('Searching…') | tojson }}, failed: {{ _('Search failed:') | tojson }},
-    record: {{ _('record') | tojson }}, records: {{ _('records') | tojson }}, showing: {{ _('showing') | tojson }},
-    within: {{ _('entirely inside the area') | tojson }}, touching: {{ _('touching the area') | tojson }},
-    anyRegion: {{ _('with a mapped or county-level region') | tojson }}, footprint: {{ _('with a mapped footprint') | tojson }},
-    noSeries: {{ _('Choose at least one series, Photos or Documents.') | tojson }}, county: {{ _('county-level') | tojson }},
-    cluster: {{ _('archive items here; click to zoom in') | tojson }},
-    countyTip: {{ _('Located by the counties it covers, not a mapped footprint') | tojson }},
-    place: {{ _('What do we know about this place?') | tojson }},
+    record: {{ _('record') | tojson }}, records: {{ _('records') | tojson }}, failed: {{ _('Search failed:') | tojson }},
+    showing: {{ _('showing') | tojson }}, of: {{ _('of') | tojson }},
+    inNM: {{ _('across New Mexico') | tojson }}, inView: {{ _('in the searched map view') | tojson }}, inBox: {{ _('in the drawn box') | tojson }},
+    insideSuffix: {{ _('(entirely inside)') | tojson }},
+    county: {{ _('county-level') | tojson }}, countyTip: {{ _('Located by the counties it covers, not a mapped footprint') | tojson }},
+    cluster: {{ _('archive items here; click to zoom in') | tojson }}, place: {{ _('What do we know about this place?') | tojson }},
+    noLayers: {{ _('Every layer is switched off') | tojson }}, noLayersHelp: {{ _('Turn on a publication series, Photos or Documents in the Layers panel.') | tojson }},
+    none: {{ _('No records match') | tojson }}, noneHelp: {{ _('Try one of these:') | tojson }},
+    widen: {{ _('Search all of NM') | tojson }}, addApprox: {{ _('Include county-level') | tojson }}, anyYear: {{ _('Any year') | tojson }},
+    clearQ: {{ _('Clear keywords') | tojson }}, allSeries: {{ _('All series') | tojson }},
+    keywords: {{ _('Keywords') | tojson }}, area: {{ _('Area') | tojson }}, published: {{ _('Published') | tojson }},
+    series: {{ _('Series') | tojson }}, archive: {{ _('Archive') | tojson }}, noApprox: {{ _('Footprints only') | tojson }},
+    withFiles: {{ _('Has files') | tojson }}, viewArea: {{ _('Map view') | tojson }}, boxArea: {{ _('Drawn box') | tojson }},
+    touching: {{ _('touching') | tojson }}, inside: {{ _('inside') | tojson }},
+    clearAll: {{ _('Clear all') | tojson }}, copyLink: {{ _('Copy link') | tojson }}, copied: {{ _('Link copied') | tojson }},
+    remove: {{ _('Remove') | tojson }}, zoomTo: {{ _('Zoom to on the map') | tojson }}, placeHere: {{ _('What else is here?') | tojson }},
+    hoverHint: {{ _('Hover a result to outline it on the map') | tojson }}, more: {{ _('Load more') | tojson }},
+    noShape: {{ _('No region on the map') | tojson }}, drawTool: {{ _('Draw a search box (B)') | tojson }},
+    fitTool: {{ _('Zoom to results') | tojson }}, exporting: {{ _('Preparing export…') | tojson }},
+    exportCap: {{ _('Exported the first {n} records') | tojson }}, footprint: {{ _('Mapped footprint') | tojson }},
+    countyLegend: {{ _('County-level') | tojson }}, archiveItem: {{ _('Archive item') | tojson }}, settings: {{ _('settings') | tojson }},
   };
 
+  // ---------------------------------------------------------------- state (mirrored in the URL)
+  const DEFAULTS = { q: "", area: "all", rel: "intersects", bbox: null, series: SERIES.slice(), archive: [],
+                     from: null, to: null, approx: true, files: false, sort: "", base: "imagery", overlays: [] };
+  const state = structuredClone(DEFAULTS);
+  const ui = { page: 1, total: 0, hits: [], counts: null, run: 0, opacity: {} };
+
+  function readURL() {
+    const p = new URLSearchParams(location.search);
+    const list = (k, all) => (p.has(k) ? p.get(k).split(",").filter((v) => all.includes(v)) : null);
+    state.q = p.get("q") || "";
+    const bbox = (p.get("bbox") || "").split(",").map(Number);
+    state.bbox = bbox.length === 4 && bbox.every(Number.isFinite) ? bbox : null;
+    state.area = state.bbox ? (p.get("area") === "view" ? "view" : "box") : "all";
+    state.rel = p.get("relation") === "within" ? "within" : "intersects";
+    state.series = list("series", SERIES) ?? SERIES.slice();
+    state.archive = list("archive", ARCHIVE.map((a) => a.key)) ?? [];
+    state.from = parseInt(p.get("from"), 10) || null;
+    state.to = parseInt(p.get("to"), 10) || null;
+    state.approx = p.get("approx") !== "0";
+    state.files = p.get("files") === "1";
+    state.sort = p.get("sort") || "";
+    state.base = BASEMAPS.some((b) => b.key === p.get("base")) ? p.get("base") : "imagery";
+    state.overlays = list("overlays", OVERLAYS.map((o) => o.key)) ?? [];
+  }
+  function writeURL(push) {
+    const p = new URLSearchParams();
+    if (state.q) { p.set("q", state.q); }
+    if (state.bbox) { p.set("bbox", state.bbox.join(",")); if (state.area === "view") { p.set("area", "view"); } }
+    if (state.rel !== "intersects") { p.set("relation", state.rel); }
+    if (state.series.length !== SERIES.length) { p.set("series", state.series.join(",")); }
+    if (state.archive.length) { p.set("archive", state.archive.join(",")); }
+    if (state.from) { p.set("from", state.from); }
+    if (state.to) { p.set("to", state.to); }
+    if (!state.approx) { p.set("approx", "0"); }
+    if (state.files) { p.set("files", "1"); }
+    if (state.sort) { p.set("sort", state.sort); }
+    if (state.base !== "imagery") { p.set("base", state.base); }
+    if (state.overlays.length) { p.set("overlays", state.overlays.join(",")); }
+    const url = location.pathname + (p.toString() ? "?" + p : "");
+    if (url !== location.pathname + location.search) { history[push ? "pushState" : "replaceState"](null, "", url); }
+  }
+  readURL();
+
+  // ---------------------------------------------------------------- map
   const raster = (tiles, size, attribution, extra = {}) => ({ type: "raster", tiles, tileSize: size, attribution, ...extra });
   const exportTiles = (service, layers) =>
     [PORTAL + service + "/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512" +
      "&format=png32&transparent=true&dpi=96&f=image" + (layers ? "&layers=show:" + layers : "")];
   const usgs = "USGS The National Map", nmbgmr = "NMBGMR map portal";
   const empty = { type: "FeatureCollection", features: [] };
+  const tileOf = (service) => USGS + service + "/MapServer/tile/{z}/{y}/{x}";
 
   const map = new maplibregl.Map({
     container: "ms-map",
-    bounds: NM_BOUNDS, fitBoundsOptions: { padding: 20 },
+    bounds: state.bbox ? [[state.bbox[0], state.bbox[1]], [state.bbox[2], state.bbox[3]]] : NM_BOUNDS,
+    fitBoundsOptions: { padding: 20 },
     maxZoom: 17, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true },
     style: {
       version: 8,
       sources: {
         // USGSImageryTopo (imagery + labels) now 404s; USGSImageryOnly is the same imagery, no labels.
-        imagery: raster([USGS + "USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"], 256, usgs, { maxzoom: 16 }),
-        topo: raster([USGS + "USGSTopo/MapServer/tile/{z}/{y}/{x}"], 256, usgs, { maxzoom: 16 }),
-        relief: raster([USGS + "USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}"], 256, usgs, { maxzoom: 13 }),
+        ...Object.fromEntries(BASEMAPS.map((b) => [b.key, raster([tileOf(b.service)], 256, usgs, { maxzoom: b.maxzoom })])),
         geology: raster(exportTiles("State_Geologic_Map_1_500_000"), 512, nmbgmr),
         counties: raster(exportTiles("Boundaries/Geographic_Resources", "4"), 512, nmbgmr),
         quads: raster(exportTiles("Boundaries/Geographic_Resources", "5"), 512, nmbgmr, { minzoom: 8 }),
@@ -174,12 +482,9 @@
         area: { type: "geojson", data: empty },
       },
       layers: [
-        { id: "imagery", type: "raster", source: "imagery" },
-        { id: "topo", type: "raster", source: "topo", layout: { visibility: "none" } },
-        { id: "relief", type: "raster", source: "relief", layout: { visibility: "none" } },
-        { id: "geology", type: "raster", source: "geology", paint: { "raster-opacity": 0.6 }, layout: { visibility: "none" } },
-        { id: "counties", type: "raster", source: "counties", layout: { visibility: "none" } },
-        { id: "quads", type: "raster", source: "quads", paint: { "raster-opacity": 0.85 }, layout: { visibility: "none" } },
+        ...BASEMAPS.map((b) => ({ id: b.key, type: "raster", source: b.key, layout: { visibility: b.key === state.base ? "visible" : "none" } })),
+        ...OVERLAYS.map((o) => ({ id: o.key, type: "raster", source: o.key, paint: { "raster-opacity": o.opacity },
+                                  layout: { visibility: state.overlays.includes(o.key) ? "visible" : "none" } })),
         { id: "nm", type: "line", source: "nm", paint: { "line-color": "#fff", "line-width": 1.5, "line-opacity": 0.8 } },
         { id: "fp-fill", type: "fill", source: "footprints",
           paint: { "fill-color": ["get", "color"],
@@ -202,27 +507,40 @@
       ],
     },
   });
+
+  // Map tools: draw a box, zoom to results (a MapLibre control so it sits with zoom/fullscreen).
+  class ToolsControl {
+    onAdd() {
+      const el = document.createElement("div");
+      el.className = "maplibregl-ctrl maplibregl-ctrl-group ms-tools";
+      el.innerHTML =
+        '<button type="button" id="ms-draw" aria-pressed="false" title="' + esc(T.drawTool) + '" aria-label="' + esc(T.drawTool) + '"><svg class="ico"><use href="#ms-i-box"/></svg></button>' +
+        '<button type="button" id="ms-fit" title="' + esc(T.fitTool) + '" aria-label="' + esc(T.fitTool) + '"><svg class="ico"><use href="#ms-i-fit"/></svg></button>';
+      return el;
+    }
+    onRemove() {}
+  }
+  class LegendControl {
+    onAdd() {
+      const el = document.createElement("div");
+      el.className = "maplibregl-ctrl legend";
+      el.innerHTML =
+        '<span><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="#5fb848" fill-opacity=".35" stroke="#5fb848" stroke-width="1.6"/></svg>' + esc(T.footprint) + "</span>" +
+        '<span title="' + esc(T.countyTip) + '"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="none" stroke="#3b2a25" stroke-width="1.6" stroke-dasharray="3 2"/></svg>' + esc(T.countyLegend) + "</span>" +
+        '<span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="#f4e6cc" stroke="#6b4a2e" stroke-width="2"/></svg>' + esc(T.archiveItem) + "</span>";
+      return el;
+    }
+    onRemove() {}
+  }
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-  map.addControl(new maplibregl.FullscreenControl(), "top-right");
+  map.addControl(new ToolsControl(), "top-right");
+  map.addControl(new maplibregl.FullscreenControl({ container: $("ms-mapwrap") }), "top-right");
+  map.addControl(new LegendControl(), "bottom-left");
   map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
-  document.getElementById("ms-map")._nmbgmrMap = map;  // handle for debugging / tests
+  $("ms-map")._nmbgmrMap = map;  // handle for debugging / tests
 
-  // ---- layer panel
-  const panel = document.getElementById("ms-layers");
-  panel.querySelector(".toggle").addEventListener("click", (e) => {
-    const open = panel.classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", String(open));
-  });
-  panel.querySelectorAll('input[name="ms-base"]').forEach((r) => r.addEventListener("change", () => {
-    ["imagery", "topo", "relief"].forEach((id) => map.setLayoutProperty(id, "visibility", id === r.value ? "visible" : "none"));
-    map.setPaintProperty("nm", "line-color", r.value === "imagery" ? "#fff" : "#a34a36");
-    map.setPaintProperty("area", "line-color", r.value === "imagery" ? "#fff" : "#3b2a25");
-  }));
-  panel.querySelectorAll('input[type="checkbox"]').forEach((c) => c.addEventListener("change", () => {
-    map.setLayoutProperty(c.value, "visibility", c.checked ? "visible" : "none");
-  }));
-
-  // ---- helpers
-  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // ---------------------------------------------------------------- helpers
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
   function parseWKT(w) {
     const m = /^\s*(MULTIPOLYGON|POLYGON)\s*(\(.*\))\s*$/i.exec(w || "");
     if (!m) { return null; }
@@ -240,16 +558,240 @@
   const rect = (b) => ({ type: "Feature", geometry: { type: "LineString", coordinates: [
     [b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]] } });
   const round = (n) => Math.round(n * 1e5) / 1e5;
-  // An archive item's point: the middle of the small square it is indexed with.
-  function centerOf(geom) { const b = boundsOf([geom]).getCenter(); return [round(b.lng), round(b.lat)]; }
+  const centerOf = (geom) => { const b = boundsOf([geom]).getCenter(); return [round(b.lng), round(b.lat)]; };
   const thumbUrl = (id) => "/api/nmbgmr/cover/" + encodeURIComponent(id) + ".jpg";
+  const swatch = (h) => {
+    const a = ARCHIVE_BY[h.layer];
+    return a ? '<svg class="sw" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="' + a.color + '" stroke="' + a.stroke + '" stroke-width="2"/></svg>'
+             : '<svg class="sw" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2" width="11" height="10" rx="1.5" fill="' + colorOf(h) + '" fill-opacity=".45" stroke="' + colorOf(h) + '" stroke-width="1.8"/></svg>';
+  };
+  const ico = (id) => '<svg class="ico"><use href="#ms-i-' + id + '"/></svg>';
+  const viewBox = () => { const b = map.getBounds(); return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(round); };
+  function toast(msg) {
+    const t = Object.assign(document.createElement("div"), { className: "toast", textContent: msg, role: "status" });
+    document.querySelector(".nmbgmr-mapsearch").appendChild(t); setTimeout(() => t.remove(), 2200);
+  }
 
-  // ---- state + results
-  const state = { bbox: null, relation: "intersects", q: "", page: 1, size: 200, total: 0,
-                  series: SERIES.slice(), archive: [], yearFrom: null, yearTo: null, approx: true };
-  const resultsEl = document.getElementById("ms-results"), summaryEl = document.getElementById("ms-summary");
-  const moreBtn = document.getElementById("ms-more");
-  let byId = {}, features = [], points = [], hovered = null, run_id = 0;
+  // ---------------------------------------------------------------- layers panel
+  const panel = $("ms-panel"), panelToggle = $("ms-panel-toggle");
+  function setPanel(open) {
+    panel.classList.toggle("collapsed", !open); panelToggle.setAttribute("aria-expanded", String(open));
+    try { localStorage.setItem("nmbgmr-ms-panel", open ? "1" : "0"); } catch (e) { /* private mode */ }
+  }
+  let storedPanel = null; try { storedPanel = localStorage.getItem("nmbgmr-ms-panel"); } catch (e) { /* private mode */ }
+  setPanel(storedPanel ? storedPanel === "1" : window.innerWidth > 700);
+  panelToggle.addEventListener("click", () => setPanel(panel.classList.contains("collapsed")));
+
+  function layerRow({ id, name, swatchSvg, on, kind }) {
+    return '<div class="lrow" data-kind="' + kind + '" data-id="' + esc(id) + '" data-on="' + on + '">' + swatchSvg +
+      '<span class="name" data-toggle>' + esc(name) + "</span>" +
+      (kind !== "overlay" ? '<span class="count" data-count></span>' : "") +
+      '<button type="button" class="switch" role="switch" aria-checked="' + on + '" aria-label="' + esc(name) + '"></button></div>';
+  }
+  $("ms-series").innerHTML = SERIES.map((s) => layerRow({ id: s, name: s, kind: "series", on: state.series.includes(s),
+    swatchSvg: '<svg class="sw" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="' + COLOR[s] + '" fill-opacity=".45" stroke="' + COLOR[s] + '" stroke-width="1.8"/></svg>' })).join("");
+  $("ms-archive").innerHTML = ARCHIVE.map((a) => layerRow({ id: a.key, name: a.label, kind: "archive", on: state.archive.includes(a.key),
+    swatchSvg: '<svg class="sw" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="' + a.color + '" stroke="' + a.stroke + '" stroke-width="2"/></svg>' })).join("");
+  $("ms-ref").innerHTML = OVERLAYS.map((o) => layerRow({ id: o.key, name: o.label, kind: "overlay", on: state.overlays.includes(o.key),
+    swatchSvg: '<svg class="sw" width="16" height="16" aria-hidden="true"><path d="M2 12 6 5l4 5 4-7" fill="none" stroke="' + o.color + '" stroke-width="2"/></svg>' }) +
+    '<div class="opacity" data-opacity="' + o.key + '"' + (state.overlays.includes(o.key) ? "" : " hidden") + '><label for="ms-op-' + o.key + '">' + {{ _("Opacity") | tojson }} + '</label>' +
+    '<input type="range" id="ms-op-' + o.key + '" min="0" max="100" value="' + Math.round(o.opacity * 100) + '"><output>' + Math.round(o.opacity * 100) + "%</output></div>" +
+    (o.note ? '<div class="lnote" data-note="' + o.key + '" hidden>' + esc(o.note) + "</div>" : "")).join("");
+  $("ms-basemaps").innerHTML = BASEMAPS.map((b) =>
+    '<button type="button" role="radio" data-base="' + b.key + '" aria-checked="' + (b.key === state.base) + '" aria-label="' + esc(b.label) + '">' +
+    '<img alt="" loading="lazy" onerror="this.remove()" src="' + USGS + b.service + '/MapServer/tile/6/25/13"><span>' + esc(b.label) + "</span></button>").join("");
+
+  function syncLayerRows() {
+    document.querySelectorAll("#ms-panel .lrow").forEach((r) => {
+      const id = r.dataset.id, kind = r.dataset.kind;
+      const on = kind === "series" ? state.series.includes(id) : kind === "archive" ? state.archive.includes(id) : state.overlays.includes(id);
+      r.dataset.on = String(on); r.querySelector(".switch").setAttribute("aria-checked", String(on));
+      const c = r.querySelector("[data-count]");
+      if (c && ui.counts) {
+        const n = kind === "series" ? ui.counts.series?.[id] || 0 : ui.counts[id] || 0;
+        c.textContent = n.toLocaleString(); c.classList.toggle("zero", !n);
+      }
+    });
+    document.querySelectorAll("#ms-ref [data-opacity]").forEach((el) => { el.hidden = !state.overlays.includes(el.dataset.opacity); });
+    syncQuadNote();
+  }
+  function syncQuadNote() {
+    OVERLAYS.filter((o) => o.minzoom).forEach((o) => {
+      const n = document.querySelector('[data-note="' + o.key + '"]');
+      if (n) { n.hidden = !(state.overlays.includes(o.key) && map.getZoom() < o.minzoom); }
+    });
+  }
+  map.on("zoomend", syncQuadNote);
+
+  document.querySelector("#ms-panel .pbody").addEventListener("click", (e) => {
+    const row = e.target.closest(".lrow");
+    if (row && (e.target.closest(".switch") || e.target.closest("[data-toggle]"))) {
+      const { id, kind } = row.dataset;
+      const flip = (arr) => (arr.includes(id) ? arr.filter((x) => x !== id) : arr.concat(id));
+      if (kind === "series") { state.series = SERIES.filter((s) => flip(state.series).includes(s)); search(); }
+      else if (kind === "archive") { state.archive = flip(state.archive); search(); }
+      else {
+        state.overlays = flip(state.overlays);
+        map.setLayoutProperty(id, "visibility", state.overlays.includes(id) ? "visible" : "none");
+        syncLayerRows(); writeURL(false);
+      }
+      return;
+    }
+    const bm = e.target.closest("[data-base]");
+    if (bm) { setBase(bm.dataset.base); }
+  });
+  $("ms-ref").addEventListener("input", (e) => {
+    const wrap = e.target.closest("[data-opacity]"); if (!wrap) { return; }
+    map.setPaintProperty(wrap.dataset.opacity, "raster-opacity", e.target.value / 100);
+    wrap.querySelector("output").textContent = e.target.value + "%";
+  });
+  $("ms-series-all").addEventListener("click", () => { state.series = SERIES.slice(); search(); });
+  $("ms-series-none").addEventListener("click", () => { state.series = []; search(); });
+  function setBase(key) {
+    state.base = key;
+    BASEMAPS.forEach((b) => map.setLayoutProperty(b.key, "visibility", b.key === key ? "visible" : "none"));
+    document.querySelectorAll("#ms-basemaps [data-base]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.base === key)));
+    map.setPaintProperty("nm", "line-color", key === "imagery" ? "#fff" : "#a34a36");
+    map.setPaintProperty("area", "line-color", key === "imagery" ? "#fff" : "#3b2a25");
+    writeURL(false);
+  }
+  // Arrow keys move through the basemap radios, as a radio group should.
+  $("ms-basemaps").addEventListener("keydown", (e) => {
+    const i = BASEMAPS.findIndex((b) => b.key === state.base);
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) { return; }
+    e.preventDefault(); const next = BASEMAPS[(i + d + BASEMAPS.length) % BASEMAPS.length].key;
+    setBase(next); document.querySelector('#ms-basemaps [data-base="' + next + '"]').focus();
+  });
+
+  // ---------------------------------------------------------------- toolbar: area, relation, filters
+  function syncToolbar() {
+    $("ms-q").value = state.q;
+    document.querySelectorAll("#ms-area [data-area]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.area === state.area)));
+    document.querySelectorAll("#ms-rel [data-rel]").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.rel === state.rel)); b.disabled = state.area === "all";
+    });
+    $("ms-from").value = state.from || ""; $("ms-to").value = state.to || "";
+    $("ms-approx").setAttribute("aria-checked", String(state.approx));
+    $("ms-files").setAttribute("aria-checked", String(state.files));
+    const n = (state.from || state.to ? 1 : 0) + (state.approx ? 0 : 1) + (state.files ? 1 : 0);
+    $("ms-filter-count").hidden = !n; $("ms-filter-count").textContent = n;
+    $("ms-sort").value = state.sort;
+    map.getSource("area")?.setData(state.bbox ? rect(state.bbox) : empty);
+  }
+  $("ms-area").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-area]"); if (!b) { return; }
+    setArea(b.dataset.area);
+  });
+  function setArea(area) {
+    $("ms-searcharea").hidden = true;
+    if (area === "all") { state.area = "all"; state.bbox = null; search(); }
+    else if (area === "view") { state.area = "view"; state.bbox = viewBox(); search(); }
+    else { setDrawing(true); }  // the area becomes "box" once a box is drawn
+  }
+  $("ms-rel").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-rel]"); if (!b || b.disabled) { return; }
+    state.rel = b.dataset.rel; search();
+  });
+  const filtersBtn = $("ms-filters-btn"), filters = $("ms-filters");
+  function setFilters(open) { filters.hidden = !open; filtersBtn.setAttribute("aria-expanded", String(open)); if (open) { $("ms-from").focus(); } }
+  filtersBtn.addEventListener("click", () => setFilters(filters.hidden));
+  $("ms-filters-done").addEventListener("click", () => setFilters(false));
+  document.addEventListener("click", (e) => {
+    if (!filters.hidden && !filters.contains(e.target) && !filtersBtn.contains(e.target)) { setFilters(false); }
+    if (!$("ms-export").hidden && !e.target.closest("#ms-export, #ms-export-btn")) { setExport(false); }
+  });
+  const year = (id) => { const v = parseInt($(id).value, 10); return v >= 1800 && v <= 2100 ? v : null; };
+  ["ms-from", "ms-to"].forEach((id) => $(id).addEventListener("change", () => { state.from = year("ms-from"); state.to = year("ms-to"); search(); }));
+  $("ms-presets").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) { return; }
+    state.from = parseInt(b.dataset.from, 10) || null; state.to = parseInt(b.dataset.to, 10) || null; search();
+  });
+  $("ms-approx").addEventListener("click", () => { state.approx = !state.approx; search(); });
+  $("ms-files").addEventListener("click", () => { state.files = !state.files; search(); });
+  $("ms-filters-reset").addEventListener("click", () => { state.from = state.to = null; state.approx = true; state.files = false; search(); });
+  $("ms-form").addEventListener("submit", (e) => { e.preventDefault(); state.q = $("ms-q").value.trim(); search({ fit: state.area === "all" }); });
+  $("ms-sort").addEventListener("change", (e) => { state.sort = e.target.value; search(); });
+
+  // ---------------------------------------------------------------- active filter pills
+  function renderActive() {
+    const pills = [];
+    const pill = (label, value, clear) => pills.push({ label, value, clear });
+    if (state.q) { pill(T.keywords, state.q, () => { state.q = ""; }); }
+    if (state.bbox) { pill(T.area, (state.area === "view" ? T.viewArea : T.boxArea) + ", " + (state.rel === "within" ? T.inside : T.touching),
+                           () => { state.area = "all"; state.bbox = null; }); }
+    if (state.from || state.to) { pill(T.published, (state.from || "…") + "–" + (state.to || "…"), () => { state.from = state.to = null; }); }
+    if (state.series.length !== SERIES.length) {
+      pill(T.series, state.series.length <= 2 && state.series.length ? state.series.join(", ") : state.series.length + " " + T.of + " " + SERIES.length,
+           () => { state.series = SERIES.slice(); });
+    }
+    if (state.archive.length) { pill(T.archive, state.archive.map((k) => ARCHIVE_BY[k].label).join(", "), () => { state.archive = []; }); }
+    if (!state.approx) { pill(T.noApprox, "", () => { state.approx = true; }); }
+    if (state.files) { pill(T.withFiles, "", () => { state.files = false; }); }
+    const el = $("ms-active"); el.innerHTML = "";
+    pills.forEach((p) => {
+      const s = document.createElement("span"); s.className = "pill";
+      s.innerHTML = esc(p.label) + (p.value ? " <b>" + esc(p.value) + "</b>" : "") +
+        '<button type="button" aria-label="' + esc(T.remove + ": " + p.label) + '"><svg class="ico" style="width:12px;height:12px"><use href="#ms-i-x"/></svg></button>';
+      s.querySelector("button").addEventListener("click", () => { p.clear(); search(); });
+      el.appendChild(s);
+    });
+    if (pills.length > 1) {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "linkbtn", textContent: T.clearAll });
+      b.addEventListener("click", () => { const keep = { base: state.base, overlays: state.overlays }; Object.assign(state, structuredClone(DEFAULTS), keep); search(); });
+      el.appendChild(b);
+    }
+    el.appendChild(Object.assign(document.createElement("span"), { className: "spacer" }));
+    const copy = document.createElement("button");
+    copy.type = "button"; copy.className = "btn ghost sm"; copy.innerHTML = ico("link") + esc(T.copyLink);
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(location.href); toast(T.copied); } catch (e) { window.prompt(T.copyLink, location.href); }
+    });
+    el.appendChild(copy);
+  }
+
+  // ---------------------------------------------------------------- search + results
+  const resultsEl = $("ms-results");
+  let byId = {}, features = [], points = [], hovered = null;
+
+  function params(page, size) {
+    const layers = (state.series.length ? ["publications"] : []).concat(state.archive);
+    const p = new URLSearchParams({ relation: state.rel, page, size, precision: state.approx ? "all" : "footprint", layers: layers.join(",") });
+    if (state.bbox) { p.set("bbox", state.bbox.join(",")); }
+    if (state.q) { p.set("q", state.q); }
+    if (state.series.length && state.series.length < SERIES.length) { p.set("series", state.series.join(",")); }
+    if (state.from) { p.set("year_from", state.from); }
+    if (state.to) { p.set("year_to", state.to); }
+    if (state.files) { p.set("files", "1"); }
+    if (state.sort) { p.set("sort", state.sort); }
+    return { p, layers };
+  }
+
+  function whereText() {
+    const w = state.area === "all" ? T.inNM : state.area === "view" ? T.inView : T.inBox;
+    return w + (state.bbox && state.rel === "within" ? " " + T.insideSuffix : "");
+  }
+
+  function skeleton() {
+    resultsEl.innerHTML = Array.from({ length: 6 }, () => '<div class="skel"><i style="width:80%"></i><i style="width:55%"></i></div>').join("");
+  }
+
+  function emptyState(noLayers) {
+    const s = [];
+    if (!noLayers) {
+      if (state.bbox) { s.push(["widen", T.widen, () => { state.area = "all"; state.bbox = null; }]); }
+      if (!state.approx) { s.push(["approx", T.addApprox, () => { state.approx = true; }]); }
+      if (state.from || state.to) { s.push(["years", T.anyYear, () => { state.from = state.to = null; }]); }
+      if (state.q) { s.push(["q", T.clearQ, () => { state.q = ""; }]); }
+      if (state.series.length < SERIES.length) { s.push(["series", T.allSeries, () => { state.series = SERIES.slice(); }]); }
+    }
+    resultsEl.innerHTML = '<div class="empty"><strong>' + esc(noLayers ? T.noLayers : T.none) + "</strong>" +
+      esc(noLayers ? T.noLayersHelp : s.length ? T.noneHelp : "") + '<div class="sugg"></div></div>';
+    const box = resultsEl.querySelector(".sugg");
+    s.forEach(([, label, fn]) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "btn sm", textContent: label });
+      b.addEventListener("click", () => { fn(); search(); }); box.appendChild(b);
+    });
+  }
 
   function highlight(id, on) {
     const item = byId[id]; if (!item) { return; }
@@ -271,21 +813,32 @@
     for (const h of hits) {
       const county = h.region_precision === "county";
       const archive = ARCHIVE_BY[h.layer];
-      const el = document.createElement("div");
-      el.className = "result";
-      const meta = [h.series ? h.series + (h.number ? " " + h.number : "") : archive && h.resource_type,
-                    (h.publication_date || "").slice(0, 4), (h.counties || []).join(", ")].filter(Boolean).join(" · ");
-      el.innerHTML = (archive ? '<img class="thumb" loading="lazy" alt="" src="' + esc(thumbUrl(h.id)) + '">' : "") +
-        (archive ? '<span class="dot" style="margin-right:.35rem;background:' + archive.color + ";border-color:" + archive.stroke + '"></span>'
-                 : '<span class="sw" style="margin-right:.35rem;background:' + colorOf(h) + '"></span>') +
-        '<a href="' + esc(h.links.self_html) + '"><strong>' + esc(h.title) + "</strong></a>" +
-        (county ? '<span class="approx" title="' + esc(T.countyTip) + '">' + esc(T.county) + "</span>" : "") +
-        '<div class="meta">' + esc(meta) + "</div>";
-      const img = el.querySelector("img.thumb");
-      if (img) { img.addEventListener("error", () => img.remove()); }  // no thumbnail stored
-      resultsEl.appendChild(el);
       const geom = parseWKT(h.region_of_interest);
       const point = geom && archive && isPoint(h) ? centerOf(geom) : null;
+      const el = document.createElement("div");
+      el.className = "result";
+      const meta = [h.series ? h.series + (h.number ? " " + h.number : "") : archive && (h.resource_type || archive.label),
+                    (h.publication_date || "").slice(0, 4), (h.counties || []).join(", ")].filter(Boolean).join(" · ");
+      const center = geom ? (point || centerOf(geom)) : null;
+      const placeHref = center ? "/place?" + new URLSearchParams({ lat: center[1].toFixed(5), lon: center[0].toFixed(5) }) : null;
+      el.innerHTML = swatch(h) +
+        '<div><a class="title" href="' + esc(h.links.self_html) + '">' + esc(h.title) + "</a>" +
+        (county ? '<span class="approx" title="' + esc(T.countyTip) + '">' + esc(T.county) + "</span>" : "") + "</div>" +
+        '<div class="side">' +
+          '<div class="acts">' +
+            (geom ? '<button type="button" data-zoom title="' + esc(T.zoomTo) + '" aria-label="' + esc(T.zoomTo) + '">' + ico("fit") + "</button>" : "") +
+            (placeHref ? '<a href="' + esc(placeHref) + '" title="' + esc(T.placeHere) + '" aria-label="' + esc(T.placeHere) + '">' + ico("pin") + "</a>" : "") +
+          "</div>" +
+          (archive ? '<img class="thumb" loading="lazy" alt="" src="' + esc(thumbUrl(h.id)) + '">' : "") +
+        "</div>" +
+        '<div class="meta">' + esc(meta) + (geom ? "" : " · " + esc(T.noShape)) + "</div>";
+      const img = el.querySelector("img.thumb");
+      if (img) { img.addEventListener("error", () => img.remove()); }  // no thumbnail stored
+      el.querySelector("[data-zoom]")?.addEventListener("click", () => {
+        if (point) { map.easeTo({ center: point, zoom: Math.max(map.getZoom(), 13) }); }
+        else { map.fitBounds(boundsOf([geom]), { padding: 60, maxZoom: 13, duration: 600 }); }
+      });
+      resultsEl.appendChild(el);
       if (point) {
         points.push({ type: "Feature", geometry: { type: "Point", coordinates: point },
                       properties: { id: h.id, title: h.title, color: archive.color, stroke: archive.stroke, url: h.links.self_html } });
@@ -295,93 +848,118 @@
       }
       el.addEventListener("mouseenter", () => highlight(h.id, true));
       el.addEventListener("mouseleave", () => highlight(h.id, false));
+      el.addEventListener("focusin", () => highlight(h.id, true));
+      el.addEventListener("focusout", () => highlight(h.id, false));
       byId[h.id] = { el, hit: h, geom, county, point };
     }
     map.getSource("footprints").setData({ type: "FeatureCollection", features });
     map.getSource("points").setData({ type: "FeatureCollection", features: points });
   }
 
-  async function run(append) {
-    if (!append) { state.page = 1; }
-    const layers = (state.series.length ? ["publications"] : []).concat(state.archive);
+  function setBusy(on) { $("ms-busy").hidden = !on; resultsEl.setAttribute("aria-busy", String(on)); }
+
+  // Run the search for the current state. opts.append loads the next page; opts.fit zooms to the results.
+  async function search(opts = {}) {
+    const append = !!opts.append;
+    if (!append) { ui.page = 1; writeURL(!opts.noHistory); }
+    syncToolbar(); syncLayerRows(); renderActive();
+    const { p, layers } = params(ui.page, PAGE);
+    const mine = ++ui.run;
     if (!layers.length) {
-      render([], false); summaryEl.textContent = T.noSeries; moreBtn.style.display = "none"; return;
+      render([], false); emptyState(true); ui.total = 0;
+      $("ms-count").textContent = "0 " + T.records; $("ms-where").textContent = whereText(); $("ms-more").hidden = true;
+      // still fetch the counts so the panel shows what each layer would add
+      p.set("layers", "publications,photos,documents"); p.set("size", "1");
+      fetch(API + "?" + p, { headers: { Accept: "application/json" } }).then((r) => r.json())
+        .then((d) => { if (mine === ui.run) { ui.counts = d.counts; syncLayerRows(); } }).catch(() => {});
+      return;
     }
-    // The checkbox alone decides whether county-level (approximate) records are included, so
-    // the statewide view (Reset) and an area covering the state give the same count. Their
-    // county outlines are only drawn on hover, so they don't tile the map.
-    const withApprox = state.approx;
-    const params = new URLSearchParams({ relation: state.relation, page: state.page, size: state.size,
-                                         precision: withApprox ? "all" : "footprint", layers: layers.join(",") });
-    if (state.bbox) { params.set("bbox", state.bbox.join(",")); }
-    if (state.q) { params.set("q", state.q); }
-    if (state.series.length && state.series.length < SERIES.length) { params.set("series", state.series.join(",")); }
-    if (state.yearFrom) { params.set("year_from", state.yearFrom); }
-    if (state.yearTo) { params.set("year_to", state.yearTo); }
-    const mine = ++run_id;
-    summaryEl.textContent = T.searching;
+    setBusy(true);
+    if (!append) { skeleton(); }
     try {
-      const r = await fetch(API + "?" + params, { headers: { Accept: "application/json" }, credentials: "same-origin" });
+      const r = await fetch(API + "?" + p, { headers: { Accept: "application/json" }, credentials: "same-origin" });
       const d = await r.json();
       if (!r.ok) { throw new Error(d.message || r.status); }
-      if (mine !== run_id) { return; }  // a newer search started meanwhile
-      state.total = d.total;
+      if (mine !== ui.run) { return; }  // a newer search started meanwhile
+      ui.total = d.total; ui.counts = d.counts || null;
       render(d.hits, append);
-      const shown = resultsEl.children.length;
-      const where = state.bbox ? (state.relation === "within" ? T.within : T.touching) : (withApprox ? T.anyRegion : T.footprint);
-      summaryEl.textContent = d.total + " " + (d.total === 1 ? T.record : T.records) + " " + where +
-        (shown < d.total ? " (" + T.showing + " " + shown + ")" : "");
-      moreBtn.style.display = shown < d.total ? "" : "none";
+      syncLayerRows();
+      if (!d.total) { emptyState(false); }
+      const shown = Object.keys(byId).length;
+      $("ms-count").textContent = d.total.toLocaleString() + " " + (d.total === 1 ? T.record : T.records);
+      $("ms-where").textContent = whereText() + (shown < d.total ? " · " + T.showing + " " + shown : "");
+      $("ms-more").hidden = shown >= d.total;
+      $("ms-more").textContent = T.more + " (" + Math.min(PAGE, d.total - shown) + ")";
       const drawn = features.concat(points);
-      if (!append && !state.bbox && drawn.length) {
-        map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: 40, maxZoom: 9, duration: 600 });
-      }
+      if (opts.fit && drawn.length) { map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: 40, maxZoom: 11, duration: 600 }); }
     } catch (e) {
-      if (mine === run_id) { summaryEl.textContent = T.failed + " " + e.message; }
+      if (mine === ui.run) { resultsEl.innerHTML = '<div class="empty"><strong>' + esc(T.failed) + "</strong>" + esc(e.message) + "</div>"; $("ms-count").textContent = ""; }
+    } finally {
+      if (mine === ui.run) { setBusy(false); }
     }
   }
+  $("ms-more").addEventListener("click", () => { ui.page += 1; search({ append: true }); });
+  window.addEventListener("popstate", () => { readURL(); BASEMAPS.forEach((b) => map.setLayoutProperty(b.key, "visibility", b.key === state.base ? "visible" : "none"));
+    OVERLAYS.forEach((o) => map.setLayoutProperty(o.key, "visibility", state.overlays.includes(o.key) ? "visible" : "none")); search({ noHistory: true }); });
 
-  // ---- map interaction: hover footprints, click to open
+  // ---------------------------------------------------------------- export (client-side, from the same API)
+  const exportBtn = $("ms-export-btn");
+  function setExport(open) { $("ms-export").hidden = !open; exportBtn.setAttribute("aria-expanded", String(open)); }
+  exportBtn.addEventListener("click", () => setExport($("ms-export").hidden));
+  $("ms-export").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-fmt]"); if (!b) { return; }
+    setExport(false); toast(T.exporting);
+    const { p } = params(1, EXPORT_MAX);
+    const d = await (await fetch(API + "?" + p, { headers: { Accept: "application/json" } })).json();
+    const rows = d.hits || [];
+    let blob, name;
+    if (b.dataset.fmt === "csv") {
+      const cell = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+      const lines = [["title", "series", "number", "year", "counties", "location", "url"].join(",")].concat(rows.map((h) =>
+        [h.title, h.series || h.resource_type, h.number, (h.publication_date || "").slice(0, 4), (h.counties || []).join("; "),
+         h.region_precision, h.links.self_html].map(cell).join(",")));
+      blob = new Blob([lines.join("\r\n")], { type: "text/csv" }); name = "nmbgmr-map-search.csv";
+    } else {
+      const fc = { type: "FeatureCollection", features: rows.map((h) => ({ type: "Feature", geometry: parseWKT(h.region_of_interest),
+        properties: { id: h.id, title: h.title, series: h.series, number: h.number, year: (h.publication_date || "").slice(0, 4),
+                      counties: (h.counties || []).join("; "), location: h.region_precision, url: h.links.self_html } })) };
+      blob = new Blob([JSON.stringify(fc)], { type: "application/geo+json" }); name = "nmbgmr-map-search.geojson";
+    }
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    if (d.total > rows.length) { toast(T.exportCap.replace("{n}", rows.length)); }
+  });
+
+  // ---------------------------------------------------------------- map interaction: hover, click
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
+  const cursor = (c) => { map.getCanvas().style.cursor = drawing ? "crosshair" : c; };
+  function hoverOn(id) {
+    if (hovered === id) { return; }
+    if (hovered) { highlight(hovered, false); }
+    hovered = id; highlight(hovered, true);
+    byId[hovered]?.el.scrollIntoView({ block: "nearest" });
+  }
+  function hoverOff() { if (hovered) { highlight(hovered, false); hovered = null; } cursor(""); popup.remove(); }
   map.on("mousemove", "fp-fill", (e) => {
     if (map.queryRenderedFeatures(e.point, { layers: ["pt", "pt-cluster"] }).length) { return; }  // a dot on top wins
-    const f = e.features[0];
-    if (hovered !== f.id) {
-      if (hovered) { highlight(hovered, false); }
-      hovered = f.id; highlight(hovered, true);
-      byId[hovered] && byId[hovered].el.scrollIntoView({ block: "nearest" });
-    }
-    map.getCanvas().style.cursor = drawing ? "crosshair" : "pointer";
+    const f = e.features[0]; hoverOn(f.id); cursor("pointer");
     popup.setLngLat(e.lngLat).setHTML(esc(f.properties.title)).addTo(map);
   });
-  map.on("mouseleave", "fp-fill", () => {
-    if (hovered) { highlight(hovered, false); hovered = null; }
-    map.getCanvas().style.cursor = drawing ? "crosshair" : ""; popup.remove();
-  });
+  map.on("mouseleave", "fp-fill", hoverOff);
   map.on("click", "fp-fill", (e) => { if (!drawing) { window.location.href = e.features[0].properties.url; } });
-  // Archive points: hover shows the thumbnail, click opens the record; clusters zoom in.
   map.on("mousemove", "pt", (e) => {
     const f = e.features[0], id = f.properties.id;
-    if (hovered !== id) {
-      if (hovered) { highlight(hovered, false); }
-      hovered = id; highlight(hovered, true);
-      byId[hovered] && byId[hovered].el.scrollIntoView({ block: "nearest" });
-      popup.setHTML('<img alt="" src="' + esc(thumbUrl(id)) + '" onerror="this.remove()">' + esc(f.properties.title));
-    }
-    map.getCanvas().style.cursor = drawing ? "crosshair" : "pointer";
+    if (hovered !== id) { popup.setHTML('<img alt="" src="' + esc(thumbUrl(id)) + '" onerror="this.remove()">' + esc(f.properties.title)); }
+    hoverOn(id); cursor("pointer");
     popup.setLngLat(f.geometry.coordinates).addTo(map);
   });
-  map.on("mouseleave", "pt", () => {
-    if (hovered) { highlight(hovered, false); hovered = null; }
-    map.getCanvas().style.cursor = drawing ? "crosshair" : ""; popup.remove();
-  });
+  map.on("mouseleave", "pt", hoverOff);
   map.on("click", "pt", (e) => { if (!drawing) { window.location.href = e.features[0].properties.url; } });
   map.on("mousemove", "pt-cluster", (e) => {
-    map.getCanvas().style.cursor = drawing ? "crosshair" : "pointer";
-    popup.setLngLat(e.features[0].geometry.coordinates)
-      .setHTML(esc(e.features[0].properties.point_count) + " " + esc(T.cluster)).addTo(map);
+    cursor("pointer");
+    popup.setLngLat(e.features[0].geometry.coordinates).setHTML(esc(e.features[0].properties.point_count) + " " + esc(T.cluster)).addTo(map);
   });
-  map.on("mouseleave", "pt-cluster", () => { map.getCanvas().style.cursor = drawing ? "crosshair" : ""; popup.remove(); });
+  map.on("mouseleave", "pt-cluster", () => { cursor(""); popup.remove(); });
   map.on("click", "pt-cluster", async (e) => {
     if (drawing) { return; }
     const f = e.features[0];
@@ -399,77 +977,48 @@
     placePopup.setLngLat(e.lngLat).setHTML('<a href="' + href + '"><strong>' + esc(T.place) + "</strong> →</a>").addTo(map);
   });
 
-  // ---- draw a rectangle (panning is off while drawing)
-  const drawBtn = document.getElementById("ms-draw");
+  // ---------------------------------------------------------------- draw a box (panning is off while drawing)
   let drawing = false, start = null, drawEnded = 0;
   function setDrawing(on) {
-    drawing = on; drawBtn.classList.toggle("active", on);
-    document.getElementById("ms-map").classList.toggle("drawing", on);
-    if (on) { map.dragPan.disable(); map.boxZoom.disable(); } else { map.dragPan.enable(); map.boxZoom.enable(); }
+    drawing = on;
+    $("ms-draw").setAttribute("aria-pressed", String(on));
+    $("ms-map").classList.toggle("drawing", on);
+    $("ms-drawhint").hidden = !on;
+    if (on) { map.dragPan.disable(); map.boxZoom.disable(); placePopup.remove(); }
+    else { map.dragPan.enable(); map.boxZoom.enable(); start = null; map.getSource("area").setData(state.bbox ? rect(state.bbox) : empty); }
   }
   const boxOf = (a, b) => [Math.min(a.lng, b.lng), Math.min(a.lat, b.lat), Math.max(a.lng, b.lng), Math.max(a.lat, b.lat)];
-  drawBtn.addEventListener("click", () => setDrawing(!drawing));
+  $("ms-draw").addEventListener("click", () => setDrawing(!drawing));
   map.on("mousedown", (e) => { if (drawing) { start = e.lngLat; } });
   map.on("mousemove", (e) => { if (drawing && start) { map.getSource("area").setData(rect(boxOf(start, e.lngLat))); } });
   map.on("mouseup", (e) => {
     if (!drawing || !start) { return; }
-    const b = boxOf(start, e.lngLat); start = null; setDrawing(false); drawEnded = Date.now();
-    if (b[0] === b[2] || b[1] === b[3]) { map.getSource("area").setData(empty); return; }
-    state.bbox = b.map(round); map.getSource("area").setData(rect(state.bbox)); run(false);
+    const b = boxOf(start, e.lngLat); start = null; drawEnded = Date.now();
+    if (b[0] === b[2] || b[1] === b[3]) { return; }  // a click, not a drag: stay in draw mode
+    state.bbox = b.map(round); state.area = "box"; setDrawing(false);
+    $("ms-searcharea").hidden = true; search();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, select, textarea")) { return; }
+    if (e.key === "Escape") { if (drawing) { setDrawing(false); } setFilters(false); setExport(false); }
+    if ((e.key === "b" || e.key === "B") && !e.metaKey && !e.ctrlKey && !e.altKey) { setDrawing(!drawing); }
+  });
+  $("ms-fit").addEventListener("click", () => {
+    const drawn = features.concat(points);
+    if (drawn.length) { map.fitBounds(boundsOf(drawn.map((f) => f.geometry)), { padding: 40, maxZoom: 11, duration: 600 }); }
+    else { map.fitBounds(NM_BOUNDS, { padding: 20, duration: 600 }); }
   });
 
-  document.getElementById("ms-view").addEventListener("click", () => {
-    const b = map.getBounds();
-    state.bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(round);
-    map.getSource("area").setData(rect(state.bbox)); run(false);
+  // "Search this map view": offered after the user moves the map while an area is set.
+  const searchArea = $("ms-searcharea");
+  map.on("moveend", (e) => {
+    if (!e.originalEvent || drawing) { return; }  // only user pans/zooms, not fitBounds
+    if (state.area === "all") { return; }
+    searchArea.hidden = false;
   });
-  document.getElementById("ms-relation").addEventListener("change", (e) => {
-    state.relation = e.target.value; if (state.bbox) { run(false); }
-  });
+  $("ms-searcharea-go").addEventListener("click", () => { searchArea.hidden = true; state.area = "view"; state.bbox = viewBox(); search(); });
+  $("ms-searcharea-x").addEventListener("click", () => { searchArea.hidden = true; });
 
-  // ---- series chips (legend + filter), years, approximate toggle
-  const chips = document.getElementById("ms-series");
-  for (const s of SERIES) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", "true"); b.dataset.series = s;
-    b.innerHTML = '<span class="sw" style="background:' + COLOR[s] + '"></span>' + esc(s);
-    b.addEventListener("click", () => {
-      b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
-      state.series = [...chips.querySelectorAll('.chip[data-series][aria-pressed="true"]')].map((c) => c.dataset.series);
-      run(false);
-    });
-    chips.appendChild(b);
-  }
-  chips.appendChild(Object.assign(document.createElement("span"), { className: "sep" }));
-  for (const a of ARCHIVE) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", "false"); b.dataset.archive = a.key;
-    b.innerHTML = '<span class="dot" style="background:' + a.color + ";border-color:" + a.stroke + '"></span>' + esc(a.label);
-    b.addEventListener("click", () => {
-      b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
-      state.archive = [...chips.querySelectorAll('.chip[data-archive][aria-pressed="true"]')].map((c) => c.dataset.archive);
-      run(false);
-    });
-    chips.appendChild(b);
-  }
-  const year = (id) => { const v = parseInt(document.getElementById(id).value, 10); return v >= 1800 && v <= 2100 ? v : null; };
-  for (const id of ["ms-from", "ms-to"]) {
-    document.getElementById(id).addEventListener("change", () => { state.yearFrom = year("ms-from"); state.yearTo = year("ms-to"); run(false); });
-  }
-  document.getElementById("ms-approx").addEventListener("change", (e) => { state.approx = e.target.checked; run(false); });
-  document.getElementById("ms-clear").addEventListener("click", () => {
-    state.bbox = null; state.q = ""; document.getElementById("ms-q").value = "";
-    document.getElementById("ms-from").value = ""; document.getElementById("ms-to").value = "";
-    state.yearFrom = state.yearTo = null; state.series = SERIES.slice(); state.archive = []; state.approx = true;
-    document.getElementById("ms-approx").checked = true;
-    chips.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(!c.dataset.archive)));
-    map.getSource("area").setData(empty); run(false);
-  });
-  document.getElementById("ms-form").addEventListener("submit", (e) => {
-    e.preventDefault(); state.q = document.getElementById("ms-q").value.trim(); run(false);
-  });
-  moreBtn.addEventListener("click", () => { state.page += 1; run(true); });
-
-  map.on("load", () => run(false));
+  map.on("load", () => search({ noHistory: true }));
 </script>
 {%- endblock page_body %}

@@ -103,6 +103,34 @@ def layer_of(precision, resource_type_id):
     return "photos" if resource_type_id == "image-photo" else "documents"
 
 
+def counts_aggs():
+    """Aggregations behind the layer panel's counts: per series (publications only) and per
+    archive layer. Computed before the layer/series filter (which callers apply as a
+    post_filter), so a switched-off layer still shows what turning it on would add."""
+    point = dsl.Q("term", **{PRECISION_FIELD: "point"})
+    photo = dsl.Q("term", **{RESOURCE_TYPE_FIELD: "image-photo"})
+    return {
+        "series": dsl.A("filter", filter=~point, aggs={"by": dsl.A("terms", field=SERIES_FIELD, size=50)}),
+        "publications": dsl.A("filter", filter=~point),
+        "photos": dsl.A("filter", filter=point & photo),
+        "documents": dsl.A("filter", filter=point & ~photo),
+    }
+
+
+def read_counts(aggs):
+    """``counts_aggs()`` results -> ``{"series": {name: n}, "publications": n, "photos": n, "documents": n}``."""
+    aggs = aggs if isinstance(aggs, dict) else aggs.to_dict()
+    out = {"series": {b["key"]: b["doc_count"] for b in aggs.get("series", {}).get("by", {}).get("buckets", [])}}
+    for layer in LAYERS:
+        out[layer] = aggs.get(layer, {}).get("doc_count", 0)
+    return out
+
+
+def has_files_filter():
+    """Records with files attached (not metadata-only)."""
+    return dsl.Q("term", **{"files.enabled": True})
+
+
 def series_filter(series):
     return dsl.Q("terms", **{SERIES_FIELD: list(series)}) if series else None
 

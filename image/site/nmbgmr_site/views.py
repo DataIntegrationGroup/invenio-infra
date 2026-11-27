@@ -33,12 +33,15 @@ from .search import (
     ROI_FIELD,
     BBoxError,
     bbox_filter,
+    counts_aggs,
+    has_files_filter,
     has_region_filter,
     layer_filter,
     layer_of,
     parse_bbox,
     parse_layers,
     precision_filter,
+    read_counts,
     series_filter,
     year_filter,
 )
@@ -207,6 +210,7 @@ def search_records():
       series    series name(s), comma-separated, e.g. "Bulletin,Circular"
       year_from / year_to   publication year range (inclusive)
       precision "all" (default) or "footprint" (leave out county-level regions)
+      files     "1": only records with files attached (not metadata-only)
       layers    publications,photos,documents (default all). Photos and documents are the
                 Photo & Document Archive's items, located by a point; with layers given,
                 series narrows only the publications layer
@@ -234,13 +238,15 @@ def search_records():
         year_from = _int_arg("year_from", 0, 0, 9999) or None
         year_to = _int_arg("year_to", 0, 0, 9999) or None
         layers = parse_layers(args["layers"]) if args.get("layers") else None
+        with_files = args.get("files") in ("1", "true")
     except BBoxError as e:
         return _error(str(e))
 
     extra_filter = bbox_filter(bbox, relation) if bbox else has_region_filter()
     # Without layers, the original behaviour: series filters everything.
     by_kind = layer_filter(layers, series) if layers else series_filter(series)
-    for extra in (precision_filter(precision), by_kind, year_filter(year_from, year_to)):
+    for extra in (precision_filter(precision), year_filter(year_from, year_to),
+                  has_files_filter() if with_files else None):
         if extra is not None:
             extra_filter &= extra
     # The records service's own query (permission filter, query parser, sort, paging) but
@@ -256,6 +262,12 @@ def search_records():
         extra_filter=extra_filter,
         permission_action="read_deleted",  # as service.search() for published records
     ).source(includes=MAP_FIELDS)
+    # Layer and series narrow the hits only (post_filter), so the aggregations count every
+    # layer and series in the area: the layer panel shows what switching one on would add.
+    if by_kind is not None:
+        search = search.post_filter(by_kind)
+    for name, agg in counts_aggs().items():
+        search.aggs.bucket(name, agg)
     response = search.execute()
     total = response.hits.total
     hits = []
@@ -273,6 +285,7 @@ def search_records():
             "precision": precision,
             "layers": list(layers or LAYERS),
             "field": ROI_FIELD,
+            "counts": read_counts(response.aggregations.to_dict()),
             "hits": [_slim(h) for h in hits],
         }
     )

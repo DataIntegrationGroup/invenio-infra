@@ -119,7 +119,7 @@ Steps (one key each):
 
 | Step | Example |
 |---|---|
-| `click` | `{ "click": "#ms-layers label:has-text('Counties') input" }` |
+| `click` | `{ "click": "#ms-ref .lrow[data-id='counties'] .switch" }` |
 | `fill` | `{ "fill": ["#ms-q", "Mancos"] }` |
 | `press` | `{ "press": ["#ms-q", "Enter"] }` |
 | `select` | `{ "select": ["select[name=sort]", "newest"] }` |

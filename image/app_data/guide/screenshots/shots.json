@@ -82,7 +82,7 @@
       "settle": 4000,
       "steps": [
         {
-          "click": "#ms-layers label:has-text('Counties') input"
+          "click": "#ms-ref .lrow[data-id='counties'] .switch"
         },
         {
           "fill": [

@@ -67,3 +67,22 @@ def test_any_layer_matches():
 ])
 def test_layer_of(precision, rtype, layer):
     assert search.layer_of(precision, rtype) == layer
+
+
+def test_counts_aggs_split_publications_photos_documents():
+    aggs = {k: v.to_dict() for k, v in search.counts_aggs().items()}
+    assert aggs["photos"] == {"filter": {"bool": {"must": [POINT, PHOTO]}}}
+    assert aggs["documents"] == {"filter": {"bool": {"must": [POINT], "must_not": [PHOTO]}}}
+    assert aggs["series"]["aggs"]["by"] == {"terms": {"field": "custom_fields.nmbgmr:series", "size": 50}}
+
+
+def test_read_counts():
+    raw = {"series": {"doc_count": 7, "by": {"buckets": [{"key": "Bulletin", "doc_count": 5},
+                                                          {"key": "Memoir", "doc_count": 2}]}},
+           "publications": {"doc_count": 9}, "photos": {"doc_count": 3}}
+    assert search.read_counts(raw) == {"series": {"Bulletin": 5, "Memoir": 2},
+                                       "publications": 9, "photos": 3, "documents": 0}
+
+
+def test_has_files_filter():
+    assert search.has_files_filter().to_dict() == {"term": {"files.enabled": True}}
