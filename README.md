@@ -208,7 +208,9 @@ button after the user pans, and a legend. Results have sort, CSV / GeoJSON expor
 built in the browser from the same API) and hover actions (zoom to, place page).
 
 Footprints are colored by series; the series rows in the Layers panel double as legend and
-filter. Overlays from the NMBGMR map portal (state geologic map 1:500,000, counties, 7.5'
+filter. Only the main series get their own color (`NMBGMR_MAP_SERIES_COLORS` in `invenio.cfg`,
+seven at most so the hues stay distinguishable on imagery); the rest share a warm grey and are
+grouped under "More series", with one switch for the group (half-on when only some are on). Overlays from the NMBGMR map portal (state geologic map 1:500,000, counties, 7.5'
 quadrangles) are drawn from its ArcGIS `export` endpoint. Reports, bulletins and circulars
 have no mapped footprint, so the importer gives them a **county-level** region (the outline of
 the counties they name, `nmbgmr:region_precision = county`). Map search lists those with an

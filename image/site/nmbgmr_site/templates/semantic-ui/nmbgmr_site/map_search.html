@@ -122,6 +122,13 @@
   .nmbgmr-mapsearch .lrow .count { font-size: .75rem; color: var(--ms-muted-fg); font-variant-numeric: tabular-nums; min-width: 1.5rem; text-align: right; }
   .nmbgmr-mapsearch .lrow .count.zero { opacity: .5; }
   .nmbgmr-mapsearch .lrow[data-on="false"] .name, .nmbgmr-mapsearch .lrow[data-on="false"] .sw { opacity: .45; }
+  .nmbgmr-mapsearch .switch[aria-checked="mixed"] { background: #7fb0b3; }
+  .nmbgmr-mapsearch .switch[aria-checked="mixed"]::after { transform: translateX(.42rem); }
+  .nmbgmr-mapsearch .lrow .expander { border: 0; background: none; padding: 0; text-align: left; display: inline-flex; align-items: center; gap: .25rem; font: inherit; }
+  .nmbgmr-mapsearch .lrow .expander .muted { font-size: .75rem; }
+  .nmbgmr-mapsearch .lrow .expander .ico { width: 14px; height: 14px; transform: rotate(180deg); transition: transform .15s; color: var(--ms-muted-fg); }
+  .nmbgmr-mapsearch .lrow .expander[aria-expanded="true"] .ico { transform: none; }
+  .nmbgmr-mapsearch .morelist { margin-left: .7rem; padding-left: .55rem; border-left: 2px solid var(--ms-border); }
   .nmbgmr-mapsearch .lnote { padding: 0 0 .3rem 1.6rem; font-size: .75rem; color: var(--ms-muted-fg); }
   .nmbgmr-mapsearch .opacity { display: flex; align-items: center; gap: .45rem; padding: 0 0 .35rem 1.6rem; font-size: .75rem; color: var(--ms-muted-fg); }
   .nmbgmr-mapsearch .opacity input { flex: 1; accent-color: var(--ms-secondary); min-width: 0; }
@@ -362,9 +369,14 @@
   const NM = [[-109.05,37.0],[-103.002,37.0],[-103.002,36.5],[-103.064,32.0],[-106.619,32.0],
               [-106.529,31.784],[-108.208,31.784],[-108.208,31.333],[-109.05,31.333],[-109.05,37.0]];
   const SERIES = {{ series_names | tojson }};
-  const PALETTE = ["#22a5ad", "#e0603f", "#9a7fd1", "#e3b23c", "#5fb848", "#e0457b"];  // bright: read on imagery
-  const COLOR = {}; SERIES.forEach((s, i) => { COLOR[s] = PALETTE[i % PALETTE.length]; });
-  const OTHER = "#f2e8e1";
+  // Main series have their own color (invenio.cfg NMBGMR_MAP_SERIES_COLORS); the rest share one
+  // neutral color and are grouped under "More series", so no two main series ever share a color.
+  const MAIN_COLORS = {{ config.get("NMBGMR_MAP_SERIES_COLORS", {}) | tojson }};
+  const FALLBACK = ["#22a5ad", "#e0603f", "#9a7fd1", "#e3b23c", "#5fb848", "#e0457b"];  // if the config has none
+  if (!Object.keys(MAIN_COLORS).length) { SERIES.slice(0, FALLBACK.length).forEach((s, i) => { MAIN_COLORS[s] = FALLBACK[i]; }); }
+  const OTHER = "#c9bdb4";  // warm grey: recessive on imagery, so the main series stand out
+  const MAIN = SERIES.filter((s) => MAIN_COLORS[s]), MORE = SERIES.filter((s) => !MAIN_COLORS[s]);
+  const COLOR = Object.fromEntries(SERIES.map((s) => [s, MAIN_COLORS[s] || OTHER]));
   // Photo & Document Archive layers: off by default; fill and outline from the communities' logos.
   const ARCHIVE = [
     { key: "photos", label: {{ _("Photos") | tojson }}, color: "#f4e6cc", stroke: "#6b4a2e" },
@@ -607,8 +619,21 @@
       (kind !== "overlay" ? '<span class="count" data-count></span>' : "") +
       '<button type="button" class="switch" role="switch" aria-checked="' + on + '" aria-label="' + esc(name) + '"></button></div>';
   }
-  $("ms-series").innerHTML = SERIES.map((s) => layerRow({ id: s, name: s, kind: "series", on: state.series.includes(s),
-    swatchSvg: '<svg class="sw" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="' + COLOR[s] + '" fill-opacity=".45" stroke="' + COLOR[s] + '" stroke-width="1.8"/></svg>' })).join("");
+  const rectSw = (c) => '<svg class="sw" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="' + c + '" fill-opacity=".45" stroke="' + c + '" stroke-width="1.8"/></svg>';
+  const seriesRow = (s) => layerRow({ id: s, name: s, kind: "series", on: state.series.includes(s), swatchSvg: rectSw(COLOR[s]) });
+  $("ms-series").innerHTML = MAIN.map(seriesRow).join("") + (MORE.length ?
+    '<div class="lrow" data-kind="more" data-on="true">' + rectSw(OTHER) +
+      '<button type="button" class="name expander" data-expand aria-expanded="false" aria-controls="ms-more-series">' +
+        esc({{ _("More series") | tojson }}) + ' <span class="muted">(' + MORE.length + ')</span>' + ico("chev") + "</button>" +
+      '<span class="count" data-count></span>' +
+      '<button type="button" class="switch" role="switch" aria-checked="true" aria-label="' + esc({{ _("All other series") | tojson }}) + '"></button></div>' +
+    '<div class="morelist" id="ms-more-series" hidden>' + MORE.map(seriesRow).join("") + "</div>" : "");
+  // Open the group when the URL turns some of its series off, so the state is visible.
+  if (MORE.some((s) => !state.series.includes(s))) { setMoreOpen(true); }
+  function setMoreOpen(open) {
+    const b = document.querySelector("#ms-series [data-expand]"); if (!b) { return; }
+    b.setAttribute("aria-expanded", String(open)); $("ms-more-series").hidden = !open;
+  }
   $("ms-archive").innerHTML = ARCHIVE.map((a) => layerRow({ id: a.key, name: a.label, kind: "archive", on: state.archive.includes(a.key),
     swatchSvg: '<svg class="sw" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="' + a.color + '" stroke="' + a.stroke + '" stroke-width="2"/></svg>' })).join("");
   $("ms-ref").innerHTML = OVERLAYS.map((o) => layerRow({ id: o.key, name: o.label, kind: "overlay", on: state.overlays.includes(o.key),
@@ -623,6 +648,16 @@
   function syncLayerRows() {
     document.querySelectorAll("#ms-panel .lrow").forEach((r) => {
       const id = r.dataset.id, kind = r.dataset.kind;
+      if (kind === "more") {
+        const n = MORE.filter((s) => state.series.includes(s)).length;
+        r.dataset.on = String(n > 0);
+        r.querySelector(".switch").setAttribute("aria-checked", n === MORE.length ? "true" : n ? "mixed" : "false");
+        if (ui.counts) {
+          const total = MORE.reduce((t, s) => t + (ui.counts.series?.[s] || 0), 0), c = r.querySelector("[data-count]");
+          c.textContent = total.toLocaleString(); c.classList.toggle("zero", !total);
+        }
+        return;
+      }
       const on = kind === "series" ? state.series.includes(id) : kind === "archive" ? state.archive.includes(id) : state.overlays.includes(id);
       r.dataset.on = String(on); r.querySelector(".switch").setAttribute("aria-checked", String(on));
       const c = r.querySelector("[data-count]");
@@ -644,6 +679,15 @@
 
   document.querySelector("#ms-panel .pbody").addEventListener("click", (e) => {
     const row = e.target.closest(".lrow");
+    if (row && row.dataset.kind === "more") {
+      if (e.target.closest("[data-expand]")) { setMoreOpen($("ms-more-series").hidden); return; }
+      if (e.target.closest(".switch")) {
+        const allOn = MORE.every((s) => state.series.includes(s));
+        state.series = SERIES.filter((s) => (MORE.includes(s) ? !allOn : state.series.includes(s)));
+        search();
+      }
+      return;
+    }
     if (row && (e.target.closest(".switch") || e.target.closest("[data-toggle]"))) {
       const { id, kind } = row.dataset;
       const flip = (arr) => (arr.includes(id) ? arr.filter((x) => x !== id) : arr.concat(id));
