@@ -37,5 +37,5 @@ invenio_init = true
 # store the client secret in Secret Manager first: docs/authentik-login.md.
 # authentik_issuer      = "https://<authentik-host>/application/o/<slug>/"
 # authentik_client_id   = "..."
-# authentik_local_login = true    # false once an administrator has signed in through Authentik
+# authentik_local_login = true    # bring back the e-mail/password form (default: Authentik only)
 # authentik_role_groups = { admin = ["Invenio.Admin"] }   # the default

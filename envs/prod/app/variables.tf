@@ -143,9 +143,9 @@ variable "authentik_single_logout" {
 }
 
 variable "authentik_local_login" {
-  description = "Keep the e-mail/password login next to Authentik. false: Authentik only (the login page redirects there; no self sign-up or password reset). Keep true until an administrator has signed in through Authentik."
+  description = "Keep the e-mail/password login next to Authentik. false (default): Authentik only; /login redirects there, no self sign-up or password reset. true is the way back in if Authentik is down or misconfigured."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "authentik_role_groups" {

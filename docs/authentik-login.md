@@ -69,23 +69,29 @@ printf %s 'CLIENT-SECRET' | gcloud secrets create authentik-client-secret \
 ```hcl
 authentik_issuer    = "https://<authentik-host>/application/o/invenio/"
 authentik_client_id = "<client ID>"
-# authentik_local_login = true   # keep the e-mail/password form for now
 ```
 
-Then `scripts/deploy.sh` (or `terraform apply` in `envs/prod/app`; the image must include
-this change). The login page shows **NMBGMR staff login** next to the e-mail/password form.
+Then `scripts/deploy.sh` (or `terraform apply` in `envs/prod/app`).
 
-## 4. Switching to Authentik only
+## 4. Authentik only (the default)
 
-After an administrator has signed in through Authentik and still has the admin pages:
+Once `authentik_issuer` is set, Authentik is the only way in:
 
-```hcl
-authentik_local_login = false
-```
+- `/login` (and the header's **Log in** and **Deposit** links) redirects straight to
+  Authentik and keeps `?next=`, so people land back where they started.
+- There is no e-mail/password form, self sign-up, password reset or password change
+  (`ACCOUNTS_LOCAL_LOGIN_ENABLED = False`, `SECURITY_REGISTERABLE/RECOVERABLE/CHANGEABLE =
+  False`). The redirect needs `ACCOUNTS_LOGIN_VIEW_FUNCTION = auto_redirect_login` as well as
+  `OAUTHCLIENT_AUTO_REDIRECT_TO_EXTERNAL_LOGIN = True`; the flag alone does nothing.
+- Local accounts stay in the database and are linked on their owner's first Authentik login
+  (same e-mail). Their passwords are kept but unused; they work again if the form comes back.
+- Personal access tokens (importer, scripts) keep working: the API doesn't use the login.
 
-The login page then redirects straight to Authentik. Sign-up, password reset and change are
-off. Local accounts stay and are linked on their owner's first Authentik login (same e-mail).
-Personal access tokens (importer, scripts) keep working: they don't use the login.
+**Way back in.** If Authentik is down or the provider is misconfigured, set
+`authentik_local_login = true` and apply: the e-mail/password form comes back next to the
+Authentik button. Accounts created through Authentik have no password, so keep at least one
+administrator account that has one (any account made with `invenio users create` before the
+switch does).
 
 Optional: `authentik_single_logout = true` makes **Log out** end the Authentik session too.
 That signs the person out of every other application using Authentik.

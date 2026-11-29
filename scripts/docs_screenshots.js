@@ -17,6 +17,8 @@
  * Shots marked "auth": true (upload form, dashboard, administration) need an account:
  * INVENIO_EMAIL / INVENIO_PASSWORD, signed in through the site's own login form. "admin": true
  * shots need that account to have the admin role. Without credentials they're skipped.
+ * The deployed site signs in through Authentik only (no password form), so take those shots
+ * from the local dev instance: --base-url http://localhost:5000 --auth-only.
  *
  * Needs Playwright with Chromium: `npm install --no-save playwright && npx playwright install
  * chromium` in the repository root (or anywhere on NODE_PATH). See image/app_data/guide/screenshots/README.md.
@@ -111,6 +113,9 @@ function check(manifest) {
 
 async function signIn(page, baseUrl, email, password, timeout) {
   await page.goto(baseUrl + "/login/", { waitUntil: "domcontentloaded", timeout });
+  if (new URL(page.url()).origin !== new URL(baseUrl).origin || !(await page.locator('input[name="password"]').count())) {
+    throw new Error(`${baseUrl} has no password login (Authentik only): take signed-in shots from the dev instance, --base-url http://localhost:5000`);
+  }
   await page.fill('input[name="email"]', email);
   await page.fill('input[name="password"]', password);
   await Promise.all([

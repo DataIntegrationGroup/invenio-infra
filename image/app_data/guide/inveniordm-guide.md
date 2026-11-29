@@ -280,28 +280,22 @@ Sidebar:
 
 ## 4. Accounts, roles and tokens
 
-**There is no NMT single sign-on yet** (no external login providers are configured) and the
-site sends no e-mail, so self-registration can't confirm an address. Until both are in place,
-an administrator creates accounts:
+**Everyone signs in with their Bureau account through Authentik.** **Log in** (and **Deposit**)
+goes straight to the Authentik sign-in page and back. The first sign-in creates the repository
+account from the Authentik profile, or links the existing account with the same e-mail. There
+is no repository password, sign-up form or password reset.
+
+Who may sign in is decided in Authentik (the application's bindings). Administrators are the
+members of the Authentik group `Invenio.Admin`: the `admin` role is granted or removed at each
+sign-in. Setup and troubleshooting: `docs/authentik-login.md` in `invenio-infra`.
+
+Roles: **repository administrator** (superuser access, the administration panel) comes from
+the Authentik group `Invenio.Admin`. Add or remove the person there; the change applies at their
+next sign-in. Don't use `invenio roles add/remove ... admin`: the next sign-in puts the role
+back in line with the group. Other roles, if any are created, can still be given by hand:
 
 ```bash
-gcloud container clusters get-credentials invenio-prod --region us-west3
-kubectl -n invenio exec deploy/invenio-web -c web -- \
-  invenio users create someone@nmt.edu --password 'a-temporary-password' --active --confirm
-```
-
-Ask the person to change the password at **My account > Change password** after signing in at
-`/login`.
-
-![Log-in page](screenshots/login.png)
-
-Roles:
-
-```bash
-# Repository administrator (superuser access, the administration panel)
-kubectl -n invenio exec deploy/invenio-web -c web -- invenio roles add someone@nmt.edu admin
-# Take it away again
-kubectl -n invenio exec deploy/invenio-web -c web -- invenio roles remove someone@nmt.edu admin
+kubectl -n invenio exec deploy/invenio-web -c web -- invenio roles add someone@nmt.edu <role>
 ```
 
 Community roles (reader, curator, manager, owner) are **not** set here. A community manager
@@ -833,8 +827,8 @@ Upstream: [Logs](https://inveniordm.docs.cern.ch/operate/ops/logging/),
 
 | Issue | Effect | Workaround / what's needed |
 |---|---|---|
-| No outgoing e-mail | No sign-up confirmation, no request or comment notifications | Accounts created by an admin (section 4); curators check their requests. Needs an SMTP/relay service |
-| No NMT single sign-on or ORCID login | Local passwords only | Configure [authentication](https://inveniordm.docs.cern.ch/operate/customize/authentication/) **(Invenio docs)** with NMT's Microsoft Entra ID and/or ORCID |
+| No outgoing e-mail | No request or comment notifications | Curators check their requests. Needs an SMTP/relay service |
+| No ORCID login | Sign-in is through the Bureau's Authentik only | Add ORCID as a second [login provider](https://inveniordm.docs.cern.ch/operate/customize/authentication/) **(Invenio docs)** if outside depositors need accounts |
 | Temporary address (`*.sslip.io`) | Links and harvesters point at an IP-based name | A Bureau hostname and DNS from NMT IT; then update the DataCite landing URLs |
 | Hand-uploaded records get no full text or generated cover | They're findable by metadata only | Section 5B note |
 | Scanned PDFs have no text layer | Not full-text searchable | OCR them (e.g. `ocrmypdf`) and publish a new version |

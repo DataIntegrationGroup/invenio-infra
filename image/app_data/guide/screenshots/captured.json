@@ -119,14 +119,6 @@
     ],
     "captured": "2026-11-22"
   },
-  "login": {
-    "url": "https://136-81-238-209.sslip.io/login/",
-    "viewport": [
-      1280,
-      800
-    ],
-    "captured": "2026-11-22"
-  },
   "map-search": {
     "url": "https://136-81-238-209.sslip.io/map-search",
     "viewport": [

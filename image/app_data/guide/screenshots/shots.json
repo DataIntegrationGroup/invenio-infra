@@ -135,11 +135,6 @@
       "caption": "A topic community's page"
     },
     {
-      "name": "login",
-      "path": "/login/",
-      "caption": "Log-in form (local accounts only)"
-    },
-    {
       "name": "deposit-form",
       "path": "/uploads/new",
       "auth": true,
