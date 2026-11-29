@@ -117,3 +117,39 @@ variable "lightspeed_item_url" {
   type        = string
   default     = ""
 }
+
+variable "authentik_issuer" {
+  description = "\"Log in with Authentik\": the Authentik OAuth2/OpenID provider's issuer, https://<host>/application/o/<slug>/. Empty turns the Authentik login off (authentik.tf)."
+  type        = string
+  default     = ""
+}
+
+variable "authentik_client_id" {
+  description = "Client ID of the Authentik OAuth2/OpenID provider (confidential client, redirect URI https://<hostname>/oauth/authorized/authentik/)."
+  type        = string
+  default     = ""
+}
+
+variable "authentik_client_secret_id" {
+  description = "Secret Manager secret holding the provider's client secret (created with gcloud, see authentik.tf)."
+  type        = string
+  default     = "authentik-client-secret"
+}
+
+variable "authentik_single_logout" {
+  description = "Logging out of the repository also ends the Authentik session (and so every other application signed in through it)."
+  type        = bool
+  default     = false
+}
+
+variable "authentik_local_login" {
+  description = "Keep the e-mail/password login next to Authentik. false: Authentik only (the login page redirects there; no self sign-up or password reset). Keep true until an administrator has signed in through Authentik."
+  type        = bool
+  default     = true
+}
+
+variable "authentik_role_groups" {
+  description = "Invenio roles kept in step with Authentik groups at each Authentik login: {\"<invenio role>\" = [\"<Authentik group>\", ...]}. Only roles listed are added or removed; the role must exist in Invenio."
+  type        = map(list(string))
+  default     = { admin = ["Invenio.Admin"] }
+}

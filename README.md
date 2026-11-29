@@ -60,6 +60,7 @@ image/app_data/guide/ staff guide (Bureau workflows on InvenioRDM), served at /h
                       screenshots/ holds the generated images and shots.json, the list that produces them
 docs/                 demo presentation outline; photoarchive-migration.md (field mapping, plan);
                       design-system-adoption.md (DSDS vs Semantic UI); mockups/
+                      authentik-login.md (log in with Authentik: provider settings, roles)
 ```
 
 The platform and app layers are separate stacks on purpose: the Kubernetes and Helm

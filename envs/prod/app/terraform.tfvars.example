@@ -32,3 +32,10 @@ invenio_init = true
 # lightspeed_demo        = true   # try it first: a stand-in Lightspeed, no account needed
 # lightspeed_client_id   = "..."
 # lightspeed_category_id = ""   # e.g. the bookstore's "Maps" category
+
+# Log in with Authentik (OpenID Connect). Set up the provider and application in Authentik and
+# store the client secret in Secret Manager first: docs/authentik-login.md.
+# authentik_issuer      = "https://<authentik-host>/application/o/<slug>/"
+# authentik_client_id   = "..."
+# authentik_local_login = true    # false once an administrator has signed in through Authentik
+# authentik_role_groups = { admin = ["Invenio.Admin"] }   # the default

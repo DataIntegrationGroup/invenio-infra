@@ -25,7 +25,7 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import ask, catalog, covers, fulltext, guide, lightspeed, place, usage, vocab_admin, water
+from . import ask, authentik, catalog, covers, fulltext, guide, lightspeed, place, usage, vocab_admin, water
 from .search import (
     COUNTIES_FIELD,
     LAYERS,
@@ -104,6 +104,8 @@ def create_ui_blueprint(app):
 def finalize_app(app):
     """Add "Map search" to the main menu, after Communities; hook in full-text indexing."""
     fulltext.install()
+    # Authentik login: sync Invenio roles from Authentik groups at each login (authentik.py).
+    authentik.install(app)
     # Front page numbers and recently published, rendered on the server (catalog.front_page).
     app.jinja_env.globals["nmbgmr_front"] = catalog.front_page
     # Cover thumbnail URL for a record (og:image on record pages, templates/nmbgmr/record_detail.html).

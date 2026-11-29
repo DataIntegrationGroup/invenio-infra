@@ -91,9 +91,11 @@ resource "helm_release" "invenio" {
       invenio = {
         hostname = local.platform.hostname
         init     = var.invenio_init
-        extraEnvFrom = [
-          { secretRef = { name = kubernetes_secret_v1.s3.metadata[0].name } },
-        ]
+        extraEnvFrom = concat(
+          [{ secretRef = { name = kubernetes_secret_v1.s3.metadata[0].name } }],
+          # Authentik login client secret (authentik.tf).
+          [for s in kubernetes_secret_v1.authentik : { secretRef = { name = s.metadata[0].name } }],
+        )
         extraConfig = merge(
           {
             # Default files location, used by scripts/reinit_instance.sh.
@@ -112,6 +114,8 @@ resource "helm_release" "invenio" {
           local.ask_config,
           # Bookstore admin page (lightspeed.tf).
           local.lightspeed_config,
+          # Authentik login (authentik.tf).
+          local.authentik_config,
         )
       }
       postgresqlExternal = {
