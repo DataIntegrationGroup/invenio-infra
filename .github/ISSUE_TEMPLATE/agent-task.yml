@@ -1,0 +1,47 @@
+name: Task for the coding agent
+description: A change for the software factory to implement (docs/software-factory.md). Add the `claude` label when it is ready.
+title: "[agent] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The agent works from this issue alone, plus CLAUDE.md and the README. Be concrete.
+        Adding the **`claude`** label (write access needed) starts it; it opens a draft PR.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Site (image/ - templates, theme, nmbgmr_site, invenio.cfg, staff guide)
+        - App stack (envs/prod/app - Kubernetes, Helm values)
+        - Platform stack (envs/prod/platform, modules/ - GCP resources)
+        - Scripts (importers, maintenance)
+        - Docs only
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What should change, and why
+      description: The behaviour you want, as a user or operator would see it.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Done when
+      description: Checkable outcomes. Tests the agent should add, pages that should look a certain way, resources the plan should show.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: pointers
+    attributes:
+      label: Pointers
+      description: Files, README sections, prior PRs, upstream Invenio docs.
+  - type: textarea
+    id: limits
+    attributes:
+      label: Out of scope / must not change
+      description: Anything the agent should leave alone.

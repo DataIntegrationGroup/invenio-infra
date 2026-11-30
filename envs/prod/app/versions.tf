@@ -42,6 +42,13 @@ locals {
     repository = "nmbgmr-inveniordm"
     tag        = var.image_tag
   }
+
+  # The DNS endpoint (platform gke_dns_endpoint) presents a publicly trusted certificate and
+  # needs no IP allowlist, so CI can use it; otherwise the IP endpoint with the cluster CA.
+  # try(): platform state written before that output existed has no cluster_dns_endpoint.
+  cluster_dns_endpoint = try(local.platform.cluster_dns_endpoint, "")
+  cluster_host         = local.cluster_dns_endpoint != "" ? "https://${local.cluster_dns_endpoint}" : "https://${local.platform.cluster_endpoint}"
+  cluster_ca           = local.cluster_dns_endpoint != "" ? null : base64decode(local.platform.cluster_ca_certificate)
 }
 
 data "google_client_config" "current" {}
@@ -52,15 +59,15 @@ provider "google" {
 }
 
 provider "kubernetes" {
-  host                   = "https://${local.platform.cluster_endpoint}"
+  host                   = local.cluster_host
   token                  = data.google_client_config.current.access_token
-  cluster_ca_certificate = base64decode(local.platform.cluster_ca_certificate)
+  cluster_ca_certificate = local.cluster_ca
 }
 
 provider "helm" {
   kubernetes = {
-    host                   = "https://${local.platform.cluster_endpoint}"
+    host                   = local.cluster_host
     token                  = data.google_client_config.current.access_token
-    cluster_ca_certificate = base64decode(local.platform.cluster_ca_certificate)
+    cluster_ca_certificate = local.cluster_ca
   }
 }

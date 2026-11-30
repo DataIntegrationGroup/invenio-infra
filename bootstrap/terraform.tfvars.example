@@ -1,2 +1,5 @@
 project_id = "your-gcp-project-id"
 region     = "us-west3"
+
+# Turns on keyless GitHub Actions access for the plan/deploy workflows.
+# github_repository = "DataIntegrationGroup/invenio-infra"

@@ -23,6 +23,11 @@ output "cluster_endpoint" {
   sensitive = true
 }
 
+output "cluster_dns_endpoint" {
+  description = "DNS-based control plane endpoint (\"\" unless gke_dns_endpoint); the app stack prefers it."
+  value       = module.gke.dns_endpoint
+}
+
 output "cluster_ca_certificate" {
   value     = module.gke.ca_certificate
   sensitive = true

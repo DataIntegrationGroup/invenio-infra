@@ -1,0 +1,54 @@
+name: terraform-plan
+
+# terraform plan against the real state for PRs that change Terraform, shown in the job
+# summary. It runs as ci-plan, which can read state and therefore secrets, so the
+# terraform-plan-pr environment requires a reviewer before PR code gets that identity:
+# a PR's Terraform (an external data source, a provider) runs during plan.
+#
+# Fork PRs get no OIDC token and are skipped. docs/software-factory.md
+
+on:
+  pull_request:
+    paths:
+      - envs/**
+      - modules/**
+      - .github/workflows/terraform-plan.yml
+      - .github/actions/terraform-gcp/**
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: terraform-plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+
+jobs:
+  plan:
+    if: github.event.pull_request.head.repo.full_name == github.repository && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    environment: terraform-plan-pr
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # app reads platform state; keep the output in order
+      matrix:
+        stack: [platform, app]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/terraform-gcp
+        with:
+          stack: ${{ matrix.stack }}
+          service_account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
+
+      - name: terraform plan
+        working-directory: envs/prod/${{ matrix.stack }}
+        env:
+          STACK: ${{ matrix.stack }}
+        run: ../../../scripts/ci_plan.sh "$STACK"

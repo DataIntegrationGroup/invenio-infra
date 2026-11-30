@@ -1,0 +1,54 @@
+name: claude-review
+
+# Automatic first-pass review of every non-draft PR (docs/software-factory.md). Comments
+# only; a person still approves and merges. Re-run on demand with "@claude review" (claude.yml).
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+  id-token: write
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          allowed_bots: claude[bot]
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request against CLAUDE.md, which describes this repository
+            (Terraform for InvenioRDM on GKE, plus the instance image in image/).
+
+            Look for, in this order:
+            1. Changes that would break or degrade production on apply: resources that
+               get destroyed or replaced (Cloud SQL, the GKE cluster, the files bucket, the
+               static IP, the certificate map), IAM widened beyond need, secrets put in
+               plain values, state or tfvars committed, deletion_protection turned off.
+            2. Bugs in the Python (image/site/nmbgmr_site, scripts/) and in Jinja templates.
+            3. Missing tests for new pure logic in nmbgmr_site or scripts/.
+            4. Docs that the change makes wrong (README.md, the staff guide in
+               image/app_data/guide/, docs/).
+
+            Skip style that terraform fmt or a formatter would catch. Don't restate the diff.
+
+            Post specific findings as inline comments with
+            mcp__github_inline_comment__create_inline_comment, then one summary comment with
+            `gh pr comment` that says whether it is safe to merge, and what a reviewer
+            should check in the terraform-plan job summary before approving the deploy.
+          # Read-only on top of .claude/settings.json; this job's token can't push anyway.
+          claude_args: --max-turns 40 --allowedTools "mcp__github_inline_comment__create_inline_comment"

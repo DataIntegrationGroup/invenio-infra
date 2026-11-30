@@ -21,6 +21,7 @@ module "gke" {
   pods_range_name            = module.network.pods_range_name
   services_range_name        = module.network.services_range_name
   master_authorized_networks = var.master_authorized_networks
+  dns_endpoint               = var.gke_dns_endpoint
   deletion_protection        = var.deletion_protection
 }
 

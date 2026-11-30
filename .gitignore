@@ -31,3 +31,4 @@ parity-report.html
 # scripts/docs_screenshots.js (npm install --no-save playwright)
 node_modules/
 package-lock.json
+*.tfvars.bak

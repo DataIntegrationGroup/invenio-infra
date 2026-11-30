@@ -3,6 +3,10 @@
 # envs/prod/app/terraform.tfvars and terraform apply. Stops at the first failure, so a
 # failed build never touches terraform.tfvars.
 #
+# Merges to main deploy through .github/workflows/deploy.yml, which writes the image_tag
+# it rolls out back to Secret Manager. Before deploying from here, refresh your tfvars
+# (scripts/ci_tfvars.sh pull app) so a stale image_tag can't roll the site back.
+#
 # Usage:  scripts/deploy.sh            (terraform asks for confirmation)
 #         scripts/deploy.sh -auto-approve
 set -euo pipefail

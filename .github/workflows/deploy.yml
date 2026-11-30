@@ -1,0 +1,166 @@
+name: deploy
+
+# main -> production. Replaces running scripts/deploy.sh by hand (which still works; pull
+# the tfvars first, see below). docs/software-factory.md
+#
+#   plan    (environment terraform-plan, ci-plan)  plan both stacks, show them in the summary
+#   deploy  (environment production, ci-deploy)    waits for a reviewer, then:
+#             1. apply platform, if its plan had changes
+#             2. build the image in Cloud Build (scripts/build_image.sh), if image/ changed
+#             3. apply app with that image_tag (or the running one)
+#             4. write the new image_tag back to the invenio-tfvars-app secret, so local
+#                applies after `scripts/ci_tfvars.sh pull app` don't roll the image back
+#
+# The app plan shown in step "plan" uses the running image_tag: a new image's tag is not
+# known until it is built, so a changed image/ shows up there as "no change".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - image/**
+      - envs/**
+      - modules/**
+      - .github/workflows/deploy.yml
+      - .github/actions/terraform-gcp/**
+  workflow_dispatch:
+    inputs:
+      build_image:
+        description: Build and roll out a new image even if image/ did not change
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+# Never two deploys at once, and never cancel one half-way through an apply.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+
+jobs:
+  plan:
+    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    environment: terraform-plan
+    timeout-minutes: 30
+    outputs:
+      platform: ${{ steps.platform.outputs.changed }}
+      app: ${{ steps.app.outputs.changed }}
+      image: ${{ steps.image.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: image/ changed?
+        id: image
+        env:
+          BEFORE: ${{ github.event.before }}
+          FORCE: ${{ inputs.build_image }}
+        run: |
+          if [ "$FORCE" = true ]; then
+            changed=true
+          elif [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            changed=false   # dispatch without build_image, or an unknown base: don't build
+          elif git diff --quiet "$BEFORE" HEAD -- image; then
+            changed=false
+          else
+            changed=true
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "### image: build = $changed" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: ./.github/actions/terraform-gcp
+        with:
+          stack: platform
+          service_account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
+
+      - name: plan platform
+        id: platform
+        working-directory: envs/prod/platform
+        run: ../../../scripts/ci_plan.sh platform
+
+      - uses: ./.github/actions/terraform-gcp
+        with:
+          stack: app
+          service_account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
+
+      - name: plan app
+        id: app
+        working-directory: envs/prod/app
+        run: |
+          tag=$(terraform output -raw image_tag 2>/dev/null || true)
+          ../../../scripts/ci_plan.sh app ${tag:+-var "image_tag=$tag"}
+
+  deploy:
+    needs: plan
+    if: needs.plan.outputs.platform == 'true' || needs.plan.outputs.app == 'true' || needs.plan.outputs.image == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.url.outputs.url }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/terraform-gcp
+        with:
+          stack: platform
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: apply platform
+        if: needs.plan.outputs.platform == 'true'
+        working-directory: envs/prod/platform
+        run: terraform apply -input=false -auto-approve
+
+      - name: build image (Cloud Build)
+        id: build
+        if: needs.plan.outputs.image == 'true'
+        run: |
+          log=$(mktemp)
+          scripts/build_image.sh 2>&1 | tee "$log"
+          tag=$(sed -n 's/^  image_tag = "\(.*\)"$/\1/p' "$log" | tail -1)
+          [ -n "$tag" ] || { echo "::error::No image tag in the build output"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "### image: built \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: ./.github/actions/terraform-gcp
+        with:
+          stack: app
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: apply app
+        id: apply
+        working-directory: envs/prod/app
+        env:
+          NEW_TAG: ${{ steps.build.outputs.tag }}
+        run: |
+          tag=${NEW_TAG:-$(terraform output -raw image_tag 2>/dev/null || true)}
+          terraform apply -input=false -auto-approve ${tag:+-var "image_tag=$tag"}
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "### app: applied with image_tag \`${tag:-<from tfvars>}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: record image_tag in the tfvars secret
+        if: steps.build.outputs.tag != ''
+        env:
+          TAG: ${{ steps.build.outputs.tag }}
+        run: |
+          f=envs/prod/app/terraform.tfvars
+          if grep -q '^image_tag *=' "$f"; then
+            sed -i "s/^image_tag *=.*/image_tag = \"$TAG\"/" "$f"
+          else
+            printf 'image_tag = "%s"\n' "$TAG" >> "$f"
+          fi
+          gcloud secrets versions add invenio-tfvars-app --project "$GCP_PROJECT_ID" --data-file "$f"
+
+      - name: site URL
+        id: url
+        working-directory: envs/prod/app
+        run: echo "url=$(terraform output -raw url)" >> "$GITHUB_OUTPUT"

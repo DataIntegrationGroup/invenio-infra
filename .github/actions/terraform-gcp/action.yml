@@ -1,0 +1,58 @@
+name: terraform-gcp
+description: >
+  Authenticate to GCP through Workload Identity Federation (bootstrap/github_ci.tf), install
+  Terraform and gcloud, fetch terraform.tfvars for the stack from Secret Manager, and run
+  terraform init against the GCS state bucket. The job must run in a GitHub environment
+  and have id-token: write.
+
+inputs:
+  stack:
+    description: platform or app (envs/prod/<stack>)
+    required: true
+  service_account:
+    description: Service account to impersonate (vars.GCP_PLAN_SERVICE_ACCOUNT or vars.GCP_DEPLOY_SERVICE_ACCOUNT)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check repository variables
+      shell: bash
+      env:
+        WIF: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        SA: ${{ inputs.service_account }}
+        BUCKET: ${{ env.TF_STATE_BUCKET }}
+        PROJECT: ${{ env.GCP_PROJECT_ID }}
+      run: |
+        for v in WIF SA BUCKET PROJECT; do
+          [ -n "${!v}" ] || { echo "::error::Missing $v. Set the repository variables from 'terraform output github_actions_variables' in bootstrap (docs/software-factory.md)."; exit 1; }
+        done
+
+    - uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        service_account: ${{ inputs.service_account }}
+
+    - uses: google-github-actions/setup-gcloud@v2
+
+    - uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version_file: .terraform-version
+        terraform_wrapper: false
+
+    - name: terraform.tfvars from Secret Manager
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+        PROJECT: ${{ env.GCP_PROJECT_ID }}
+      run: |
+        umask 077
+        gcloud secrets versions access latest --project "$PROJECT" \
+          --secret "invenio-tfvars-$STACK" > "envs/prod/$STACK/terraform.tfvars"
+
+    - name: terraform init
+      shell: bash
+      working-directory: envs/prod/${{ inputs.stack }}
+      env:
+        BUCKET: ${{ env.TF_STATE_BUCKET }}
+      run: terraform init -input=false -backend-config="bucket=$BUCKET"

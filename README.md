@@ -41,7 +41,10 @@ image/                NMBGMR InvenioRDM instance image (config, theme, templates
                       and the nmbgmr_site package: map search, full text, catalog, Ask, place pages,
                       bookstore/Lightspeed)
 scripts/
-  deploy.sh           build the image, set image_tag, terraform apply
+  check.sh            the one verification command (tests, fmt, validate, tflint); CI runs it
+  ci_tfvars.sh        push/pull the gitignored tfvars to/from Secret Manager, where CI reads them
+  ci_plan.sh          terraform plan for the CI workflows (job summary, changed=true|false)
+  deploy.sh           build the image, set image_tag, terraform apply (CI does this on merge)
   build_image.sh      Cloud Build image build (prints the tag)
   seed_geoinfo.py     GeoInfo importer and maintenance modes (see Sample data from GeoInfo)
   seed_photoarchive.py  Photo & Document Archive (photoarchive.nmt.edu) importer
@@ -58,7 +61,8 @@ scripts/
   docs_screenshots.js regenerate the guide's screenshots (image/app_data/guide/screenshots/README.md)
 image/app_data/guide/ staff guide (Bureau workflows on InvenioRDM), served at /help/guide;
                       screenshots/ holds the generated images and shots.json, the list that produces them
-docs/                 demo presentation outline; photoarchive-migration.md (field mapping, plan);
+docs/                 software-factory.md (CI/CD and the coding agent: how changes reach production);
+                      demo presentation outline; photoarchive-migration.md (field mapping, plan);
                       design-system-adoption.md (DSDS vs Semantic UI); mockups/
                       authentik-login.md (log in with Authentik: provider settings, roles)
 ```
@@ -716,6 +720,9 @@ GeoInfo pages are fetched at one per second and cached in `.parity-cache.json`.
 
 ## Deploy
 
+Once the [software factory](docs/software-factory.md) is set up, merges to `main` deploy
+themselves (after an approval). These steps are the first install and the manual path.
+
 1. **Bootstrap** (once per project)
 
    ```bash
@@ -786,5 +793,15 @@ pre-commit install
 terraform fmt -recursive
 ```
 
-CI runs `fmt`, `validate`, and `tflint` on every PR. The `nmbgmr_site` unit tests that need no
-Invenio: `cd image/site && python3 -m unittest discover -s tests`.
+Before pushing, run the same checks CI does:
+
+```bash
+scripts/check.sh            # Python tests, terraform fmt/validate, tflint
+```
+
+Every PR gets the Python tests, Terraform `fmt`/`validate`/`tflint`, and an image build when
+`image/` or `dev/` changed. PRs that touch `envs/` or `modules/` also get a `terraform plan`
+against the real state. A merge to `main` deploys through `.github/workflows/deploy.yml`
+after a reviewer approves it. A coding agent can take a labelled issue to a draft PR. See
+[`docs/software-factory.md`](docs/software-factory.md) for the whole flow, its guardrails
+and the one-time setup.

@@ -30,6 +30,18 @@ resource "google_container_cluster" "this" {
     }
   }
 
+  # IAM-authorized DNS name for the control plane, reachable from anywhere (GitHub-hosted
+  # runners have no fixed IPs for master_authorized_networks). Requests still need a
+  # Google identity with container.clusters.connect plus Kubernetes RBAC/IAM.
+  dynamic "control_plane_endpoints_config" {
+    for_each = var.dns_endpoint ? [1] : []
+    content {
+      dns_endpoint_config {
+        allow_external_traffic = true
+      }
+    }
+  }
+
   # GKE Gateway controller fronts Invenio with a global external Application Load Balancer.
   gateway_api_config {
     channel = "CHANNEL_STANDARD"

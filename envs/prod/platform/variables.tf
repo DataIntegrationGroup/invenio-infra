@@ -47,3 +47,9 @@ variable "redis_tier" {
   type    = string
   default = "BASIC"
 }
+
+variable "gke_dns_endpoint" {
+  description = "Turn on the GKE control plane's DNS endpoint. The deploy workflow needs it: GitHub-hosted runners have no fixed IP to put in master_authorized_networks."
+  type        = bool
+  default     = false
+}

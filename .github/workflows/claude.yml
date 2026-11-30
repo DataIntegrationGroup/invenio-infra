@@ -1,0 +1,68 @@
+name: claude
+
+# The software factory's coding agent (docs/software-factory.md). Triggers:
+#   - label `claude` on an issue          -> implement it on a claude/ branch, open a draft PR
+#   - `@claude ...` in an issue/PR comment -> do what the comment asks (iterate on a PR, answer)
+#   - assign the issue to the claude bot  -> same as the label
+#
+# Only people with write access can trigger it (the action checks). The job has NO GCP
+# credentials: it runs in no GitHub environment, so the Workload Identity Federation provider
+# rejects it. Its pushes go through the normal PR checks, plan and human merge. The
+# GitHub App token cannot edit .github/workflows/, so it can't loosen its own gates.
+
+on:
+  issues:
+    types: [labeled, assigned]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+  actions: read
+
+concurrency:
+  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  claude:
+    if: >-
+      (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'claude') ||
+      (github.event_name == 'issues' && github.event.action == 'assigned' && github.event.assignee.login == 'claude[bot]') ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The tools scripts/check.sh needs, so the agent verifies its work like CI does.
+      - uses: astral-sh/setup-uv@v6
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version_file: .terraform-version
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@v4
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          label_trigger: claude
+          assignee_trigger: claude[bot]
+          branch_prefix: claude/
+          additional_permissions: |
+            actions: read
+          # Allowed and denied tools: .claude/settings.json (shared with local sessions).
+          # It denies gcloud, kubectl, helm, terraform apply/state/import and the deploy
+          # scripts; the job has no GCP credentials anyway.
+          claude_args: --max-turns 80

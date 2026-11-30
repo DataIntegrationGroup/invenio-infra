@@ -1,0 +1,65 @@
+name: ci
+
+# PR checks that need no GCP credentials. Terraform fmt/validate/tflint stay in terraform.yml;
+# the plan against real state is terraform-plan.yml. docs/software-factory.md has the map.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: scripts/check.sh python
+        run: scripts/check.sh python
+
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.diff.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- image dev 2>/dev/null; then
+            echo "image=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The image build is the only test of templates, LESS/webpack and invenio.cfg short of a
+  # deploy. ~15-25 min cold, much less with the layer cache. Not pushed anywhere: the deploy
+  # workflow builds the shipped image in Cloud Build.
+  image:
+    name: image build
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: image
+          push: false
+          build-args: IMAGE_BUILD_TIMESTAMP=ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

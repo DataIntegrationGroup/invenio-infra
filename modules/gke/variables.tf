@@ -44,3 +44,9 @@ variable "deletion_protection" {
   type    = bool
   default = true
 }
+
+variable "dns_endpoint" {
+  description = "Expose the control plane's DNS-based endpoint (IAM-authorized, no IP allowlist) so CI runners can reach it."
+  type        = bool
+  default     = false
+}

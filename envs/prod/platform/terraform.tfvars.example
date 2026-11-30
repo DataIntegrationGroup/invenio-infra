@@ -11,3 +11,7 @@ master_authorized_networks = [
 
 # Test deploys only: lets `terraform destroy` remove the cluster and database.
 # deletion_protection = false
+
+# Needed by the deploy workflow (docs/software-factory.md): GitHub-hosted runners reach the
+# control plane through its IAM-authorized DNS endpoint instead of an allowlisted IP.
+# gke_dns_endpoint = true

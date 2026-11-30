@@ -1,0 +1,102 @@
+name: claude-ci-fix
+
+# Closes the factory loop: when the PR checks fail on a branch the agent owns (claude/*), the
+# agent reads the failed logs, fixes the branch and pushes. Capped at MAX_ATTEMPTS commits
+# per branch so a fix it can't make doesn't spin; after that it comments and stops.
+# docs/software-factory.md
+
+on:
+  workflow_run:
+    workflows: [ci, terraform]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+  id-token: write
+
+concurrency:
+  group: claude-ci-fix-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+env:
+  MAX_ATTEMPTS: "3"
+  MARKER: "ci-autofix:"
+
+jobs:
+  fix:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'claude/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+
+      - name: attempts so far
+        id: attempts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # A newer push already superseded the failed commit: let that run decide.
+          if [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          n=$(git log --format=%s origin/main..HEAD | grep -c "^$MARKER" || true)
+          echo "n=$n" >> "$GITHUB_OUTPUT"
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=${GITHUB_REPOSITORY_OWNER}:$BRANCH&state=open" --jq '.[0].number // empty')
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+      - name: give up
+        if: steps.attempts.outputs.stale != 'true' && steps.attempts.outputs.pr != '' && fromJSON(steps.attempts.outputs.n) >= fromJSON(env.MAX_ATTEMPTS)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.attempts.outputs.pr }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="CI still fails after $MAX_ATTEMPTS automatic fix attempts ($RUN_URL). Leaving it for a person; comment \`@claude\` with guidance to try again."
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.attempts.outputs.stale != 'true' && steps.attempts.outputs.pr != '' && fromJSON(steps.attempts.outputs.n) < fromJSON(env.MAX_ATTEMPTS)
+      - uses: hashicorp/setup-terraform@v3
+        if: steps.attempts.outputs.stale != 'true' && steps.attempts.outputs.pr != '' && fromJSON(steps.attempts.outputs.n) < fromJSON(env.MAX_ATTEMPTS)
+        with:
+          terraform_version_file: .terraform-version
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@v4
+        if: steps.attempts.outputs.stale != 'true' && steps.attempts.outputs.pr != '' && fromJSON(steps.attempts.outputs.n) < fromJSON(env.MAX_ATTEMPTS)
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.attempts.outputs.stale != 'true' && steps.attempts.outputs.pr != '' && fromJSON(steps.attempts.outputs.n) < fromJSON(env.MAX_ATTEMPTS)
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          allowed_bots: claude[bot]
+          additional_permissions: |
+            actions: read
+          prompt: |
+            The `${{ github.event.workflow_run.name }}` workflow failed on branch
+            `${{ github.event.workflow_run.head_branch }}` (PR #${{ steps.attempts.outputs.pr }}):
+            ${{ github.event.workflow_run.html_url }}
+
+            Earlier automatic fix attempts on this branch: ${{ steps.attempts.outputs.n }} (limit ${{ env.MAX_ATTEMPTS }}).
+
+            1. Read the failure: `gh run view ${{ github.event.workflow_run.id }} --log-failed`.
+            2. Fix the cause on this branch, following CLAUDE.md. Fix the code, not the check:
+               never skip, delete or weaken a test, a lint rule or a workflow to get green.
+            3. Run `scripts/check.sh` until it passes.
+            4. Commit with a message that starts with `${{ env.MARKER }}` and push to the same
+               branch.
+            5. Comment on the PR (`gh pr comment`) with one or two sentences on what failed and
+               what you changed. If the failure is outside this branch's change (flaky runner,
+               upstream outage, missing secret), say so in the comment and push nothing.
+          # Tools: .claude/settings.json.
+          claude_args: --max-turns 60
