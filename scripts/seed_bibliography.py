@@ -170,18 +170,23 @@ def _search_all(log, **query):
 
 
 def harvest_year(year, log=print):
-    """(citations, note): a year's citations; the note says what couldn't be reached."""
+    """(citations, note): a year's citations; the note says what couldn't be reached.
+
+    A year over the 500-result cap is read three ways and combined (harvest() drops repeats
+    by key): its first 500 citations (sorted by author, so they include citations with no
+    publisher, which no publisher search returns), then each publisher's."""
     total, rows = _search_all(log, year=year)
     if total < bib.SEARCH_CAP:
         return rows, None
-    rows = []
     for publisher in bib.PUBLISHERS:
         n, more = _search_all(log, year=year, publisher=publisher)
         rows += more
         if n >= bib.SEARCH_CAP:
             log(f"  ! {year} {publisher}: over {bib.SEARCH_CAP}; only the first {bib.SEARCH_CAP} read")
-    return rows, (f"{year}: over {bib.SEARCH_CAP} citations; read {len(rows)} by publisher. Citations "
-                  "with no publisher are not reachable through the search form.")
+    unique = len({e["key"] for e in rows})
+    return rows, (f"{year}: over {bib.SEARCH_CAP} citations; read {unique} (the first {bib.SEARCH_CAP} by author, "
+                  "then by publisher). Citations with no publisher after the first 500 are not reachable "
+                  "through the search form.")
 
 
 def harvest(args):
@@ -208,7 +213,10 @@ def harvest(args):
             for year in range(args.from_year, args.to_year + 1):
                 print(f"{year}")
                 rows, note = harvest_year(year)
+                before = written
                 keep(rows)
+                print(f"  {year}: {written - before} new citations")
+                fh.flush()
                 if note:
                     notes.append(note)
     print(f"\n{written} new citations written to {out} ({len(seen)} in the file)")

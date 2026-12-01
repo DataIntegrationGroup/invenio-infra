@@ -71,3 +71,27 @@ def test_bad_isbn_left_out():
     assert "identifiers" not in sb.to_invenio(entry(isbn="1-883905-21-5"))["metadata"]
     ids = sb.to_invenio(entry(isbn="1-883905-21-4"))["metadata"]["identifiers"]
     assert ids == [{"identifier": "1-883905-21-4", "scheme": "isbn"}]
+
+
+def test_capped_year_keeps_the_first_500_and_adds_each_publisher(monkeypatch):
+    """Over the cap: the unfiltered search's rows (with citations no publisher search returns)
+    plus every publisher's."""
+    calls = []
+
+    def fake_search(log, **query):
+        calls.append(query.get("publisher", "ANY"))
+        if "publisher" not in query:
+            return 500, [entry(title="No publisher")]
+        return 10, [entry(title=f"From {query['publisher']}")]
+
+    monkeypatch.setattr(sb, "_search_all", fake_search)
+    rows, note = sb.harvest_year(2010, log=lambda *_: None)
+    assert calls == ["ANY", "NMBGMR", "USGS", "NMGS", "Other"]
+    assert [e["title"] for e in rows] == ["No publisher", "From NMBGMR", "From USGS", "From NMGS", "From Other"]
+    assert "2010: over 500" in note and "read 5" in note
+
+
+def test_small_year_is_one_search(monkeypatch):
+    monkeypatch.setattr(sb, "_search_all", lambda log, **q: (21, [entry()]))
+    rows, note = sb.harvest_year(1900, log=lambda *_: None)
+    assert len(rows) == 1 and note is None
