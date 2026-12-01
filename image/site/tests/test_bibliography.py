@@ -209,3 +209,10 @@ def test_work_line():
     assert b.work(nmgs)["source"] == ""
     assert w["link"] == "https://doi.org/10.56577/FFC-35.67"
     assert w["record_url"] == "/records/abcde-12345" and w["in_gic"] is True
+
+
+def test_best_copies_keeps_the_one_with_the_doi():
+    _, found = b.parse_page(PAGE)
+    e = found[1]
+    bare = {**e, "doi": "", "url": "", "abstract_url": ""}
+    assert b.best_copies([bare, e, found[0]]) == [e, found[0]]

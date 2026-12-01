@@ -337,17 +337,21 @@ def is_bureau(entry):
 
 # ---------------------------------------------------------------------------- author pages
 
-def pick_entries(rows, name):
-    """The citations naming ``name``, one per entry_key (the bibliography repeats some
-    entries), keeping the copy with the most links."""
+def best_copies(rows):
+    """One citation per entry_key: the bibliography enters some citations two or three times,
+    not always with the same links, so keep the copy with a DOI, then a title link, then an
+    abstract link. First-seen order."""
     best = {}
     for e in rows:
-        if not any(author_matches(p, name) for p in e["creators"]):
-            continue
-        score = (bool(e["doi"]), bool(e["url"]), bool(e["abstract_url"]))
+        score = (bool(e.get("doi")), bool(e.get("url")), bool(e.get("abstract_url")))
         if e["key"] not in best or score > best[e["key"]][0]:
             best[e["key"]] = (score, e)
     return [e for _, e in best.values()]
+
+
+def pick_entries(rows, name):
+    """The citations naming ``name``, one per entry_key (best_copies)."""
+    return best_copies(e for e in rows if any(author_matches(p, name) for p in e["creators"]))
 
 
 def not_held(entries, held):

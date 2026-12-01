@@ -198,7 +198,7 @@ def harvest(args):
     with out.open("w" if args.overwrite else "a") as fh:
         def keep(rows):
             nonlocal written
-            for e in rows:
+            for e in bib.best_copies(rows):  # repeated citations: the copy with the DOI
                 if e["key"] in seen:
                     continue
                 seen.add(e["key"])
