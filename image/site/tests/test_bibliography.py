@@ -216,3 +216,12 @@ def test_best_copies_keeps_the_one_with_the_doi():
     e = found[1]
     bare = {**e, "doi": "", "url": "", "abstract_url": ""}
     assert b.best_copies([bare, e, found[0]]) == [e, found[0]]
+
+
+def test_thesis_without_link():
+    e = b.parse_row("<strong>Blackford, Rodney G.</strong>, 2015, The effect of pyrite concentrations on resistivity "
+                    "measurements: Implications for hydrocarbon exploration, M.S. thesis, New Mexico State University, "
+                    "Las Cruces, NM, pp. 1-120.")
+    assert e["title"] == "The effect of pyrite concentrations on resistivity measurements: Implications for hydrocarbon exploration"
+    assert e["source"] == "M.S. thesis, New Mexico State University, Las Cruces, NM"
+    assert e["pages"] == "1-120"

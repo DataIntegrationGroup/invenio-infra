@@ -73,11 +73,11 @@ the GIC library has a copy you can consult.</p>
 }
 
 # resource type ids (image/app_data/vocabularies/resource_types.yaml)
-_ABSTRACT = re.compile(r"\(abs\.?\)|abstracts? with programs|annual (?:spring )?meeting|symposium|"
-                       r"meeting transactions|proceedings", re.I)
-_THESIS = re.compile(r"\b(?:thesis|dissertation|M\.S\.|Ph\.D\.)", re.I)
-_JOURNAL = re.compile(r"\b(?:journal|bulletin|transactions|geology|letters|review|science|magazine|"
-                      r"geologist|economic geology|eos)\b", re.I)
+_ABSTRACT = re.compile(r"\(abs\.?\)|abstracts? with programs|expanded abstracts|search and discovery|"
+                       r"annual (?:spring )?meeting|symposium|meeting transactions|proceedings", re.I)
+_THESIS = re.compile(r"\b(?:thesis|dissertation)\b", re.I)
+_REPORT = re.compile(r"open-file|report|circular|professional paper|water-supply|data series|fact sheet|"
+                     r"scientific investigations|bulletin of the u\.?s\.?|map series", re.I)
 _MAP = re.compile(r"\bmap\b", re.I)
 
 
@@ -91,10 +91,11 @@ def resource_type(e):
         return "image-map"
     if e.get("container"):
         return "publication-section"
-    if e.get("source") and e.get("volume") and _JOURNAL.search(e["source"]):
-        return "publication-article"
-    if re.search(r"open-file|report|circular|professional paper|water-supply", e.get("source") or "", re.I):
+    if _REPORT.search(e.get("source") or ""):
         return "publication-report"
+    # Anything else with a source and numbers is a journal article ("Geosphere, v. 11, no. 2").
+    if e.get("source") and (e.get("volume") or e.get("issue") or e.get("pages")):
+        return "publication-article"
     return "publication"
 
 

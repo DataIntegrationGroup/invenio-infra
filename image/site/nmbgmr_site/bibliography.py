@@ -62,6 +62,9 @@ _ISSN = re.compile(r"ISSN:\s*(\d{4}-\d{3}[\dXx])")
 _VOL = re.compile(r"(?:^|,)\s*v\.\s*([^,]+?)\s*(?=,|$)")
 _NO = re.compile(r"(?:^|,)\s*no\.\s*([^,]+?)\s*(?=,|$)")
 _PP = re.compile(r"(?:^|,)\s*pp\.\s*(.+?)\s*\.?\s*$")
+# Where a thesis citation's degree starts: ", M.S. thesis", ", Ph.D. dissertation", ", Master's thesis"
+_THESIS_AT = re.compile(r",\s*(?:(?:M\.?\s?S|M\.?\s?A|Ph\.?\s?D|B\.?\s?S|Master'?s|Doctoral|Senior|Honors)\.?\s+)?"
+                        r"(?:thesis|dissertation)\b", re.I)
 
 
 def text(fragment):
@@ -165,9 +168,15 @@ def parse_row(left, right=""):
         # No link and no "in:": "Title, Publisher, Series, v. 1, pp. 2." The publisher and
         # series are the template's last two fields before the numbers.
         plain, volume, issue, pages = _numbers(text(body).strip(" ,."))
-        parts = [p.strip() for p in plain.split(",")]
-        keep = len(parts) - 2 if len(parts) >= 3 else max(1, len(parts) - 1)
-        title, source = ", ".join(parts[:keep]), ", ".join(parts[keep:])
+        thesis = _THESIS_AT.search(plain)
+        if thesis:
+            # "Title, M.S. thesis, New Mexico State University, Las Cruces, NM": the degree,
+            # school and place are the source, however many commas they take.
+            title, source = plain[: thesis.start()], plain[thesis.start():].lstrip(" ,")
+        else:
+            parts = [p.strip() for p in plain.split(",")]
+            keep = len(parts) - 2 if len(parts) >= 3 else max(1, len(parts) - 1)
+            title, source = ", ".join(parts[:keep]), ", ".join(parts[keep:])
     else:
         rest = rest.strip()
         if rest.startswith(_IN):

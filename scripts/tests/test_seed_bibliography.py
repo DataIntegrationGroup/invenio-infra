@@ -59,6 +59,11 @@ def test_resource_types():
     assert sb.resource_type(entry(title="Geologic map of the Socorro quadrangle", source="USGS")) == "image-map"
     assert sb.resource_type(entry(source="U.S. Geological Survey, Open-file Report")) == "publication-report"
     assert sb.resource_type(entry()) == "publication"
+    assert sb.resource_type(entry(source="Water Resources Research", issue="7")) == "publication-article"
+    assert sb.resource_type(entry(source="Geosphere", volume="11")) == "publication-article"
+    assert sb.resource_type(entry(source="U.S. Geological Survey, Data Series", issue="963")) == "publication-report"
+    assert sb.resource_type(entry(source="Society of Exploration Geophysicists, Expanded Abstracts", pages="1-5")) \
+        == "publication-conferencepaper"
 
 
 def test_no_authors_no_year():
