@@ -3,6 +3,8 @@
        previous/next in the series, a full-screen map button (map series), the print order
        button and a small region map. These fields are hidden from the main column
        (hide_from_landing_page in invenio.cfg).
+    "Bibliography of New Mexico Geology": on citation-only records (nmbgmr:bibliography), the
+       citation as the bibliography prints it, whether the GIC library has a copy, and links.
     Related publications moved to the main column (nmbgmr/related.html). -#}
 {%- set custom_fields = record_ui.get("custom_fields") or {} %}
 {%- set cfg_by_name = {} %}
@@ -119,6 +121,27 @@
     <a class="ui fluid basic small button" style="margin-top:.5rem"
        href="{{ url_for('nmbgmr_site.lightspeed_register', recid=record_ui.id, back=request.path) }}">
       {{ _("Add formats") if ls_items else _("Register for sale") }}</a>
+  </div>
+</div>
+{%- endif %}
+
+{#- Citation-only records (scripts/seed_bibliography.py): no files here, so say where the
+    publication is and whether the Geologic Information Center has it. -#}
+{%- set bib = custom_fields.get("nmbgmr:bibliography") %}
+{%- if bib and bib.key %}
+<div class="sidebar-container nmbgmr-bibliography">
+  <h2 class="ui medium top attached header mt-0">{{ _("Bibliography of New Mexico Geology") }}</h2>
+  <div class="ui segment bottom attached rdm-sidebar">
+    <p style="margin-bottom:.6rem">{{ _("A citation only: this publication appeared elsewhere and has no files in this repository.") }}</p>
+    {%- if bib.citation %}<p style="color:#555;font-size:.9rem">{{ bib.citation }}</p>{% endif %}
+    <dl class="details-list">
+      {%- if bib.container %}<dt class="ui tiny header">{{ _("In") }}</dt><dd>{{ bib.container }}{% if bib.editors %} ({{ bib.editors }}, {{ _("eds.") }}){% endif %}</dd>{% endif %}
+      {%- if bib.source %}<dt class="ui tiny header">{{ _("Published by") }}</dt><dd>{{ bib.source }}</dd>{% endif %}
+      <dt class="ui tiny header">{{ _("GIC library") }}</dt>
+      <dd>{% if bib.in_gic %}<a href="https://geoinfo.nmt.edu/libraries/gic/home.html">{{ _("A copy is in the Geologic Information Center") }}</a>{% else %}{{ _("No copy listed") }}{% endif %}</dd>
+    </dl>
+    {%- if bib.abstract_url %}<a class="ui small button" href="{{ bib.abstract_url }}">{{ _("Abstract on GeoInfo") }}</a>{% endif %}
+    {%- if bib.purchase_url %}<a class="ui small button" href="{{ bib.purchase_url }}">{{ _("Order") }}</a>{% endif %}
   </div>
 </div>
 {%- endif %}

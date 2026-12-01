@@ -8,6 +8,8 @@ UI:   /series                      all series (cards)
 Template global nmbgmr_front(): the front page's counts and recently published.
 API:  /api/nmbgmr/neighbors?id=    previous/next publication in the record's series
       /api/nmbgmr/recent           most recently *published* (by publication date)
+      /api/nmbgmr/author-works?name=  an author's publications outside the catalog (the
+                                   Bibliography of New Mexico Geology: bibliography.py)
 
 Every query goes through the records service's own search (permission filter, query parser)
 but fetches only the fields shown, like map search: the full API representation of each
@@ -27,7 +29,7 @@ from invenio_communities.proxies import current_communities
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import covers
+from . import bibliography, covers
 
 # slug -> (nmbgmr:series value, page title, blurb)
 SERIES = {
@@ -113,6 +115,21 @@ def series_filter(series_value):
     return dsl.Q("term", **{"custom_fields.nmbgmr:series": series_value})
 
 
+# Citation-only records: entries of the Bibliography of New Mexico Geology that the Bureau
+# doesn't hold (scripts/seed_bibliography.py). They carry nmbgmr:bibliography; publications
+# the catalog holds never do. Front-page numbers, "recently published" and /authors count
+# the catalog only; author pages list citation-only records under "Published elsewhere".
+BIB_FIELD = "custom_fields.nmbgmr:bibliography.key"
+
+
+def catalog_filter():
+    return ~dsl.Q("exists", field=BIB_FIELD)
+
+
+def is_citation_only(hit):
+    return bool(((hit.get("custom_fields") or {}).get("nmbgmr:bibliography") or {}).get("key"))
+
+
 def file_keys(files):
     """File names from a record's "files": the API gives entries as a dict keyed by name,
     the search index as a list of entries with a "key"."""
@@ -187,6 +204,7 @@ def front_page(community_slugs=()):
         ident = public_identity()
 
         def count(flt=None):
+            flt = catalog_filter() if flt is None else flt & catalog_filter()
             return search(flt, size=1, fields=["id"], identity=ident)[0]
 
         data = {
@@ -196,7 +214,7 @@ def front_page(community_slugs=()):
             "fulltext": count(dsl.Q("exists", field="custom_fields.nmbgmr:fulltext")),
             "series": {value: count(series_filter(value)) for value, _, _ in SERIES.values()},
             "communities": {},
-            "recent": [card(h) for h in search(size=4, identity=ident, sort=[
+            "recent": [card(h) for h in search(catalog_filter(), size=4, identity=ident, sort=[
                 {"metadata.publication_date": "desc"}, {"created": "desc"}])[1]],
         }
         for c in data["recent"]:
@@ -310,7 +328,8 @@ def _collect_authors():
     """Every creator name with its number of publications, sorted A-Z. Creator names are a
     text field in the index (no aggregations), so read them from the records: about a
     thousand small hits, a few seconds."""
-    _, hits = search(size=10000, fields=["metadata.creators.person_or_org.name"], identity=public_identity())
+    _, hits = search(catalog_filter(), size=10000, fields=["metadata.creators.person_or_org.name"],
+                     identity=public_identity())
     counts = Counter()
     for h in hits:
         seen = {c.get("person_or_org", {}).get("name") for c in (h.get("metadata") or {}).get("creators") or []}
@@ -436,16 +455,25 @@ def series_page(slug):
                            total=total, cards=cards, first_year=first, last_year=last)
 
 
+AUTHOR_FIELDS = [*LIST_FIELDS, "pids.doi.identifier", "metadata.identifiers", "metadata.related_identifiers",
+                 "custom_fields.nmbgmr:bibliography"]
+
+
+def author_hits(name):
+    """Every published record with ``name`` among its creators, newest first."""
+    q = 'metadata.creators.person_or_org.name:"{}"'.format(name.replace("\\", "\\\\").replace('"', '\\"'))
+    _, hits = search(q=q, size=500, sort=[{"metadata.publication_date": "desc"}], fields=AUTHOR_FIELDS)
+    # The query also matches name variants; keep exact matches (case-insensitive).
+    return [h for h in hits if any((c.get("person_or_org", {}).get("name") or "").lower() == name.lower()
+                                   for c in (h.get("metadata") or {}).get("creators") or [])] or hits
+
+
 def author_page(name):
     name = name.strip()
     if not name:
         abort(404)
-    q = 'metadata.creators.person_or_org.name:"{}"'.format(name.replace("\\", "\\\\").replace('"', '\\"'))
-    total, hits = search(q=q, size=500, sort=[{"metadata.publication_date": "desc"}])
-    # The query also matches name variants; keep exact matches (case-insensitive).
-    hits = [h for h in hits if any((c.get("person_or_org", {}).get("name") or "").lower() == name.lower()
-                                   for c in (h.get("metadata") or {}).get("creators") or [])] or hits
-    cards = [card(h) for h in hits]
+    # Citation-only records go under "Published elsewhere" (author-works), not the cover grid.
+    cards = [card(h) for h in author_hits(name) if not is_citation_only(h)]
     coauthors, series = {}, {}
     for c in cards:
         for n in c["creators"]:
@@ -459,7 +487,88 @@ def author_page(name):
         coauthors=sorted(coauthors.items(), key=lambda kv: (-kv[1], kv[0]))[:15],
         series=sorted(series.items(), key=lambda kv: -kv[1]),
         series_slugs=SLUG_BY_SERIES,
+        bibliography_url=bibliography.search_url(author=bibliography.query_name(name)),
     )
+
+
+# ---------------------------------------------------------------------------- publications elsewhere
+
+BIB_AUTHOR_TTL = 24 * 3600  # seconds; the bibliography grows by a few entries a week
+BIB_FAILED_TTL = 300  # GeoInfo down: try again in five minutes, not on every page view
+BIB_TIMEOUT = 20  # seconds per GeoInfo page
+BIB_USER_AGENT = "nmbgmr-invenio (author pages; https://geoinfo.nmt.edu)"
+
+
+def _fetch_bibliography(name):
+    """{"entries", "found", "truncated"} for an author from GeoInfo's bibliography search:
+    the citations naming that person (bibliography.author_matches), one per entry_key."""
+    import requests
+    from concurrent.futures import ThreadPoolExecutor
+
+    query = bibliography.query_name(name)
+
+    def page(start):
+        r = requests.get(bibliography.search_url(author=query, start=start), timeout=BIB_TIMEOUT,
+                         headers={"User-Agent": BIB_USER_AGENT})
+        r.raise_for_status()
+        return bibliography.parse_page(r.text)
+
+    found, rows = page(1)
+    starts = range(1 + bibliography.PAGE_SIZE, min(found, bibliography.SEARCH_CAP) + 1, bibliography.PAGE_SIZE)
+    with ThreadPoolExecutor(max_workers=3) as pool:  # polite to GeoInfo: three at a time
+        for _, more in pool.map(page, starts):
+            rows += more
+    return {"entries": bibliography.pick_entries(rows, name), "found": found, "truncated": found >= bibliography.SEARCH_CAP}
+
+
+def bibliography_for(name):
+    """The author's bibliography entries, from the cache or GeoInfo; None if GeoInfo can't
+    be reached."""
+    key = "nmbgmr-bib-author:" + bibliography.fold(name)
+    data = current_cache.get(key)
+    if data is None:
+        try:
+            data = _fetch_bibliography(name)
+        except Exception as e:  # noqa: BLE001 - GeoInfo down or changed: the page works without it
+            current_app.logger.warning("nmbgmr: bibliography lookup for %r: %r", name, e)
+            current_cache.set(key, {"error": True}, timeout=BIB_FAILED_TTL)
+            return None
+        current_cache.set(key, data, timeout=BIB_AUTHOR_TTL)
+    return None if data.get("error") else data
+
+
+def _held(hits):
+    """The author's records as bibliography.not_held wants them: DOIs, URLs, title, key."""
+    out = []
+    for h in hits:
+        md = h.get("metadata") or {}
+        doi = ((h.get("pids") or {}).get("doi") or {}).get("identifier")
+        idents = (md.get("identifiers") or []) + (md.get("related_identifiers") or [])
+        out.append({
+            "dois": ([doi] if doi else []) + [i.get("identifier") for i in idents if i.get("scheme") == "doi"],
+            "urls": [i.get("identifier") for i in idents if (i.get("identifier") or "").startswith("http")],
+            "title": card(h)["title"],
+            "key": ((h.get("custom_fields") or {}).get("nmbgmr:bibliography") or {}).get("key"),
+        })
+    return out
+
+
+def _record_work(h):
+    """A citation-only record of the bibliography as a "published elsewhere" line."""
+    md = h.get("metadata") or {}
+    bib = (h.get("custom_fields") or {}).get("nmbgmr:bibliography") or {}
+    idents = md.get("identifiers") or []
+    # Citation-only records keep their DOI in identifiers (seed_bibliography.to_invenio).
+    doi = (((h.get("pids") or {}).get("doi") or {}).get("identifier")
+           or next((i.get("identifier") for i in idents if i.get("scheme") == "doi"), ""))
+    url = next((i.get("identifier") for i in idents if i.get("scheme") == "url"), "")
+    return bibliography.work({
+        "title": md.get("title"), "year": (md.get("publication_date") or "")[:4], "doi": doi, "url": url,
+        "authors": "; ".join(c.get("person_or_org", {}).get("name") or "" for c in md.get("creators") or []),
+        "container": bib.get("container") or "", "source": bib.get("source") or "",
+        "in_gic": bib.get("in_gic"), "volume": bib.get("volume"), "issue": bib.get("issue"),
+        "pages": bib.get("pages"), "abstract_url": bib.get("abstract_url"), "purchase_url": bib.get("purchase_url"),
+    }, record_url=f"/records/{h['id']}")
 
 
 # ---------------------------------------------------------------------------- API
@@ -496,5 +605,32 @@ def neighbors():
 def recent():
     """Most recently published (publication date, newest first) for the front page."""
     size = min(max(int(request.args.get("size", 6) or 6), 1), 24)
-    _, hits = search(size=size, sort=[{"metadata.publication_date": "desc"}, {"created": "desc"}])
+    _, hits = search(catalog_filter(), size=size, sort=[{"metadata.publication_date": "desc"}, {"created": "desc"}])
     return jsonify({"hits": [card(h) for h in hits]})
+
+
+def author_works():
+    """An author's publications outside the catalog: citation-only records of the
+    Bibliography of New Mexico Geology, then the GeoInfo bibliography's other entries for
+    that person (looked up live, cached a day), minus anything the catalog already has.
+
+        {"name", "works": [{"title", "year", "authors", "where", "numbers", "link", "doi",
+                            "abstract_url", "purchase_url", "in_gic", "record_url"}],
+         "bibliography": "ok" | "unavailable", "truncated": bool, "bibliography_url"}
+    """
+    name = (request.args.get("name") or "").strip()
+    if not name or len(name) > 200:
+        return jsonify({"status": 400, "message": "name required"}), 400
+    hits = author_hits(name)
+    works = [_record_work(h) for h in hits if is_citation_only(h)]
+    bib = bibliography_for(name)
+    if bib:
+        works += [bibliography.work(e) for e in bibliography.not_held(bib["entries"], _held(hits))]
+    works.sort(key=lambda w: (w["year"] or "0000", w["title"] or ""), reverse=True)
+    return jsonify({
+        "name": name,
+        "works": works,
+        "bibliography": "ok" if bib else "unavailable",
+        "truncated": bool(bib and bib["truncated"]),
+        "bibliography_url": bibliography.search_url(author=bibliography.query_name(name)),
+    })

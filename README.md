@@ -47,6 +47,8 @@ scripts/
   deploy.sh           build the image, set image_tag, terraform apply (CI does this on merge)
   build_image.sh      Cloud Build image build (prints the tag)
   seed_geoinfo.py     GeoInfo importer and maintenance modes (see Sample data from GeoInfo)
+  seed_bibliography.py  Bibliography of New Mexico Geology: harvest from GeoInfo, import as
+                      citation-only records (docs/nm-geology-bibliography.md); tests in scripts/tests/
   seed_photoarchive.py  Photo & Document Archive (photoarchive.nmt.edu) importer
                       (docs/photoarchive-migration.md); tests in scripts/tests/
   run_import_job.sh   run seed_geoinfo.py in the cluster as a Kubernetes Job
@@ -65,6 +67,7 @@ docs/                 software-factory.md (CI/CD and the coding agent: how chang
                       demo presentation outline; photoarchive-migration.md (field mapping, plan);
                       design-system-adoption.md (DSDS vs Semantic UI); mockups/
                       authentik-login.md (log in with Authentik: provider settings, roles)
+                      nm-geology-bibliography.md (author pages' "Published elsewhere", the bibliography import)
 ```
 
 The platform and app layers are separate stacks on purpose: the Kubernetes and Helm
@@ -339,7 +342,10 @@ policy says). `/usage.csv` exports every publication's all-time counts (`nmbgmr_
   and maps over typeset title pages), re-picked every 6 hours by the Celery task
   `refresh_series_fans` and cached; until it first runs the cards show each series' first covers.
 - `/authors/<name>`: an author's publications, years, series and co-authors; author names
-  across the site link here.
+  across the site link here. Under the covers, **Published elsewhere** lists the author's
+  other work from the Bureau's Bibliography of New Mexico Geology (GeoInfo, looked up live and
+  cached a day; `GET /api/nmbgmr/author-works?name=`), with DOI or publisher links, minus what
+  the catalog already holds (docs/nm-geology-bibliography.md).
 - Search results show cover thumbnails and the matching PDF passages; record pages label
   files (map sheet, report, plate, ArcGIS package), put the citation box near the top, and
   for maps offer "View the map sheet full screen" (pdf.js zooms vector maps crisply).
@@ -352,6 +358,20 @@ policy says). `/usage.csv` exports every publication's all-time counts (`nmbgmr_
   Repository become dataset records (files, description, the publication's authors and
   location), linked both ways (`issupplementto` / `issupplementedby`). The importer does this
   by default (`--no-supplements` skips it).
+
+## Bibliography of New Mexico Geology
+
+`scripts/seed_bibliography.py` (proof of concept) brings the Geologic Information Center's
+bibliography of New Mexico geology into the repository. `harvest` reads GeoInfo's
+bibliography search into a JSON Lines file, by year range or for one author. `import` creates
+the **Bibliography of New Mexico Geology** community (`nm-geology-bibliography`) and files every
+citation in it. Bureau publications the catalog already has are added as they are; everything
+else becomes a metadata-only **citation-only** record carrying `nmbgmr:bibliography`. Those
+records are left out of the front-page numbers, "recently published" and `/authors`, and are
+listed under "Published elsewhere" on author pages. GeoInfo's search form caps each search at
+500 results, so the busiest years can't be harvested completely; a complete copy needs an
+export of GeoInfo's database. Field mapping, limits and next steps:
+[`docs/nm-geology-bibliography.md`](docs/nm-geology-bibliography.md).
 
 ## Data & Web Services community
 
@@ -463,6 +483,7 @@ County are search facets.
 | `nmbgmr:region_of_interest` | **geo_shape** | WKT `POLYGON`/`MULTIPOLYGON`, WGS84 lon lat. Upload form: map widget to draw a rectangle/polygon or pick USGS 7.5' quadrangles / counties. Record page: interactive map |
 | `nmbgmr:region_precision` | keyword | `footprint` (default) or `county` (approximate, from the counties named) |
 | `nmbgmr:fulltext` | text, index only | PDF text for full-text search; never stored on the record (see Full-text search) |
+| `nmbgmr:bibliography` | object `{key, citation, container, editors, source, volume, issue, pages, in_gic, abstract_url, purchase_url, harvested}` | only on citation-only records of the Bibliography of New Mexico Geology (`scripts/seed_bibliography.py`); its presence is what keeps them out of the catalog's own pages. Not in the upload form; the sidebar shows the citation and whether the GIC library has a copy. Needs `invenio rdm-records custom-fields init -f nmbgmr:bibliography` once |
 | `journal:journal` | InvenioRDM's journal field `{title, volume, issue, pages, issn}` | New Mexico Geology articles; its own "Journal" section in the upload form and on record pages |
 | `nmbgmr:print_editions` | object list `{code, isbn, price, format}` | formats the bookstore sells, from GeoInfo (`GM00080F`, "One 62\" x 44\" folded sheet + 66 page booklet"). Not in the upload form; the sidebar lists format, code and ISBN. The price is stored as GeoInfo showed it at import, and not displayed |
 

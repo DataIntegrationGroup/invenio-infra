@@ -1,5 +1,7 @@
 {#- /authors/<name>: an author's publications, newest first, with series and co-authors
-    (catalog.author_page). -#}
+    (catalog.author_page), then "Published elsewhere": their entries in the Bibliography of New
+    Mexico Geology that the catalog doesn't hold, loaded from /api/nmbgmr/author-works after
+    the page (the first lookup of an author asks GeoInfo, which takes a few seconds). -#}
 {%- extends "invenio_app_rdm/page.html" %}
 {%- set title = name %}
 {%- block page_body %}
@@ -20,5 +22,84 @@
   <div class="grid">
     {%- for c in cards %}{{ pub_card(c, show_series=True) }}{% endfor %}
   </div>
+
+  <section class="elsewhere" id="elsewhere" data-name="{{ name }}" aria-live="polite">
+    <h2>{{ _("Published elsewhere") }} <span class="count"></span></h2>
+    <p class="stats note">
+      {{ _("Journal articles, abstracts, guidebook chapters, theses and other works by this author that are not in this catalog, from the") }}
+      <a href="{{ bibliography_url }}">{{ _("Bibliography of New Mexico Geology") }}</a>
+      {{ _("kept by the Bureau's Geologic Information Center.") }}
+    </p>
+    <p class="status">{{ _("Looking up the bibliography…") }}</p>
+    <ol class="works"></ol>
+  </section>
 </div>
+<style>
+  .nmbgmr-catalog .elsewhere { margin-top: 2.5rem; }
+  .nmbgmr-catalog .elsewhere h2 { font-size: 1.25rem; color: #3b2a25; border-bottom: 1px solid #ecd3c7; padding-bottom: .3rem; }
+  .nmbgmr-catalog .elsewhere h2 .count { font-weight: 400; color: #8a7a74; font-size: 1rem; }
+  .nmbgmr-catalog .elsewhere .note { max-width: 48rem; }
+  .nmbgmr-catalog .elsewhere .note a { margin-left: 0; }
+  .nmbgmr-catalog .works { list-style: none; padding: 0; margin: 0; max-width: 60rem; }
+  .nmbgmr-catalog .works li { padding: .55rem 0; border-bottom: 1px solid #f3e6df; line-height: 1.4; }
+  .nmbgmr-catalog .works .yr { display: inline-block; width: 3.2rem; color: #7a3324; font-weight: 700; }
+  .nmbgmr-catalog .works .t { color: #1f5c8a; }
+  .nmbgmr-catalog .works .meta { display: block; margin-left: 3.2rem; color: #5c4a44; font-size: .9rem; }
+  .nmbgmr-catalog .works .meta a { margin-right: .7rem; }
+  .nmbgmr-catalog .works .gic { font-size: .78rem; color: #7a3324; border: 1px solid #ecd3c7; border-radius: 3px; padding: 0 .3rem; }
+</style>
+<script>
+(function () {
+  const box = document.getElementById("elsewhere");
+  const status = box.querySelector(".status");
+  const list = box.querySelector(".works");
+  const t = {
+    none: {{ _("No other publications found in the bibliography.") | tojson }},
+    down: {{ _("The bibliography could not be reached; try again later or search it on GeoInfo.") | tojson }},
+    more: {{ _("This name matches more than 500 bibliography entries; GeoInfo lists only the first 500.") | tojson }},
+    abs: {{ _("Abstract") | tojson }}, buy: {{ _("Order") | tojson }}, rec: {{ _("Record") | tojson }},
+    gic: {{ _("In GIC library") | tojson }}, gicTitle: {{ _("A copy is in the Geologic Information Center library") | tojson }},
+  };
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  }
+  function a(href, text, cls) {
+    const e = el("a", cls, text);
+    e.href = href;
+    if (/^https?:/.test(href)) { e.rel = "noopener"; }
+    return e;
+  }
+  fetch("/api/nmbgmr/author-works?name=" + encodeURIComponent(box.dataset.name))
+    .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+    .then((data) => {
+      const notes = [];
+      if (data.bibliography !== "ok") notes.push(t.down);
+      if (data.truncated) notes.push(t.more);
+      if (!data.works.length && !notes.length) notes.push(t.none);
+      status.textContent = notes.join(" ");
+      status.hidden = !notes.length;
+      if (data.works.length) box.querySelector(".count").textContent = "(" + data.works.length + ")";
+      for (const w of data.works) {
+        const li = el("li");
+        li.append(el("span", "yr", w.year || "n.d."));
+        const href = w.link || w.record_url;
+        li.append(href ? a(href, w.title, "t") : el("span", "t", w.title));
+        const meta = el("span", "meta");
+        meta.append(document.createTextNode(
+          [w.authors, [w.where, w.source].filter(Boolean).join(", "), w.numbers]
+            .map((s) => (s || "").replace(/[\s.,;]+$/, "")).filter(Boolean).join(". ") + ". "));
+        if (w.record_url && w.link) meta.append(a(w.record_url, t.rec));
+        if (w.abstract_url) meta.append(a(w.abstract_url, t.abs));
+        if (w.purchase_url) meta.append(a(w.purchase_url, t.buy));
+        if (w.in_gic) { const g = el("span", "gic", t.gic); g.title = t.gicTitle; meta.append(g); }
+        li.append(meta);
+        list.append(li);
+      }
+    })
+    .catch(() => { status.textContent = t.down; });
+})();
+</script>
 {%- endblock page_body %}

@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""The Bibliography of New Mexico Geology in InvenioRDM (proof of concept).
+
+GeoInfo's Geologic Information Center keeps a bibliography of New Mexico geology, whoever
+published it (https://geoinfo.nmt.edu/search/bibliography/home.cfml). This script copies it
+into the repository so it can be searched, filtered and curated beside the catalog:
+
+    harvest   read GeoInfo's bibliography search into a JSON Lines file, one citation a line
+    import    file every citation in the "Bibliography of New Mexico Geology" community:
+              - a Bureau publication the catalog already has (same DOI or GeoInfo page) is
+                added to the community as it is;
+              - anything else becomes a metadata-only, citation-only record carrying
+                nmbgmr:bibliography (the citation, its GIC library copy, links), so the
+                catalog's own pages can leave it out (nmbgmr_site.catalog.catalog_filter).
+
+The two steps are separate so a harvest can be checked (and a database export from GeoInfo,
+converted to the same JSON Lines, can replace it) before anything is written.
+
+    # A year range, or one author's entries
+    python3 scripts/seed_bibliography.py harvest --from-year 2020 --to-year 2025 -o bib.jsonl
+    python3 scripts/seed_bibliography.py harvest --author "Kelley, Shari A." -o kelley.jsonl
+
+    # Preview, then for real (token: user menu > Applications > Personal access tokens)
+    python3 scripts/seed_bibliography.py import bib.jsonl --dry-run
+    export INVENIO_URL=https://... INVENIO_TOKEN=...
+    python3 scripts/seed_bibliography.py import bib.jsonl
+
+Re-running is safe: citations are matched on their key (nmbgmr:bibliography.key), and
+existing ones are skipped (--update refreshes their metadata).
+
+The harvest's limit: GeoInfo lists at most 500 results per search. A year over that is split
+by publisher (NMBGMR, USGS, NMGS, Other), but citations with no publisher fall in none of
+those, so in the busiest years (1980 onwards) some can't be reached through the form. The
+harvest reports each such year; a complete copy needs an export of GeoInfo's database
+(docs/nm-geology-bibliography.md).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import urllib.parse
+from datetime import date
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+try:  # the instance image has the site package installed; a checkout has it in image/site
+    from nmbgmr_site import bibliography as bib
+except ImportError:
+    sys.path.insert(0, str(HERE.parent / "image" / "site"))
+    from nmbgmr_site import bibliography as bib
+
+import seed_geoinfo as sg  # noqa: E402 - HTTP, polite GeoInfo fetches, the Invenio client
+
+COMMUNITY = {
+    "slug": "nm-geology-bibliography",
+    "title": "Bibliography of New Mexico Geology",
+    "type": "topic",
+    "description": "Everything published on the geology of New Mexico, whoever published it: "
+                   "the Geologic Information Center's bibliography, with Bureau publications "
+                   "linked to their records here.",
+    "page": """<p>The <strong>Bibliography of New Mexico Geology</strong> is kept by the Bureau's
+<a href="https://geoinfo.nmt.edu/libraries/gic/home.html">Geologic Information Center</a> (GIC): the twelve
+printed bibliographies of New Mexico geology through 1987, and everything since compiled directly, from
+journal articles and USGS reports to New Mexico Geological Society guidebooks, abstracts and theses.</p>
+<p>Bureau publications in this collection are the full records, with their files. Everything else is a
+<em>citation-only</em> record: the reference, links to the publisher or DOI where there is one, and whether
+the GIC library has a copy you can consult.</p>
+<p>Suggestions for additions: the Geological Archives Coordinator at the Geologic Information Center.</p>""",
+}
+
+# resource type ids (image/app_data/vocabularies/resource_types.yaml)
+_ABSTRACT = re.compile(r"\(abs\.?\)|abstracts? with programs|annual (?:spring )?meeting|symposium|"
+                       r"meeting transactions|proceedings", re.I)
+_THESIS = re.compile(r"\b(?:thesis|dissertation|M\.S\.|Ph\.D\.)", re.I)
+_JOURNAL = re.compile(r"\b(?:journal|bulletin|transactions|geology|letters|review|science|magazine|"
+                      r"geologist|economic geology|eos)\b", re.I)
+_MAP = re.compile(r"\bmap\b", re.I)
+
+
+def resource_type(e):
+    where = " ".join((e.get("container") or "", e.get("source") or ""))
+    if _THESIS.search(where):
+        return "publication-dissertation"
+    if _ABSTRACT.search(e.get("title") or "") or _ABSTRACT.search(where):
+        return "publication-conferencepaper"
+    if _MAP.search(e.get("title") or "") and not e.get("container"):
+        return "image-map"
+    if e.get("container"):
+        return "publication-section"
+    if e.get("source") and e.get("volume") and _JOURNAL.search(e["source"]):
+        return "publication-article"
+    if re.search(r"open-file|report|circular|professional paper|water-supply", e.get("source") or "", re.I):
+        return "publication-report"
+    return "publication"
+
+
+def _person(family, given, role=None):
+    p = {"person_or_org": {"type": "personal", "family_name": family, **({"given_name": given} if given else {})}}
+    if role:
+        p["role"] = {"id": role}
+    return p
+
+
+def to_invenio(e, today=None):
+    """A citation-only record for a bibliography entry, or None for one without a year
+    (InvenioRDM needs a publication date)."""
+    if not e.get("year"):
+        return None
+    creators = [_person(f, g) for f, g in e.get("creators") or [] if f]
+    if not creators:
+        creators = [{"person_or_org": {"type": "organizational", "name": "Unknown author"}}]
+    rtype = resource_type(e)
+    meta = {
+        "resource_type": {"id": rtype},
+        "title": e.get("title") or e.get("citation"),
+        "publication_date": e["year"],
+        "creators": creators,
+        "publisher": e.get("source") or e.get("container") or "Unknown publisher",
+        "description": "Citation from the Bibliography of New Mexico Geology (New Mexico Bureau of Geology "
+                       "and Mineral Resources, Geologic Information Center). This repository has no files "
+                       "for it: " + e.get("citation", ""),
+    }
+    identifiers = []
+    # DOIs go in identifiers rather than pids: the record isn't the DOI's landing page, and
+    # the bibliography lists some works twice (one DOI, two citations).
+    if e.get("doi"):
+        identifiers.append({"identifier": e["doi"], "scheme": "doi"})
+    if e.get("url"):
+        identifiers.append({"identifier": e["url"], "scheme": "url"})
+    if e.get("isbn") and sg.valid_isbn(e["isbn"]):
+        identifiers.append({"identifier": e["isbn"], "scheme": "isbn"})
+    if identifiers:
+        meta["identifiers"] = identifiers
+    editors = [_person(f, g, "editor") for f, g in bib.split_authors(e.get("editors")) if f]
+    if editors:
+        meta["contributors"] = editors
+
+    record_bib = {k: e.get(k) for k in ("key", "citation", "container", "editors", "source", "volume",
+                                        "issue", "pages", "in_gic", "abstract_url", "purchase_url")}
+    record_bib["harvested"] = e.get("harvested") or (today or date.today()).isoformat()
+    cf = {"nmbgmr:bibliography": {k: v for k, v in record_bib.items() if v not in (None, "")}}
+    counties = sg.counties_in_text(e.get("title") or "")
+    if counties:
+        cf["nmbgmr:counties"] = counties
+    if rtype == "publication-article":
+        cf["journal:journal"] = {k: v for k, v in {"title": e["source"], "volume": e.get("volume"),
+                                                   "issue": e.get("issue"), "pages": e.get("pages")}.items() if v}
+    return {
+        "access": {"record": "public", "files": "public"},
+        "files": {"enabled": False},
+        "metadata": meta,
+        "custom_fields": cf,
+    }
+
+
+# ---------------------------------------------------------------------------- harvest
+
+def _search_all(log, **query):
+    """Every citation one search returns (up to bib.SEARCH_CAP), and the total found."""
+    page = sg.fetch_page(bib.search_url(**query))
+    total, rows = bib.parse_page(page)
+    for start in range(1 + bib.PAGE_SIZE, min(total, bib.SEARCH_CAP) + 1, bib.PAGE_SIZE):
+        rows += bib.parse_page(sg.fetch_page(bib.search_url(start=start, **query)))[1]
+    log(f"  {query}: {total} found, {len(rows)} read")
+    return total, rows
+
+
+def harvest_year(year, log=print):
+    """(citations, note): a year's citations; the note says what couldn't be reached."""
+    total, rows = _search_all(log, year=year)
+    if total < bib.SEARCH_CAP:
+        return rows, None
+    rows = []
+    for publisher in bib.PUBLISHERS:
+        n, more = _search_all(log, year=year, publisher=publisher)
+        rows += more
+        if n >= bib.SEARCH_CAP:
+            log(f"  ! {year} {publisher}: over {bib.SEARCH_CAP}; only the first {bib.SEARCH_CAP} read")
+    return rows, (f"{year}: over {bib.SEARCH_CAP} citations; read {len(rows)} by publisher. Citations "
+                  "with no publisher are not reachable through the search form.")
+
+
+def harvest(args):
+    out = Path(args.out)
+    seen = set()
+    if out.exists() and not args.overwrite:
+        seen = {json.loads(line)["key"] for line in out.read_text().splitlines() if line.strip()}
+    notes, written = [], 0
+    with out.open("w" if args.overwrite else "a") as fh:
+        def keep(rows):
+            nonlocal written
+            for e in rows:
+                if e["key"] in seen:
+                    continue
+                seen.add(e["key"])
+                e["harvested"] = date.today().isoformat()
+                fh.write(json.dumps(e, ensure_ascii=False) + "\n")
+                written += 1
+
+        if args.author:
+            _, rows = _search_all(print, author=bib.query_name(args.author))
+            keep(bib.pick_entries(rows, args.author))
+        else:
+            for year in range(args.from_year, args.to_year + 1):
+                print(f"{year}")
+                rows, note = harvest_year(year)
+                keep(rows)
+                if note:
+                    notes.append(note)
+    print(f"\n{written} new citations written to {out} ({len(seen)} in the file)")
+    for n in notes:
+        print("  gap:", n)
+
+
+# ---------------------------------------------------------------------------- import
+
+def find_citation(inv, key):
+    q = urllib.parse.quote(f'custom_fields.nmbgmr\\:bibliography.key:"{key}"')
+    status, payload = inv._call_retry("GET", f"/records?q={q}&size=1")
+    if status != 200:
+        raise sg.LookupFailed(f"search for citation {key} failed ({status}): {str(payload)[:200]}")
+    hits = payload["hits"]["hits"]
+    return hits[0] if hits else None
+
+
+def import_file(args):
+    entries, dupes = {}, 0
+    for line in Path(args.file).read_text().splitlines():
+        if line.strip():
+            e = json.loads(line)
+            dupes += e["key"] in entries
+            entries.setdefault(e["key"], e)
+    entries = list(entries.values())[: args.limit or None]
+    print(f"{len(entries)} citations ({dupes} repeated in the file, skipped)")
+
+    if args.dry_run:
+        kinds = {}
+        for e in entries:
+            rec = to_invenio(e)
+            kind = "catalog (Bureau)" if bib.is_bureau(e) else (rec["metadata"]["resource_type"]["id"] if rec else "no year")
+            kinds[kind] = kinds.get(kind, 0) + 1
+        for k, n in sorted(kinds.items(), key=lambda kv: -kv[1]):
+            print(f"  {n:6d}  {k}")
+        sample = next((to_invenio(e) for e in entries if not bib.is_bureau(e) and to_invenio(e)), None)
+        if sample:
+            print(json.dumps(sample, indent=2, ensure_ascii=False))
+        return
+
+    base, token = sg.os.environ.get("INVENIO_URL"), sg.os.environ.get("INVENIO_TOKEN")
+    if not base or not token:
+        sys.exit("export INVENIO_URL and INVENIO_TOKEN (or use --dry-run)")
+    inv = sg.Invenio(base, token, fulltext=False)
+    inv.check()
+    print("community:", inv.ensure_community(COMMUNITY))
+    counts = {"filed": 0, "created": 0, "updated": 0, "exists": 0, "no year": 0, "failed": 0, "not in catalog": 0}
+    for i, e in enumerate(entries, 1):
+        label = f"[{i}/{len(entries)}] {e['year']} {e['title'][:70]}"
+        try:
+            if bib.is_bureau(e):
+                existing = inv.find_imported(e["url"], e["doi"] or None)
+                if existing:
+                    inv.add_to_communities(existing["id"], [COMMUNITY["slug"]])
+                    counts["filed"] += 1
+                    print(f"{label}: catalog record {existing['id']}")
+                    continue
+                counts["not in catalog"] += 1  # a Bureau publication not imported yet: cite it
+            record = to_invenio(e)
+            if record is None:
+                counts["no year"] += 1
+                print(f"{label}: no year, skipped")
+                continue
+            existing = find_citation(inv, e["key"])
+            if existing and args.update:
+                inv.update_metadata(existing, record)
+                counts["updated"] += 1
+                print(f"{label}: updated {existing['id']}")
+            elif existing:
+                counts["exists"] += 1
+            else:
+                rid, _ = inv.create(record, [])
+                inv.add_to_communities(rid, [COMMUNITY["slug"]])
+                counts["created"] += 1
+                print(f"{label}: created {rid}")
+        except Exception as ex:  # noqa: BLE001 - one bad citation shouldn't stop the run
+            counts["failed"] += 1
+            print(f"{label}: ! {ex}")
+    print("\n" + ", ".join(f"{k}: {v}" for k, v in counts.items()))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="command", required=True)
+    h = sub.add_parser("harvest", help="read GeoInfo's bibliography into a JSON Lines file")
+    h.add_argument("-o", "--out", required=True)
+    h.add_argument("--from-year", type=int, default=date.today().year - 1)
+    h.add_argument("--to-year", type=int, default=date.today().year)
+    h.add_argument("--author", help="one author's citations instead of a year range")
+    h.add_argument("--overwrite", action="store_true", help="start the file over instead of adding to it")
+    i = sub.add_parser("import", help="file the citations of a JSON Lines file into InvenioRDM")
+    i.add_argument("file")
+    i.add_argument("--dry-run", action="store_true", help="count and show a sample record; write nothing")
+    i.add_argument("--update", action="store_true", help="refresh citation-only records imported earlier")
+    i.add_argument("--limit", type=int, default=0, help="only the first N citations")
+    args = ap.parse_args(argv)
+    if args.command == "harvest":
+        harvest(args)
+    else:
+        import_file(args)
+
+
+if __name__ == "__main__":
+    main()

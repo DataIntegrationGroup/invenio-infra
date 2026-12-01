@@ -127,7 +127,7 @@ an old report can still be findable only by its catalog metadata.
 |---|---|
 | `/series` and `/series/<slug>` (e.g. `/series/bulletins`) | Each series as a cover grid in number order, like GeoInfo's "Ordered by Number". Record pages step through the series with ← → in the sidebar |
 | `/authors` | Every author A-Z with publication counts (rebuilt in the background every 30 minutes) |
-| `/authors/<name>` | One author's publications, years, series and co-authors. Every author name on the site links here |
+| `/authors/<name>` | One author's publications, years, series and co-authors. Every author name on the site links here. Below the covers, **Published elsewhere** lists the author's other work (journal articles, abstracts, guidebook chapters, theses) from the Bibliography of New Mexico Geology, each with its DOI or publisher link and "In GIC library" when the Geologic Information Center has a copy. The first visit to an author takes a few seconds while GeoInfo is asked |
 | `/communities` | NMBGMR Publications (everything), the five topic communities, and Data & Web Services |
 
 ![Bulletins series page](screenshots/series-bulletins.png)
@@ -521,6 +521,7 @@ importer does all of this itself (its default; `--no-supplements` turns it off).
 | Petroleum & Energy | `nm-petroleum-energy` | By subject |
 | Geothermal | `nm-geothermal` | By subject |
 | Data & Web Services | `nmbgmr-data` | Supplemental datasets and the live data service records (Ocotillo OGC API, Weaver API) |
+| Bibliography of New Mexico Geology | `nm-geology-bibliography` | The GIC's bibliography: Bureau publications (the full records) and **citation-only** records for everything published elsewhere (proof of concept; `scripts/seed_bibliography.py`) |
 
 ![Communities](screenshots/communities.png)
 
@@ -834,6 +835,7 @@ Upstream: [Logs](https://inveniordm.docs.cern.ch/operate/ops/logging/),
 | Scanned PDFs have no text layer | Not full-text searchable | OCR them (e.g. `ocrmypdf`) and publish a new version |
 | OpenSearch has no snapshots | A lost index is rebuilt from the database, slowly | README [Known caveats](../../../README.md#known-caveats) |
 | Terms, privacy and deposit policies are drafts | | Bureau review, then edit `image/app_data/pages/` |
+| Bibliography of New Mexico Geology is a partial copy | GeoInfo's search lists at most 500 results, so busy years (1980 on) can't be read completely; citations added through the upload form aren't marked as citation-only | An export of the GIC's bibliography database; an upload-form widget for `nmbgmr:bibliography` (docs/nm-geology-bibliography.md) |
 
 ---
 

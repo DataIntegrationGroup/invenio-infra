@@ -11,6 +11,7 @@ API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=inter
       GET /usage, /usage.csv                        (usage dashboard, signed in; usage.py)
       GET /nmbgmr/goto/<id>?text=...           (UI: open the PDF at the page with that passage)
       GET /api/nmbgmr/cover/<id>.jpg, PUT /api/nmbgmr/cover/<id>  (title-page covers; covers.py)
+      GET /api/nmbgmr/author-works?name=...    (an author's publications elsewhere; catalog.py)
       GET /nmbgmr/lightspeed[/<id>], POST /nmbgmr/lightspeed/<id>  (bookstore items; admins; lightspeed.py)
 
 Both are registered through Invenio entry points (see pyproject.toml).
@@ -449,5 +450,6 @@ def create_api_blueprint(app):
     bp.add_url_rule("/nmbgmr/ask", "ask", ask.ask_api, methods=["POST"])
     bp.add_url_rule("/nmbgmr/neighbors", "neighbors", catalog.neighbors, methods=["GET"])
     bp.add_url_rule("/nmbgmr/recent", "recent", catalog.recent, methods=["GET"])
+    bp.add_url_rule("/nmbgmr/author-works", "author_works", catalog.author_works, methods=["GET"])
     bp.add_url_rule("/nmbgmr/cover/<recid>", "cover", covers.cover_api, methods=["GET", "PUT"])
     return bp
