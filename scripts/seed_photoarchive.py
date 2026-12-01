@@ -861,6 +861,11 @@ def stats(rows):
 
 
 def main():
+    try:  # INVENIO_URL/INVENIO_TOKEN from <repo>/.env (scripts/envfile.py; absent in the import job)
+        import envfile
+        envfile.load()
+    except ImportError:
+        pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--export", action="append",
                     help="ResourceSpace CSV export (repeatable; .csv or .csv.gz)")

@@ -14,9 +14,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# INVENIO_TOKEN from the repo's .env when not exported (scripts/envfile.py, .env.example).
+if [ -z "${INVENIO_TOKEN:-}" ] && [ -f .env ]; then
+  INVENIO_TOKEN=$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?INVENIO_TOKEN[[:space:]]*=[[:space:]]*["'"'"']?([^"'"'"']*)["'"'"']?[[:space:]]*$/\2/p' .env | tail -n1)
+fi
+
 NS=${NS:-invenio}
 JOB=geoinfo-import
-: "${INVENIO_TOKEN:?export INVENIO_TOKEN (Invenio: user menu > Applications > Personal access tokens)}"
+: "${INVENIO_TOKEN:?export INVENIO_TOKEN or put it in .env (Invenio: user menu > Applications > Personal access tokens)}"
 ARGS=("$@")
 [ ${#ARGS[@]} -eq 0 ] && ARGS=(--count 10000)
 

@@ -32,3 +32,6 @@ parity-report.html
 node_modules/
 package-lock.json
 *.tfvars.bak
+
+# Importer credentials (scripts/envfile.py); copy .env.example
+.env

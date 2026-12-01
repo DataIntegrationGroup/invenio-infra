@@ -50,6 +50,11 @@ def duration(seconds):
 
 
 def main():
+    try:  # INVENIO_URL/INVENIO_TOKEN from <repo>/.env (scripts/envfile.py; absent in the import job)
+        import envfile
+        envfile.load()
+    except ImportError:
+        pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--since", required=True, help="UTC start of the run, e.g. 2026-11-22T22:00:00Z")
     ap.add_argument("--total", type=int, required=True, help="records the run edits (from its --dry-run)")

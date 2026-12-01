@@ -481,6 +481,11 @@ def explain(issue, ctx):
 
 
 def main():
+    try:  # INVENIO_URL/INVENIO_TOKEN from <repo>/.env (scripts/envfile.py; absent in the import job)
+        import envfile
+        envfile.load()
+    except ImportError:
+        pass
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     # The journal (nmg) has no numbered index pages to compare against; see seed_geoinfo.py.
     report_series = [k for k, v in geo.SERIES.items() if not v.get("journal")]

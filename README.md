@@ -47,6 +47,7 @@ scripts/
   deploy.sh           build the image, set image_tag, terraform apply (CI does this on merge)
   build_image.sh      Cloud Build image build (prints the tag)
   seed_geoinfo.py     GeoInfo importer and maintenance modes (see Sample data from GeoInfo)
+  envfile.py          loads INVENIO_URL/INVENIO_TOKEN from <repo>/.env for the scripts (.env.example)
   seed_bibliography.py  Bibliography of New Mexico Geology: harvest from GeoInfo, import as
                       citation-only records (docs/nm-geology-bibliography.md); tests in scripts/tests/
   seed_photoarchive.py  Photo & Document Archive (photoarchive.nmt.edu) importer
@@ -499,6 +500,11 @@ kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records custom-fiel
 ```
 
 ## Sample data from GeoInfo
+
+The importers and maintenance scripts read `INVENIO_URL` and `INVENIO_TOKEN` (and `RS_USER`/
+`RS_KEY` for the photo archive) from the environment or from a `.env` file at the repo root
+(`cp .env.example .env`; gitignored, read by `scripts/envfile.py`). A variable exported in the
+shell wins over the file. `scripts/run_import_job.sh` takes `INVENIO_TOKEN` from it too.
 
 `scripts/seed_geoinfo.py` imports New Mexico Bureau of Geology publications from
 [GeoInfo](https://geoinfo.nmt.edu/publications/): Open-file Reports, Bulletins, Circulars,

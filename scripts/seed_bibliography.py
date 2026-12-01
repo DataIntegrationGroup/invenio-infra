@@ -22,7 +22,7 @@ converted to the same JSON Lines, can replace it) before anything is written.
 
     # Preview, then for real (token: user menu > Applications > Personal access tokens)
     python3 scripts/seed_bibliography.py import bib.jsonl --dry-run
-    export INVENIO_URL=https://... INVENIO_TOKEN=...
+    cp .env.example .env    # then set INVENIO_URL and INVENIO_TOKEN in it (or export them)
     python3 scripts/seed_bibliography.py import bib.jsonl
 
 Re-running is safe: citations are matched on their key (nmbgmr:bibliography.key), and
@@ -252,7 +252,7 @@ def import_file(args):
 
     base, token = sg.os.environ.get("INVENIO_URL"), sg.os.environ.get("INVENIO_TOKEN")
     if not base or not token:
-        sys.exit("export INVENIO_URL and INVENIO_TOKEN (or use --dry-run)")
+        sys.exit("set INVENIO_URL and INVENIO_TOKEN in .env or the environment (or use --dry-run)")
     inv = sg.Invenio(base, token, fulltext=False)
     inv.check()
     print("community:", inv.ensure_community(COMMUNITY))
@@ -292,6 +292,11 @@ def import_file(args):
 
 
 def main(argv=None):
+    try:  # INVENIO_URL/INVENIO_TOKEN from <repo>/.env (scripts/envfile.py; absent in the import job)
+        import envfile
+        envfile.load()
+    except ImportError:
+        pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
     h = sub.add_parser("harvest", help="read GeoInfo's bibliography into a JSON Lines file")

@@ -698,7 +698,10 @@ an administrator's personal access token. Every mode is safe to re-run, and most
 | Refresh community logos, pages and membership | `--communities-only` |
 | Refresh the Data & Web Services records | `--data-services` |
 
-Run small jobs from your machine:
+Run small jobs from your machine. To avoid re-exporting the token in every terminal, copy
+`.env.example` to `.env` at the repo root and put `INVENIO_URL` and `INVENIO_TOKEN` in it; the
+scripts read it (it is gitignored, so it stays on your machine). A variable exported in the
+shell still wins.
 
 ```bash
 INVENIO_TOKEN=<token> python3 scripts/seed_geoinfo.py --series ofr --numbers 652 --dry-run

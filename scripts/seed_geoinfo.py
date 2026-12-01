@@ -4075,6 +4075,11 @@ def import_one(inv, series_key, number, args):
 
 
 def main():
+    try:  # INVENIO_URL/INVENIO_TOKEN from <repo>/.env (scripts/envfile.py; absent in the import job)
+        import envfile
+        envfile.load()
+    except ImportError:
+        pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm,ar,lg,em,st,dm,iw,nmms",
                     help=f"comma-separated series to import ({', '.join(SERIES)})")

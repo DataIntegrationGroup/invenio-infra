@@ -107,7 +107,7 @@ python3 scripts/seed_bibliography.py harvest --author "Kelley, Shari A." -o kell
 
 # import: JSON Lines -> InvenioRDM
 python3 scripts/seed_bibliography.py import bib.jsonl --dry-run
-INVENIO_URL=... INVENIO_TOKEN=... python3 scripts/seed_bibliography.py import bib.jsonl
+python3 scripts/seed_bibliography.py import bib.jsonl   # INVENIO_URL/INVENIO_TOKEN from .env
 ```
 
 The import creates the community **Bibliography of New Mexico Geology**
