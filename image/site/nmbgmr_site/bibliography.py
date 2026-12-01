@@ -48,7 +48,10 @@ def search_url(author="", title="", year="", publisher="ANY", start=1):
 _ROW = re.compile(r'<tr>\s*<td style="text-indent:-1em[^"]*">(.*?)</td>\s*<td[^>]*>(.*?)</td>\s*</tr>', re.S)
 _TOTAL = re.compile(r"returned\s*<strong>\s*([\d,]+)")
 _TAG = re.compile(r"<[^>]+>")
-_DOI_LINK = re.compile(r'<a href="https?://(?:dx\.)?doi\.org/([^"]+)">[^<]*</a>')
+# The DOI GeoInfo prints after a citation: a link whose text is the URL itself. (A title can
+# also link to its DOI; that link is the title, not this.)
+_DOI_LINK = re.compile(r'<a href="https?://(?:dx\.)?doi\.org/([^"]+)">\s*https?://[^<]*</a>')
+_DOI_URL = re.compile(r"^https?://(?:dx\.)?doi\.org/(.+)$", re.I)
 _ABSTRACT = re.compile(r'<a href="(abstract\.cfml\?ID=\d+)">\s*\[View Abstract\]\s*</a>')
 _LEAD = re.compile(r"^\s*<strong>(.*?)</strong>\s*,\s*(?:(\d{4})[a-z]?\s*,)?\s*", re.S)
 _TITLE_LINK = re.compile(r'^<a href="([^"]+)">(.*?)</a>', re.S)
@@ -77,8 +80,17 @@ def total_of(page):
 
 
 def parse_page(page):
-    """(total, [entry, ...]) from a bibliography result page."""
-    return total_of(page), [e for e in (parse_row(a, b) for a, b in _ROW.findall(page or "")) if e]
+    """(total, [entry, ...]) from a bibliography result page. A row that doesn't parse is
+    left out rather than failing the page (and with it a whole author lookup)."""
+    entries = []
+    for left, right in _ROW.findall(page or ""):
+        try:
+            e = parse_row(left, right)
+        except Exception:  # noqa: BLE001 - one odd citation; the rest of the page is fine
+            continue
+        if e:
+            entries.append(e)
+    return total_of(page), entries
 
 
 def _absolute(href):
@@ -139,13 +151,16 @@ def parse_row(left, right=""):
     link = _TITLE_LINK.match(body.strip())
     if link:
         url, title = _absolute(link.group(1)), _clean(link.group(2))
+        as_doi = _DOI_URL.match(url)
+        if as_doi and not doi:
+            doi = as_doi.group(1)
         rest = body.strip()[link.end():]
     elif _IN in body:
         title, rest = _clean(body.split(_IN, 1)[0]), body[body.index(_IN):]
     else:
         rest = None
 
-    container = editors = ""
+    container = editors = source = volume = issue = pages = ""
     if rest is None:
         # No link and no "in:": "Title, Publisher, Series, v. 1, pp. 2." The publisher and
         # series are the template's last two fields before the numbers.

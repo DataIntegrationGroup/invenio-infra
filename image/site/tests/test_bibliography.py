@@ -94,6 +94,40 @@ def test_stray_separators():
     assert (e["source"], e["volume"], e["pages"]) == ("New Mexico Geological Society, Guidebook", "75", "53-84")
 
 
+def test_editors_and_nothing_after():
+    """Live: Broadhead 1989 ends at "ed(s),", no publisher or pages (broke author lookups)."""
+    e = b.parse_row("<strong>Broadhead, Ronald F.</strong>, 1989, Petroleum production and frontier exploration "
+                    "in New Mexico, <em>in:</em> Energy frontiers in the Rockies, Lorenz, John C.; Lucas, Spencer G., "
+                    "<em>ed(s)</em>,")
+    assert e["title"] == "Petroleum production and frontier exploration in New Mexico"
+    assert (e["container"], e["editors"]) == ("Energy frontiers in the Rockies", "Lorenz, John C.; Lucas, Spencer G.")
+    assert (e["source"], e["volume"], e["pages"]) == ("", "", "")
+
+
+def test_a_bad_row_does_not_sink_the_page(monkeypatch):
+    real = b.parse_row
+    calls = []
+
+    def flaky(left, right=""):
+        calls.append(1)
+        if len(calls) == 2:
+            raise ValueError("odd row")
+        return real(left, right)
+
+    monkeypatch.setattr(b, "parse_row", flaky)
+    total, found = b.parse_page(PAGE)
+    assert total == 267 and len(found) == 8
+
+
+def test_title_linked_to_its_doi():
+    e = b.parse_row('<strong>Bartolino, James R.</strong>, 1997, <a href="https://doi.org/10.3133/ofr97116">'
+                    "U.S. Geological Survey Middle Rio Grande Basin study--Proceedings of the First Annual Workshop,"
+                    "</a> U.S. Geological Survey, Open-file Report, v. 97-116, pp. 1-95.")
+    assert e["title"].startswith("U.S. Geological Survey Middle Rio Grande Basin study")
+    assert e["doi"] == "10.3133/ofr97116"
+    assert e["source"] == "U.S. Geological Survey, Open-file Report"
+
+
 def test_split_authors():
     assert b.split_authors("Domitrovic, Anna") == [("Domitrovic", "Anna")]
     assert b.split_authors("Alex Rinehart, Daniel J Koning, and Stacy Timmons") == [

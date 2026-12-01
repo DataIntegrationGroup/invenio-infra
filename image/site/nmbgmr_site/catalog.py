@@ -499,26 +499,52 @@ BIB_TIMEOUT = 20  # seconds per GeoInfo page
 BIB_USER_AGENT = "nmbgmr-invenio (author pages; https://geoinfo.nmt.edu)"
 
 
+BIB_TRIES = 3  # GeoInfo resets connections under load; a retry a second later usually works
+BIB_PARTIAL_TTL = 3600  # some pages failed: keep what came back, ask again within the hour
+
+
 def _fetch_bibliography(name):
-    """{"entries", "found", "truncated"} for an author from GeoInfo's bibliography search:
-    the citations naming that person (bibliography.author_matches), one per entry_key."""
-    import requests
+    """{"entries", "found", "truncated", "partial"} for an author from GeoInfo's bibliography
+    search: the citations naming that person (bibliography.author_matches), one per
+    entry_key. The first page failing raises; a later page failing (after retries) leaves
+    it out and sets "partial"."""
+    import time
     from concurrent.futures import ThreadPoolExecutor
+
+    import requests
 
     query = bibliography.query_name(name)
 
     def page(start):
-        r = requests.get(bibliography.search_url(author=query, start=start), timeout=BIB_TIMEOUT,
-                         headers={"User-Agent": BIB_USER_AGENT})
-        r.raise_for_status()
-        return bibliography.parse_page(r.text)
+        for attempt in range(BIB_TRIES):
+            try:
+                r = requests.get(bibliography.search_url(author=query, start=start), timeout=BIB_TIMEOUT,
+                                 headers={"User-Agent": BIB_USER_AGENT})
+                r.raise_for_status()
+                return bibliography.parse_page(r.text)
+            except requests.RequestException:
+                if attempt == BIB_TRIES - 1:
+                    raise
+                time.sleep(1 + attempt)
+
+    def later_page(start):
+        try:
+            return page(start)[1]
+        except requests.RequestException as e:
+            current_app.logger.info("nmbgmr: bibliography page %s for %r: %r", start, name, e)
+            return None
 
     found, rows = page(1)
     starts = range(1 + bibliography.PAGE_SIZE, min(found, bibliography.SEARCH_CAP) + 1, bibliography.PAGE_SIZE)
-    with ThreadPoolExecutor(max_workers=3) as pool:  # polite to GeoInfo: three at a time
-        for _, more in pool.map(page, starts):
-            rows += more
-    return {"entries": bibliography.pick_entries(rows, name), "found": found, "truncated": found >= bibliography.SEARCH_CAP}
+    partial = False
+    with ThreadPoolExecutor(max_workers=2) as pool:  # polite to GeoInfo: two at a time
+        for more in pool.map(later_page, starts):
+            if more is None:
+                partial = True
+            else:
+                rows += more
+    return {"entries": bibliography.pick_entries(rows, name), "found": found,
+            "truncated": found >= bibliography.SEARCH_CAP, "partial": partial}
 
 
 def bibliography_for(name):
@@ -533,7 +559,7 @@ def bibliography_for(name):
             current_app.logger.warning("nmbgmr: bibliography lookup for %r: %r", name, e)
             current_cache.set(key, {"error": True}, timeout=BIB_FAILED_TTL)
             return None
-        current_cache.set(key, data, timeout=BIB_AUTHOR_TTL)
+        current_cache.set(key, data, timeout=BIB_PARTIAL_TTL if data["partial"] else BIB_AUTHOR_TTL)
     return None if data.get("error") else data
 
 
@@ -616,7 +642,9 @@ def author_works():
 
         {"name", "works": [{"title", "year", "authors", "where", "numbers", "link", "doi",
                             "abstract_url", "purchase_url", "in_gic", "record_url"}],
-         "bibliography": "ok" | "unavailable", "truncated": bool, "bibliography_url"}
+         "bibliography": "ok" | "unavailable", "truncated": bool, "partial": bool, "bibliography_url"}
+
+    "partial": GeoInfo didn't answer for some result pages; the list is incomplete.
     """
     name = (request.args.get("name") or "").strip()
     if not name or len(name) > 200:
@@ -632,5 +660,6 @@ def author_works():
         "works": works,
         "bibliography": "ok" if bib else "unavailable",
         "truncated": bool(bib and bib["truncated"]),
+        "partial": bool(bib and bib.get("partial")),
         "bibliography_url": bibliography.search_url(author=bibliography.query_name(name)),
     })

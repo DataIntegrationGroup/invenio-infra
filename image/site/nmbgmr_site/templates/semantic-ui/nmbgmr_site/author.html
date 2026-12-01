@@ -57,6 +57,7 @@
     none: {{ _("No other publications found in the bibliography.") | tojson }},
     down: {{ _("The bibliography could not be reached; try again later or search it on GeoInfo.") | tojson }},
     more: {{ _("This name matches more than 500 bibliography entries; GeoInfo lists only the first 500.") | tojson }},
+    partial: {{ _("GeoInfo didn't answer for part of the list; reload later for the rest.") | tojson }},
     abs: {{ _("Abstract") | tojson }}, buy: {{ _("Order") | tojson }}, rec: {{ _("Record") | tojson }},
     gic: {{ _("In GIC library") | tojson }}, gicTitle: {{ _("A copy is in the Geologic Information Center library") | tojson }},
   };
@@ -78,6 +79,7 @@
       const notes = [];
       if (data.bibliography !== "ok") notes.push(t.down);
       if (data.truncated) notes.push(t.more);
+      if (data.partial) notes.push(t.partial);
       if (!data.works.length && !notes.length) notes.push(t.none);
       status.textContent = notes.join(" ");
       status.hidden = !notes.length;
