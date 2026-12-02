@@ -80,12 +80,14 @@ _REPORT = re.compile(r"open-file|report|circular|professional paper|water-supply
                      r"scientific investigations|bulletin of the u\.?s\.?|map series|department|"
                      r"laboratory bulletin|technical (?:report|completion)", re.I)
 _REPORT_NUMBER = re.compile(r"^(?:TR|MR|OF|OFR|WRRI|TCR)[- ]?\d", re.I)  # "TR-376", "MR-33"
-_BOOK = re.compile(r"ed\(s\)|guidebook|field conference|special publication", re.I)
+_EDITED = re.compile(r"ed\(s\)", re.I)
+_VOLUME = re.compile(r"guidebook|field conference|special publication|special paper", re.I)
 _DATA = re.compile(r"^(?:digital )?data\b|\bdata (?:for|release)\b|\bdatabase\b|^water-level data", re.I)
 _MAP = re.compile(r"\bmap\b", re.I)
 # A source that is only a place ("Dallas, TX", "Socorro, NM"): the citation lost its
 # publisher, so there is nothing to type it by.
-_PLACE = re.compile(r"^[A-Z][\w .'-]*,\s*(?:[A-Z]{2}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)\.?$")
+_PLACE = re.compile(r"^[A-Z][\w .'-]*,\s*(?:[A-Z]{2}|New Mexico|Texas|Colorado|Arizona|Utah|Oklahoma|"
+                    r"California|Nevada|Wyoming|USA|Mexico)\.?$")
 
 
 def resource_type(e):
@@ -101,9 +103,14 @@ def resource_type(e):
         return "dataset"
     if container:
         return "publication-section"
-    # A whole guidebook or edited volume: "Geology of the Jemez Region II, Kues, Barry S.; ..., ed(s)"
-    if _BOOK.search(source):
+    # A whole edited volume ("Geology of the Jemez Region II, Kues, Barry S.; ..., ed(s)"), or
+    # a whole guidebook or special publication: its pages start at 1 ("pp. 1-418") or aren't
+    # given. Pages further in ("pp. 285-297") are a chapter of one.
+    pages = e.get("pages") or ""
+    if _EDITED.search(source) or (_VOLUME.search(source) and (not pages or pages.startswith("1-"))):
         return "publication-book"
+    if _VOLUME.search(source):
+        return "publication-section"
     if _REPORT.search(source) or _REPORT_NUMBER.match(e.get("volume") or ""):
         return "publication-report"
     # Anything else with a source is a journal article ("Geosphere, v. 11, no. 2"; "Lithosphere").

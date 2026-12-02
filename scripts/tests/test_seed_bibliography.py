@@ -78,6 +78,11 @@ def test_resource_types():
                                   source="Texas Data Repository, Bureau of Economic Geology")) == "dataset"
     assert sb.resource_type(entry(source="Dallas, TX", pages="1-251")) == "publication"  # only a place: can't tell
     assert sb.resource_type(entry(source="Las Cruces, New Mexico")) == "publication"
+    assert sb.resource_type(entry(source="Geological Society America, Bulletin", volume="129")) == "publication-article"
+    assert sb.resource_type(entry(source="New Mexico Geological Society, Guidebook, 62nd Field Conference",
+                                  pages="285-297")) == "publication-section"
+    assert sb.resource_type(entry(source="Geological Society, Special Publication", pages="447-500")) \
+        == "publication-section"
     assert sb.resource_type(entry(source="American Geophysical Union (EOS), Transactions", volume="63")) \
         == "publication-article"
 
