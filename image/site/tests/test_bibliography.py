@@ -225,3 +225,13 @@ def test_thesis_without_link():
     assert e["title"] == "The effect of pyrite concentrations on resistivity measurements: Implications for hydrocarbon exploration"
     assert e["source"] == "M.S. thesis, New Mexico State University, Las Cruces, NM"
     assert e["pages"] == "1-120"
+
+
+def test_place_in_a_title_is_not_a_publisher():
+    """Live: "..., New Mexico, Water Resources Research" lost ", New Mexico" to the publisher."""
+    e = b.parse_row("<strong>Kelley, Shari A.</strong>, 1999, Tectonic controls on the hydrogeology of the Rio Grande "
+                    "rift, New Mexico, Water Resources Research, v. 35, no. 9, pp. 2641-2659.")
+    assert e["title"] == "Tectonic controls on the hydrogeology of the Rio Grande rift, New Mexico"
+    assert e["source"] == "Water Resources Research"
+    e = b.parse_row("<strong>Kelley, S.</strong>, 2011, Provenance evidence, northern New Mexico, Geosphere, v. 7, pp. 1175-1193.")
+    assert (e["title"], e["source"]) == ("Provenance evidence, northern New Mexico", "Geosphere")

@@ -77,24 +77,38 @@ _ABSTRACT = re.compile(r"\(abs\.?\)|abstracts? with programs|expanded abstracts|
                        r"annual (?:spring )?meeting|symposium|meeting transactions|proceedings", re.I)
 _THESIS = re.compile(r"\b(?:thesis|dissertation)\b", re.I)
 _REPORT = re.compile(r"open-file|report|circular|professional paper|water-supply|data series|fact sheet|"
-                     r"scientific investigations|bulletin of the u\.?s\.?|map series", re.I)
+                     r"scientific investigations|bulletin of the u\.?s\.?|map series|department|"
+                     r"laboratory bulletin|technical (?:report|completion)", re.I)
+_REPORT_NUMBER = re.compile(r"^(?:TR|MR|OF|OFR|WRRI|TCR)[- ]?\d", re.I)  # "TR-376", "MR-33"
+_BOOK = re.compile(r"ed\(s\)|guidebook|field conference|special publication", re.I)
+_DATA = re.compile(r"^(?:digital )?data\b|\bdata (?:for|release)\b|\bdatabase\b|^water-level data", re.I)
 _MAP = re.compile(r"\bmap\b", re.I)
+# A source that is only a place ("Dallas, TX", "Socorro, NM"): the citation lost its
+# publisher, so there is nothing to type it by.
+_PLACE = re.compile(r"^[A-Z][\w .'-]*,\s*(?:[A-Z]{2}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)\.?$")
 
 
 def resource_type(e):
-    where = " ".join((e.get("container") or "", e.get("source") or ""))
+    title, source, container = e.get("title") or "", e.get("source") or "", e.get("container") or ""
+    where = " ".join((container, source))
     if _THESIS.search(where):
         return "publication-dissertation"
-    if _ABSTRACT.search(e.get("title") or "") or _ABSTRACT.search(where):
+    if _ABSTRACT.search(title) or _ABSTRACT.search(where):
         return "publication-conferencepaper"
-    if _MAP.search(e.get("title") or "") and not e.get("container"):
+    if _MAP.search(title) and not container:
         return "image-map"
-    if e.get("container"):
+    if _DATA.search(title) or "data repository" in source.lower():
+        return "dataset"
+    if container:
         return "publication-section"
-    if _REPORT.search(e.get("source") or ""):
+    # A whole guidebook or edited volume: "Geology of the Jemez Region II, Kues, Barry S.; ..., ed(s)"
+    if _BOOK.search(source):
+        return "publication-book"
+    if _REPORT.search(source) or _REPORT_NUMBER.match(e.get("volume") or ""):
         return "publication-report"
-    # Anything else with a source and numbers is a journal article ("Geosphere, v. 11, no. 2").
-    if e.get("source") and (e.get("volume") or e.get("issue") or e.get("pages")):
+    # Anything else with a source is a journal article ("Geosphere, v. 11, no. 2"; "Lithosphere").
+    if source and not _PLACE.match(source) and (e.get("volume") or e.get("issue") or e.get("pages")
+                                                 or "," not in source):
         return "publication-article"
     return "publication"
 
@@ -227,13 +241,33 @@ def harvest(args):
 
 # ---------------------------------------------------------------------------- import
 
-def find_citation(inv, key):
-    q = urllib.parse.quote(f'custom_fields.nmbgmr\\:bibliography.key:"{key}"')
-    status, payload = inv._call_retry("GET", f"/records?q={q}&size=1")
+def _search_one(inv, q):
+    status, payload = inv._call_retry("GET", f"/records?q={urllib.parse.quote(q)}&size=5")
     if status != 200:
-        raise sg.LookupFailed(f"search for citation {key} failed ({status}): {str(payload)[:200]}")
-    hits = payload["hits"]["hits"]
-    return hits[0] if hits else None
+        raise sg.LookupFailed(f"search failed ({status}): {str(payload)[:200]}")
+    return payload["hits"]["hits"]
+
+
+def find_citation(inv, e):
+    """The citation-only record for this citation: by its key, else by its exact citation
+    text. A parser fix can change a citation's title or venue and so its key; the citation
+    as GeoInfo prints it doesn't change, so --update still finds (and re-keys) the record
+    instead of creating a second one."""
+    hits = _search_one(inv, f'custom_fields.nmbgmr\\:bibliography.key:"{e["key"]}"')
+    if hits:
+        return hits[0]
+    citation = e.get("citation") or ""
+    if not citation:
+        return None
+    phrase = citation.replace("\\", "\\\\").replace('"', '\\"')
+    for h in _search_one(inv, f'custom_fields.nmbgmr\\:bibliography.citation:"{phrase}"'):
+        if ((h.get("custom_fields") or {}).get("nmbgmr:bibliography") or {}).get("citation") == citation:
+            return h
+    return None
+
+
+def _is_citation_only(hit):
+    return bool(((hit.get("custom_fields") or {}).get("nmbgmr:bibliography") or {}).get("key"))
 
 
 def import_file(args):
@@ -271,7 +305,9 @@ def import_file(args):
         try:
             if bib.is_bureau(e):
                 existing = inv.find_imported(e["url"], e["doi"] or None)
-                if existing:
+                # A citation-only record made for this Bureau publication on an earlier run
+                # carries the same URL: that is not a catalog record, so update it below.
+                if existing and not _is_citation_only(existing):
                     inv.add_to_communities(existing["id"], [COMMUNITY["slug"]])
                     counts["filed"] += 1
                     print(f"{label}: catalog record {existing['id']}")
@@ -282,7 +318,7 @@ def import_file(args):
                 counts["no year"] += 1
                 print(f"{label}: no year, skipped")
                 continue
-            existing = find_citation(inv, e["key"])
+            existing = find_citation(inv, e)
             if existing and args.update:
                 inv.update_metadata(existing, record)
                 counts["updated"] += 1

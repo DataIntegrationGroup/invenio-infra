@@ -64,6 +64,22 @@ def test_resource_types():
     assert sb.resource_type(entry(source="U.S. Geological Survey, Data Series", issue="963")) == "publication-report"
     assert sb.resource_type(entry(source="Society of Exploration Geophysicists, Expanded Abstracts", pages="1-5")) \
         == "publication-conferencepaper"
+    # from the live records left generic
+    assert sb.resource_type(entry(source="Geosphere")) == "publication-article"
+    assert sb.resource_type(entry(source="New Mexico Earth Matters", volume="21", issue="1")) == "publication-article"
+    assert sb.resource_type(entry(source="New Mexico Geological Society, Guidebook, 62nd Field Conference",
+                                  pages="1-418")) == "publication-book"
+    assert sb.resource_type(entry(source="Kues, Barry S.; Kelley, Shari A., ed(s)")) == "publication-book"
+    assert sb.resource_type(entry(volume="TR-376", pages="52")) == "publication-report"
+    assert sb.resource_type(entry(source="New Mexico State Highway Department, Materials Laboratory Bulletin")) \
+        == "publication-report"
+    assert sb.resource_type(entry(title="Digital data for three-dimensional geologic framework model")) == "dataset"
+    assert sb.resource_type(entry(title="Data for: Horne et al. (2021)",
+                                  source="Texas Data Repository, Bureau of Economic Geology")) == "dataset"
+    assert sb.resource_type(entry(source="Dallas, TX", pages="1-251")) == "publication"  # only a place: can't tell
+    assert sb.resource_type(entry(source="Las Cruces, New Mexico")) == "publication"
+    assert sb.resource_type(entry(source="American Geophysical Union (EOS), Transactions", volume="63")) \
+        == "publication-article"
 
 
 def test_no_authors_no_year():
@@ -100,3 +116,32 @@ def test_small_year_is_one_search(monkeypatch):
     monkeypatch.setattr(sb, "_search_all", lambda log, **q: (21, [entry()]))
     rows, note = sb.harvest_year(1900, log=lambda *_: None)
     assert len(rows) == 1 and note is None
+
+
+class FakeInvenio:
+    """Answers the importer's searches from a list of records."""
+
+    def __init__(self, records):
+        self.records = records
+
+    def _call_retry(self, method, path, **kw):
+        import urllib.parse as up
+        q = up.unquote(up.urlparse(path).query.split("q=", 1)[1].split("&size")[0])
+        if "bibliography.key:" in q:
+            key = q.split(':"', 1)[1].rstrip('"')
+            hits = [r for r in self.records if r["custom_fields"]["nmbgmr:bibliography"]["key"] == key]
+        else:
+            hits = list(self.records)  # a phrase search: the caller checks the exact text
+        return 200, {"hits": {"hits": hits}}
+
+
+def test_find_citation_by_key_then_by_exact_citation():
+    e = entry()
+    rec = {"id": "aaaaa-11111", "custom_fields": {"nmbgmr:bibliography": {"key": "0" * 16, "citation": e["citation"]}}}
+    other = {"id": "bbbbb-22222", "custom_fields": {"nmbgmr:bibliography": {"key": "1" * 16, "citation": "other"}}}
+    inv = FakeInvenio([other, rec])
+    assert sb.find_citation(inv, e)["id"] == "aaaaa-11111"  # key changed (parser fix): found by its text
+    assert sb.find_citation(inv, {**e, "citation": "not imported"}) is None
+    rec["custom_fields"]["nmbgmr:bibliography"]["key"] = e["key"]
+    assert sb.find_citation(inv, e)["id"] == "aaaaa-11111"
+    assert sb._is_citation_only(rec) and not sb._is_citation_only({"custom_fields": {}})

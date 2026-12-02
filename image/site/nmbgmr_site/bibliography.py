@@ -62,6 +62,10 @@ _ISSN = re.compile(r"ISSN:\s*(\d{4}-\d{3}[\dXx])")
 _VOL = re.compile(r"(?:^|,)\s*v\.\s*([^,]+?)\s*(?=,|$)")
 _NO = re.compile(r"(?:^|,)\s*no\.\s*([^,]+?)\s*(?=,|$)")
 _PP = re.compile(r"(?:^|,)\s*pp\.\s*(.+?)\s*\.?\s*$")
+# A field that names a publisher rather than a place or a piece of a title.
+_ORG = re.compile(r"\b(?:Society|Association|Survey|Union|Institute|University|College|Department|Bureau|"
+                  r"Agency|Press|Commission|Laboratory|Office|Service|Council|Academy|Foundation|"
+                  r"Federation|Center|Centre|Museum|Company|Corporation|Inc|Ltd|Publishing|Publishers)\b")
 # Where a thesis citation's degree starts: ", M.S. thesis", ", Ph.D. dissertation", ", Master's thesis"
 _THESIS_AT = re.compile(r",\s*(?:(?:M\.?\s?S|M\.?\s?A|Ph\.?\s?D|B\.?\s?S|Master'?s|Doctoral|Senior|Honors)\.?\s+)?"
                         r"(?:thesis|dissertation)\b", re.I)
@@ -174,8 +178,13 @@ def parse_row(left, right=""):
             # school and place are the source, however many commas they take.
             title, source = plain[: thesis.start()], plain[thesis.start():].lstrip(" ,")
         else:
+            # The last field is the journal or series; the one before it is a publisher only
+            # when it names an organization ("American Association Petroleum Geologists,
+            # Bulletin"). Otherwise it is the end of the title ("..., New Mexico, Geosphere").
             parts = [p.strip() for p in plain.split(",")]
-            keep = len(parts) - 2 if len(parts) >= 3 else max(1, len(parts) - 1)
+            keep = max(1, len(parts) - 1)
+            if len(parts) >= 3 and _ORG.search(parts[-2]):
+                keep = len(parts) - 2
             title, source = ", ".join(parts[:keep]), ", ".join(parts[keep:])
     else:
         rest = rest.strip()
