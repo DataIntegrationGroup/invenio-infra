@@ -466,7 +466,11 @@ def dedupe(args):
     for i, h in enumerate(records, 1):
         if i % 200 == 0:
             print(f"  checked {i} against the catalog", flush=True)
-        c = _catalog_match(inv, h)
+        try:
+            c = _catalog_match(inv, h)
+        except sg.LookupFailed as e:  # a title the search can't take: leave the record as it is
+            print(f"  ! catalog check of {h['id']} failed, skipped: {str(e)[:120]}")
+            continue
         if c:
             catalog[_record_work_key(h)] = c
     plan = plan_dedupe(records, catalog)

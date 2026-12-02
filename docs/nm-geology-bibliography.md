@@ -126,6 +126,22 @@ The import creates the community **Bibliography of New Mexico Geology**
 Re-running is safe: citations are matched on `nmbgmr:bibliography.key`, and `--update`
 refreshes existing ones in place.
 
+### One record per work
+
+GeoInfo lists an abstract once for each place it was printed: the NMGS spring meeting
+volume (with a DOI), then that year's *New Mexico Geology*; Mineral Symposium abstracts
+likewise. Those are separate citations (different `key`s) of one work. The import groups
+them by `work_key` (first author, year, title) and makes one record, from the printing with a
+DOI (or the catalog record, if one printing is a Bureau publication); the others are listed
+on it under "Also printed in:", with their DOIs and links.
+
+`seed_bibliography.py dedupe` cleans up what earlier imports made: citation-only records of
+the same work are merged into the one with a DOI (else the oldest), and those duplicating a
+catalog record are removed, each with a "duplicate" tombstone pointing at the kept record.
+Records merge only when their kinds are compatible, so a talk and a magazine article that
+share a title and author ("Critical Minerals in New Mexico", 2023) stay two records. Run it
+with `--dry-run` first: it lists every record it would keep and remove.
+
 ### `nmbgmr:bibliography`
 
 An object custom field (`BibliographyCF` in `image/invenio.cfg`) with these keys: `key`,
