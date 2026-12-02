@@ -164,9 +164,11 @@ def test_other_printings_listed_on_the_record():
     assert "additional_descriptions" not in sb.to_invenio(e)["metadata"]
 
 
-def _rec(rid, created, title="Nogal Canyon caldera", family="Kelley", year="2012", ids=()):
+def _rec(rid, created, title="Nogal Canyon caldera", family="Kelley", year="2012", ids=(),
+         rtype="publication-conferencepaper"):
     return {"id": rid, "created": created,
             "metadata": {"title": title, "publication_date": year, "identifiers": list(ids),
+                         "resource_type": {"id": rtype},
                          "creators": [{"person_or_org": {"family_name": family, "name": f"{family}, S."}}]},
             "custom_fields": {"nmbgmr:bibliography": {"key": rid, "citation": rid}}}
 
@@ -176,8 +178,28 @@ def test_plan_dedupe():
     b_ = _rec("bbbbb-00002", "2026-12-02", ids=[{"identifier": "10.56577/x", "scheme": "doi"}])
     c = _rec("ccccc-00003", "2026-12-03", title="Blasting machines")
     solo = _rec("ddddd-00004", "2026-12-03", title="Only once")
-    catalog = {"id": "cmny5-zx652"}
+    catalog = {"id": "cmny5-zx652", "metadata": {"resource_type": {"id": "publication-conferencepaper"}}}
     plan = sb.plan_dedupe([a, b_, c, solo], {sb._record_work_key(c): catalog})
     by_keep = {k["id"]: ([x["id"] for x in xs], why) for k, xs, why in plan}
     assert by_keep == {"bbbbb-00002": (["aaaaa-00001"], "printing"),  # the one with a DOI is kept
                        "cmny5-zx652": (["ccccc-00003"], "catalog")}
+
+
+def test_same_title_different_kind_is_two_works():
+    """Live: a 2023 spring-meeting talk and the Earth Matters issue, both "Critical Minerals
+    in New Mexico" by McLemore."""
+    talk = _rec("aaaaa-00001", "2026-12-01", title="Critical Minerals in New Mexico", family="McLemore", year="2023")
+    article = _rec("bbbbb-00002", "2026-12-02", title="Critical Minerals in New Mexico", family="McLemore",
+                   year="2023", rtype="publication-article")
+    issue = {"id": "rcwd6-1m885", "metadata": {"resource_type": {"id": "publication-article"}}}
+    generic = _rec("ccccc-00003", "2026-12-03", title="Critical Minerals in New Mexico", family="McLemore",
+                   year="2023", rtype="publication")
+    plan = sb.plan_dedupe([talk, article, generic], {sb._record_work_key(talk): issue})
+    assert [(k["id"], [x["id"] for x in xs]) for k, xs, _ in plan] == [("rcwd6-1m885", ["bbbbb-00002", "ccccc-00003"])]
+
+
+def test_compatible_kinds():
+    assert sb.compatible("publication-section", "publication-conferencepaper")  # proceedings paper
+    assert sb.compatible("publication", "publication-dissertation")
+    assert not sb.compatible("publication-dissertation", "publication-conferencepaper")
+    assert not sb.compatible("publication-article", "publication-conferencepaper")

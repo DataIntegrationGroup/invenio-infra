@@ -399,19 +399,46 @@ def _rank(h):
     return (not any(i.get("scheme") == "doi" for i in ids), not ids, h["created"])
 
 
+def _type(h):
+    return ((h.get("metadata") or {}).get("resource_type") or {}).get("id")
+
+
+_SAME_KIND = {frozenset({"publication-section", "publication-conferencepaper"})}  # a proceedings paper
+
+
+def compatible(a, b):
+    """Whether two records' types allow them to be one work. A generic "publication" says
+    nothing, and a proceedings paper parses as either a section or a conference paper;
+    otherwise the kinds must agree: a thesis and the talk on it, or a magazine article and
+    an abstract with its title, are two works."""
+    return a == b or "publication" in (a, b) or frozenset({a, b}) in _SAME_KIND
+
+
 def plan_dedupe(citation_only, catalog_by_work):
     """[(keep, [extra, ...], reason)]: citation-only records that are the same work as a
-    catalog record (keep = the catalog record) or as each other (keep = _rank's first)."""
+    catalog record (keep = the catalog record) or as each other (keep = _rank's first).
+
+    The same work means the same first author, year and title (work_key) and compatible
+    types: "Critical Minerals in New Mexico" (McLemore, 2023) is both an NMGS talk and an
+    Earth Matters issue."""
     groups = {}
     for h in citation_only:
         groups.setdefault(_record_work_key(h), []).append(h)
     plan = []
     for wk, hits in groups.items():
-        if wk in catalog_by_work:
-            plan.append((catalog_by_work[wk], hits, "catalog"))
-        elif len(hits) > 1:
-            hits = sorted(hits, key=_rank)
-            plan.append((hits[0], hits[1:], "printing"))
+        catalog = catalog_by_work.get(wk)
+        if catalog:
+            same = [h for h in hits if compatible(_type(h), _type(catalog))]
+            if same:
+                plan.append((catalog, same, "catalog"))
+            hits = [h for h in hits if h not in same]
+        hits = sorted(hits, key=_rank)
+        while len(hits) > 1:
+            keep, rest = hits[0], hits[1:]
+            same = [h for h in rest if compatible(_type(h), _type(keep))]
+            if same:
+                plan.append((keep, same, "printing"))
+            hits = [h for h in rest if h not in same]
     return plan
 
 
