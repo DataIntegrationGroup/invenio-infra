@@ -38,6 +38,7 @@ harvest reports each such year; a complete copy needs an export of GeoInfo's dat
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -127,9 +128,19 @@ def _person(family, given, role=None):
     return p
 
 
-def to_invenio(e, today=None):
+def also_printed(citations):
+    """The record's note on a work's other printings (an "other" additional description)."""
+    items = "".join(f"<li>{html.escape(c)}</li>" for c in citations if c)
+    return {"type": {"id": "other"}, "description": f"<p>{ALSO_PRINTED}</p><ul>{items}</ul>"}
+
+
+ALSO_PRINTED = "Also printed in:"
+
+
+def to_invenio(e, today=None, others=()):
     """A citation-only record for a bibliography entry, or None for one without a year
-    (InvenioRDM needs a publication date)."""
+    (InvenioRDM needs a publication date). ``others``: other printings of the same work
+    (bibliography.group_printings), listed on the record with their DOIs and links."""
     if not e.get("year"):
         return None
     creators = [_person(f, g) for f, g in e.get("creators") or [] if f]
@@ -155,11 +166,17 @@ def to_invenio(e, today=None):
         identifiers.append({"identifier": e["url"], "scheme": "url"})
     if e.get("isbn") and sg.valid_isbn(e["isbn"]):
         identifiers.append({"identifier": e["isbn"], "scheme": "isbn"})
+    for o in others:
+        for value, scheme in ((o.get("doi"), "doi"), (o.get("url"), "url")):
+            if value and {"identifier": value, "scheme": scheme} not in identifiers:
+                identifiers.append({"identifier": value, "scheme": scheme})
     if identifiers:
         meta["identifiers"] = identifiers
     editors = [_person(f, g, "editor") for f, g in bib.split_authors(e.get("editors")) if f]
     if editors:
         meta["contributors"] = editors
+    if others:
+        meta["additional_descriptions"] = [also_printed(o.get("citation") for o in others)]
 
     record_bib = {k: e.get(k) for k in ("key", "citation", "container", "editors", "source", "volume",
                                         "issue", "pages", "in_gic", "abstract_url", "purchase_url")}
@@ -295,6 +312,9 @@ def import_file(args):
             kinds[kind] = kinds.get(kind, 0) + 1
         for k, n in sorted(kinds.items(), key=lambda kv: -kv[1]):
             print(f"  {n:6d}  {k}")
+        groups = bib.group_printings(entries)
+        print(f"{len(groups)} works: {len(entries) - len(groups)} citations are another printing of a work "
+              "and go on its record")
         sample = next((to_invenio(e) for e in entries if not bib.is_bureau(e) and to_invenio(e)), None)
         if sample:
             print(json.dumps(sample, indent=2, ensure_ascii=False))
@@ -306,32 +326,55 @@ def import_file(args):
     inv = sg.Invenio(base, token, fulltext=False)
     inv.check()
     print("community:", inv.ensure_community(COMMUNITY))
-    counts = {"filed": 0, "created": 0, "updated": 0, "exists": 0, "no year": 0, "failed": 0, "not in catalog": 0}
-    for i, e in enumerate(entries, 1):
-        label = f"[{i}/{len(entries)}] {e['year']} {e['title'][:70]}"
+    counts = {"filed": 0, "created": 0, "updated": 0, "exists": 0, "no year": 0, "failed": 0,
+              "not in catalog": 0, "printings merged": 0, "duplicates left": 0}
+    groups = bib.group_printings(entries)
+    for i, group in enumerate(groups, 1):
+        e, others = group[0], group[1:]
+        label = f"[{i}/{len(groups)}] {e['year']} {e['title'][:70]}" + (f" (+{len(others)} printing)" if others else "")
+        counts["printings merged"] += len(others)
         try:
-            if bib.is_bureau(e):
-                existing = inv.find_imported(e["url"], e["doi"] or None)
-                # A citation-only record made for this Bureau publication on an earlier run
-                # carries the same URL: that is not a catalog record, so update it below.
-                if existing and not _is_citation_only(existing):
-                    inv.add_to_communities(existing["id"], [COMMUNITY["slug"]])
-                    counts["filed"] += 1
-                    print(f"{label}: catalog record {existing['id']}")
-                    continue
+            catalog = None
+            for b in (x for x in group if bib.is_bureau(x)):
+                found = inv.find_imported(b["url"], b["doi"] or None)
+                # A citation-only record made on an earlier run carries the same URL: that
+                # is not a catalog record.
+                if found and not _is_citation_only(found):
+                    catalog = found
+                    break
+            # Citation-only records already made for any printing of this work.
+            made = {}
+            for x in group:
+                h = find_citation(inv, x)
+                if h:
+                    made.setdefault(h["id"], h)
+            if catalog:
+                inv.add_to_communities(catalog["id"], [COMMUNITY["slug"]])
+                counts["filed"] += 1
+                print(f"{label}: catalog record {catalog['id']}")
+                extra = list(made.values())
+                if extra:
+                    counts["duplicates left"] += len(extra)
+                    print(f"    citation-only copies of it: {', '.join(made)} (scripts/seed_bibliography.py dedupe)")
+                continue
+            if any(bib.is_bureau(x) for x in group):
                 counts["not in catalog"] += 1  # a Bureau publication not imported yet: cite it
-            record = to_invenio(e)
+            record = to_invenio(e, others=others)
             if record is None:
                 counts["no year"] += 1
                 print(f"{label}: no year, skipped")
                 continue
-            existing = find_citation(inv, e)
-            if existing and args.update:
-                inv.update_metadata(existing, record)
-                counts["updated"] += 1
-                print(f"{label}: updated {existing['id']}")
-            elif existing:
-                counts["exists"] += 1
+            if made:
+                keep = sorted(made.values(), key=lambda h: h["created"])[0]
+                if len(made) > 1:
+                    counts["duplicates left"] += len(made) - 1
+                    print(f"    printings imported separately: {', '.join(made)} (scripts/seed_bibliography.py dedupe)")
+                if args.update:
+                    inv.update_metadata(keep, record)
+                    counts["updated"] += 1
+                    print(f"{label}: updated {keep['id']}")
+                else:
+                    counts["exists"] += 1
             else:
                 rid, _ = inv.create(record, [])
                 inv.add_to_communities(rid, [COMMUNITY["slug"]])
@@ -341,6 +384,105 @@ def import_file(args):
             counts["failed"] += 1
             print(f"{label}: ! {ex}")
     print("\n" + ", ".join(f"{k}: {v}" for k, v in counts.items()))
+
+
+def _record_work_key(h):
+    md = h.get("metadata") or {}
+    first = ((md.get("creators") or [{}])[0].get("person_or_org") or {})
+    family = first.get("family_name") or (first.get("name") or "").split(",")[0]
+    return bib.work_key_of(family, md.get("publication_date"), md.get("title"))
+
+
+def _rank(h):
+    """Which citation-only record of a work to keep: one with a DOI, a link, then the oldest."""
+    ids = (h.get("metadata") or {}).get("identifiers") or []
+    return (not any(i.get("scheme") == "doi" for i in ids), not ids, h["created"])
+
+
+def plan_dedupe(citation_only, catalog_by_work):
+    """[(keep, [extra, ...], reason)]: citation-only records that are the same work as a
+    catalog record (keep = the catalog record) or as each other (keep = _rank's first)."""
+    groups = {}
+    for h in citation_only:
+        groups.setdefault(_record_work_key(h), []).append(h)
+    plan = []
+    for wk, hits in groups.items():
+        if wk in catalog_by_work:
+            plan.append((catalog_by_work[wk], hits, "catalog"))
+        elif len(hits) > 1:
+            hits = sorted(hits, key=_rank)
+            plan.append((hits[0], hits[1:], "printing"))
+    return plan
+
+
+def _catalog_match(inv, h):
+    """A catalog record (not citation-only) of the same work as citation-only record h."""
+    title = (h["metadata"].get("title") or "").replace("\\", "\\\\").replace('"', '\\"')
+    q = f'metadata.title:"{title}" AND NOT _exists_:custom_fields.nmbgmr\\:bibliography.key'
+    for c in _search_one(inv, q):
+        if _record_work_key(c) == _record_work_key(h):
+            return c
+    return None
+
+
+def dedupe(args):
+    """Merge citation-only records that are the same work (printings of one abstract), and
+    remove those duplicating a catalog record: the kept record lists the other printings,
+    the others are deleted with a tombstone (removal reason "duplicate") pointing at it."""
+    base, token = sg.os.environ.get("INVENIO_URL"), sg.os.environ.get("INVENIO_TOKEN")
+    if not base or not (token or args.dry_run):
+        sys.exit("set INVENIO_URL and INVENIO_TOKEN in .env or the environment")
+    inv = sg.Invenio(base, token, fulltext=False)
+    records = inv.search_all("_exists_:custom_fields.nmbgmr\\:bibliography.key")
+    print(f"{len(records)} citation-only records")
+    catalog = {}
+    for i, h in enumerate(records, 1):
+        if i % 200 == 0:
+            print(f"  checked {i} against the catalog", flush=True)
+        c = _catalog_match(inv, h)
+        if c:
+            catalog[_record_work_key(h)] = c
+    plan = plan_dedupe(records, catalog)
+    extra = sum(len(x) for _, x, _ in plan)
+    print(f"{len(plan)} works with duplicates: {extra} records to remove "
+          f"({sum(len(x) for _, x, r in plan if r == 'catalog')} duplicating a catalog record)")
+    removed = 0
+    for keep, extras, reason in plan:
+        print(f"keep {keep['id']}  {keep['metadata']['title'][:70]}")
+        for x in extras:
+            print(f"    remove {x['id']}  {(x['custom_fields']['nmbgmr:bibliography'].get('citation') or '')[:110]}")
+        if args.dry_run:
+            continue
+        if reason == "printing":
+            cites = [(x["custom_fields"]["nmbgmr:bibliography"].get("citation")) for x in extras]
+            ids = [i for x in extras for i in (x["metadata"].get("identifiers") or [])]
+
+            def mutate(draft, cites=cites, ids=ids):
+                md = draft["metadata"]
+                descs = [d for d in md.get("additional_descriptions") or []
+                         if ALSO_PRINTED not in (d.get("description") or "")]
+                old = re.findall(r"<li>(.*?)</li>", next((d["description"] for d in md.get("additional_descriptions") or []
+                                                          if ALSO_PRINTED in (d.get("description") or "")), ""))
+                md["additional_descriptions"] = descs + [also_printed(
+                    list(dict.fromkeys([html.unescape(c) for c in old] + [c for c in cites if c])))]
+                have = md.get("identifiers") or []
+                md["identifiers"] = have + [i for i in ids if i not in have]
+
+            ok, msg = inv._edit_in_place(keep["id"], mutate)
+            if not ok:
+                print(f"    ! could not add the printings to {keep['id']}: {msg}; nothing removed")
+                continue
+        for x in extras:
+            st, p = inv.call("DELETE", f"/records/{x['id']}/delete", body={
+                "removal_reason": {"id": "duplicate"},
+                "note": f"Same work as {keep['id']} (Bibliography of New Mexico Geology).",
+                "is_visible": True,
+            })
+            if st in (200, 202, 204):
+                removed += 1
+            else:
+                print(f"    ! delete {x['id']} failed ({st}): {str(p)[:200]}")
+    print(f"\n{'would remove' if args.dry_run else 'removed'} {extra if args.dry_run else removed} records")
 
 
 def main(argv=None):
@@ -362,9 +504,13 @@ def main(argv=None):
     i.add_argument("--dry-run", action="store_true", help="count and show a sample record; write nothing")
     i.add_argument("--update", action="store_true", help="refresh citation-only records imported earlier")
     i.add_argument("--limit", type=int, default=0, help="only the first N citations")
+    d = sub.add_parser("dedupe", help="merge citation-only records of the same work; remove copies of catalog records")
+    d.add_argument("--dry-run", action="store_true", help="list what would be merged and removed; change nothing")
     args = ap.parse_args(argv)
     if args.command == "harvest":
         harvest(args)
+    elif args.command == "dedupe":
+        dedupe(args)
     else:
         import_file(args)
 

@@ -235,3 +235,27 @@ def test_place_in_a_title_is_not_a_publisher():
     assert e["source"] == "Water Resources Research"
     e = b.parse_row("<strong>Kelley, S.</strong>, 2011, Provenance evidence, northern New Mexico, Geosphere, v. 7, pp. 1175-1193.")
     assert (e["title"], e["source"]) == ("Provenance evidence, northern New Mexico", "Geosphere")
+
+
+def _printing(citation, venue, doi="", url=""):
+    e = {"creators": [("Kelley", "Shari A.")], "authors": "Kelley, Shari A.", "year": "2012",
+         "title": "Nogal Canyon caldera, southern San Mateo Mountains", "container": venue, "source": "",
+         "volume": "", "pages": "", "doi": doi, "url": url, "abstract_url": "", "citation": citation}
+    e["key"] = b.entry_key(e)
+    return e
+
+
+def test_printings_of_one_work_group_together():
+    nmg = _printing("in NMG", "New Mexico Geological Society, 2012 Annual Spring Meeting, New Mexico Geology")
+    sm = _printing("in proceedings", "2012 New Mexico Geological Society Annual Spring Meeting",
+                   doi="10.56577/SM-2012.166")
+    other = {**_printing("x", "y"), "title": "Another abstract"}
+    other["key"] = b.entry_key(other)
+    assert nmg["key"] != sm["key"] and b.work_key(nmg) == b.work_key(sm)
+    groups = b.group_printings([nmg, other, sm])
+    assert groups == [[sm, nmg], [other]]  # the printing with the DOI stands for the work
+    bureau = _printing("bureau", "Mineral Symposium", doi="10.58799/NMMS-2012.461")
+    assert b.group_printings([sm, bureau])[0][0] is bureau  # a Bureau printing wins: the catalog has it
+    assert b.pick_entries([nmg, sm], "Kelley, Shari A.") == [sm]
+    # catalog titles carry the series: "Title (Bulletin 160)"
+    assert b.work_key_of("Kelley", "2012-05-01", sm["title"] + " (Bulletin 160)") == b.work_key(sm)

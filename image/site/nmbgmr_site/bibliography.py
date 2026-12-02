@@ -339,6 +339,37 @@ def entry_key(entry):
     return hashlib.sha1(basis.encode()).hexdigest()[:16]
 
 
+_SERIES_SUFFIX = re.compile(r"\s*\([^()]*\d[^()]*\)\s*$")  # "Title (Bulletin 29)" on catalog records
+
+
+def work_key_of(family, year, title):
+    """The work a citation is a printing of: first author's family name, year and title.
+    The bibliography lists one abstract once per place it was printed (the NMGS spring
+    meeting volume, then New Mexico Geology); those share a work key, not an entry_key."""
+    basis = "|".join((fold(family or ""), (year or "")[:4], norm_title(_SERIES_SUFFIX.sub("", title or ""))[:160]))
+    return hashlib.sha1(basis.encode()).hexdigest()[:16]
+
+
+def work_key(entry):
+    first = (entry.get("creators") or [("", "")])[0][0]
+    return work_key_of(first, entry.get("year"), entry.get("title"))
+
+
+def _printing_rank(e):
+    """Which printing of a work stands for it: a Bureau publication (the catalog has it),
+    then one with a DOI, a title link, an abstract link."""
+    return (is_bureau(e), bool(e.get("doi")), bool(e.get("url")), bool(e.get("abstract_url")))
+
+
+def group_printings(entries):
+    """[[primary, other printings...], ...]: the entries grouped by work_key, the best
+    printing first (_printing_rank), groups in first-seen order."""
+    groups = {}
+    for e in entries:
+        groups.setdefault(work_key(e), []).append(e)
+    return [sorted(g, key=_printing_rank, reverse=True) for g in groups.values()]
+
+
 def link(entry):
     """The best link for a citation: its DOI, else its title link (GeoInfo, NMGS or the
     publisher), else its abstract on GeoInfo, else None."""
@@ -368,8 +399,10 @@ def best_copies(rows):
 
 
 def pick_entries(rows, name):
-    """The citations naming ``name``, one per entry_key (best_copies)."""
-    return best_copies(e for e in rows if any(author_matches(p, name) for p in e["creators"]))
+    """The citations naming ``name``, one per work: repeated entries (best_copies) and
+    printings of the same work (group_printings) count once."""
+    named = best_copies(e for e in rows if any(author_matches(p, name) for p in e["creators"]))
+    return [g[0] for g in group_printings(named)]
 
 
 def not_held(entries, held):

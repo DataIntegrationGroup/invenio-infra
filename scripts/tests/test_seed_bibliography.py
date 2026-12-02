@@ -150,3 +150,34 @@ def test_find_citation_by_key_then_by_exact_citation():
     rec["custom_fields"]["nmbgmr:bibliography"]["key"] = e["key"]
     assert sb.find_citation(inv, e)["id"] == "aaaaa-11111"
     assert sb._is_citation_only(rec) and not sb._is_citation_only({"custom_fields": {}})
+
+
+def test_other_printings_listed_on_the_record():
+    e = entry(doi="10.56577/SM-2012.166")
+    other = entry(citation="Kelley, 2012, ..., New Mexico Geology, v. 34 <2>", doi="",
+                  url="https://geoinfo.nmt.edu/x")
+    md = sb.to_invenio(e, others=[other])["metadata"]
+    note = md["additional_descriptions"][0]
+    assert note["type"] == {"id": "other"} and sb.ALSO_PRINTED in note["description"]
+    assert "v. 34 &lt;2&gt;" in note["description"]  # escaped
+    assert {"identifier": "https://geoinfo.nmt.edu/x", "scheme": "url"} in md["identifiers"]
+    assert "additional_descriptions" not in sb.to_invenio(e)["metadata"]
+
+
+def _rec(rid, created, title="Nogal Canyon caldera", family="Kelley", year="2012", ids=()):
+    return {"id": rid, "created": created,
+            "metadata": {"title": title, "publication_date": year, "identifiers": list(ids),
+                         "creators": [{"person_or_org": {"family_name": family, "name": f"{family}, S."}}]},
+            "custom_fields": {"nmbgmr:bibliography": {"key": rid, "citation": rid}}}
+
+
+def test_plan_dedupe():
+    a = _rec("aaaaa-00001", "2026-12-01")
+    b_ = _rec("bbbbb-00002", "2026-12-02", ids=[{"identifier": "10.56577/x", "scheme": "doi"}])
+    c = _rec("ccccc-00003", "2026-12-03", title="Blasting machines")
+    solo = _rec("ddddd-00004", "2026-12-03", title="Only once")
+    catalog = {"id": "cmny5-zx652"}
+    plan = sb.plan_dedupe([a, b_, c, solo], {sb._record_work_key(c): catalog})
+    by_keep = {k["id"]: ([x["id"] for x in xs], why) for k, xs, why in plan}
+    assert by_keep == {"bbbbb-00002": (["aaaaa-00001"], "printing"),  # the one with a DOI is kept
+                       "cmny5-zx652": (["ccccc-00003"], "catalog")}
