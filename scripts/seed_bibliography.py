@@ -442,6 +442,45 @@ def plan_dedupe(citation_only, catalog_by_work):
     return plan
 
 
+def _printed_in(h):
+    """The citations listed in a record's "Also printed in:" note."""
+    for d in (h.get("metadata") or {}).get("additional_descriptions") or []:
+        if ALSO_PRINTED in (d.get("description") or ""):
+            return [html.unescape(c) for c in re.findall(r"<li>(.*?)</li>", d["description"], re.S)]
+    return []
+
+
+def plan_listed(citation_only, planned=()):
+    """[(keep, [extra, ...], "listed")]: records with the same citation as another, or whose
+    exact citation another record already lists under "Also printed in:". The import grouped them as one work; a later title fix
+    can make their titles differ, so work_key no longer pairs them, but the citation as
+    GeoInfo prints it is the same. ``planned``: ids already in another plan."""
+    by_citation = {}
+    for h in citation_only:
+        c = ((h.get("custom_fields") or {}).get("nmbgmr:bibliography") or {}).get("citation")
+        if c:
+            by_citation.setdefault(c, []).append(h)
+    taken, plan = set(planned), []
+    # The same citation on two records (one created twice): keep the one that lists other
+    # printings, else _rank's first. The types can differ if only one was retyped since.
+    for c, hits in by_citation.items():
+        hits = [h for h in hits if h["id"] not in taken]
+        if len(hits) > 1:
+            hits = sorted(hits, key=lambda h: (not _printed_in(h), _rank(h)))
+            plan.append((hits[0], hits[1:], "listed"))
+            taken.update(h["id"] for h in hits)
+    for keep in citation_only:
+        if keep["id"] in taken:
+            continue
+        extras = [x for c in _printed_in(keep) for x in by_citation.get(c, [])
+                  if x["id"] != keep["id"] and x["id"] not in taken]
+        if extras:
+            plan.append((keep, extras, "listed"))
+            taken.update(x["id"] for x in extras)
+            taken.add(keep["id"])
+    return plan
+
+
 def _catalog_match(inv, h):
     """A catalog record (not citation-only) of the same work as citation-only record h."""
     title = (h["metadata"].get("title") or "").replace("\\", "\\\\").replace('"', '\\"')
@@ -474,6 +513,8 @@ def dedupe(args):
         if c:
             catalog[_record_work_key(h)] = c
     plan = plan_dedupe(records, catalog)
+    planned = {h["id"] for k, xs, _ in plan for h in [k, *xs]}
+    plan += plan_listed(records, planned)
     extra = sum(len(x) for _, x, _ in plan)
     print(f"{len(plan)} works with duplicates: {extra} records to remove "
           f"({sum(len(x) for _, x, r in plan if r == 'catalog')} duplicating a catalog record)")
@@ -484,7 +525,7 @@ def dedupe(args):
             print(f"    remove {x['id']}  {(x['custom_fields']['nmbgmr:bibliography'].get('citation') or '')[:110]}")
         if args.dry_run:
             continue
-        if reason == "printing":
+        if reason == "printing":  # "listed": the kept record names them already
             cites = [(x["custom_fields"]["nmbgmr:bibliography"].get("citation")) for x in extras]
             ids = [i for x in extras for i in (x["metadata"].get("identifiers") or [])]
 

@@ -203,3 +203,28 @@ def test_compatible_kinds():
     assert sb.compatible("publication", "publication-dissertation")
     assert not sb.compatible("publication-dissertation", "publication-conferencepaper")
     assert not sb.compatible("publication-article", "publication-conferencepaper")
+
+
+def test_listed_printing_found_by_exact_citation():
+    """Live: after a title fix, "..., Little Hatchet Mountains, southwestern New Mexico, USA"
+    and its other printing ended "...New Mexico"; the kept record still lists it."""
+    keep = _rec("az8dk-hkw36", "2026-12-01", title="Timing, New Mexico, USA", rtype="publication-article")
+    keep["metadata"]["additional_descriptions"] = [sb.also_printed(["Clinkscales, 2015, Timing &amp; more"])]
+    copy = _rec("d4cjd-ran35", "2026-12-02", title="Timing, New Mexico", rtype="publication-article")
+    copy["custom_fields"]["nmbgmr:bibliography"]["citation"] = "Clinkscales, 2015, Timing &amp; more"
+    other = _rec("zzzzz-99999", "2026-12-02", title="Unrelated")
+    assert sb.plan_dedupe([keep, copy, other], {}) == []  # titles differ: work_key misses it
+    plan = sb.plan_listed([keep, copy, other])
+    assert [(k["id"], [x["id"] for x in xs], r) for k, xs, r in plan] == [("az8dk-hkw36", ["d4cjd-ran35"], "listed")]
+    assert sb.plan_listed([keep, copy], planned={"d4cjd-ran35"}) == []
+
+
+def test_same_citation_twice_is_a_duplicate_whatever_the_types():
+    """Live: a chapter created twice (same key and citation), one copy later retyped a book."""
+    a = _rec("c2f5c-63s94", "2026-12-01T23:55:01", rtype="publication-article")
+    b = _rec("qg0n5-68a14", "2026-12-01T23:55:09", rtype="publication-book")
+    for r in (a, b):
+        r["custom_fields"]["nmbgmr:bibliography"]["citation"] = "Goff, Fraser; Goff, Cathy, 2017, ..."
+    b["metadata"]["additional_descriptions"] = [sb.also_printed(["the NMGS printing"])]
+    plan = sb.plan_listed([a, b])
+    assert [(k["id"], [x["id"] for x in xs]) for k, xs, _ in plan] == [("qg0n5-68a14", ["c2f5c-63s94"])]
