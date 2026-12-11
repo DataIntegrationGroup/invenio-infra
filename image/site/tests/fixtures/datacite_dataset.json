@@ -1,0 +1,62 @@
+{
+  "data": {
+    "id": "10.5066/p9example",
+    "type": "dois",
+    "attributes": {
+      "doi": "10.5066/p9example",
+      "identifiers": [],
+      "creators": [
+        {"name": "Mesa, Alex R.", "nameType": "Personal", "givenName": "Alex R.", "familyName": "Mesa",
+         "affiliation": [{"name": "New Mexico Bureau of Geology and Mineral Resources"}],
+         "nameIdentifiers": [{"nameIdentifier": "https://orcid.org/0000-0002-1825-0097", "nameIdentifierScheme": "ORCID", "schemeUri": "https://orcid.org"}]},
+        {"name": "U.S. Geological Survey", "affiliation": [], "nameIdentifiers": []}
+      ],
+      "titles": [
+        {"title": "Apatite fission-track data, Socorro region"},
+        {"title": "Thermochronology of the Rio Grande rift", "titleType": "Subtitle"}
+      ],
+      "publisher": "U.S. Geological Survey",
+      "container": {},
+      "publicationYear": 2021,
+      "subjects": [
+        {"subject": "thermochronology"},
+        {"subject": "Socorro County (N.M.)", "subjectScheme": "LCSH"},
+        {"subject": "Thermochronology"}
+      ],
+      "contributors": [
+        {"name": "Doe, Jane", "nameType": "Personal", "givenName": "Jane", "familyName": "Doe",
+         "contributorType": "DataCurator", "affiliation": [], "nameIdentifiers": []},
+        {"name": "Roe, Rich", "contributorType": "Translator", "affiliation": [], "nameIdentifiers": []}
+      ],
+      "dates": [
+        {"date": "2021-03-04", "dateType": "Issued"},
+        {"date": "2018-05-01/2019-09-30", "dateType": "Collected"},
+        {"date": "2023-01-02T10:11:12Z", "dateType": "Updated"}
+      ],
+      "language": "en",
+      "types": {"resourceTypeGeneral": "Dataset", "resourceType": "Data release"},
+      "relatedIdentifiers": [
+        {"relatedIdentifier": "10.58799/OFR-600", "relatedIdentifierType": "DOI", "relationType": "IsSupplementTo", "resourceTypeGeneral": "Report"},
+        {"relatedIdentifier": "https://example.org/thing", "relatedIdentifierType": "URL", "relationType": "Collects"}
+      ],
+      "sizes": ["2 MB"],
+      "formats": ["text/csv"],
+      "version": "1.1",
+      "rightsList": [
+        {"rights": "Creative Commons Zero v1.0 Universal", "rightsUri": "https://creativecommons.org/publicdomain/zero/1.0/legalcode", "rightsIdentifier": "cc0-1.0", "rightsIdentifierScheme": "SPDX"}
+      ],
+      "descriptions": [
+        {"description": "Fission-track ages from 40 samples.\n\nCollected 2018 to 2019.", "descriptionType": "Abstract"},
+        {"description": "Samples were irradiated at <b>Oregon State</b>.", "descriptionType": "Methods"}
+      ],
+      "geoLocations": [
+        {"geoLocationPlace": "Socorro, New Mexico",
+         "geoLocationBox": {"westBoundLongitude": -107.2, "eastBoundLongitude": -106.6, "southBoundLatitude": 33.8, "northBoundLatitude": 34.3}}
+      ],
+      "fundingReferences": [
+        {"funderName": "National Science Foundation", "awardNumber": "EAR-1234567", "awardTitle": "Rift thermal history"}
+      ],
+      "url": "https://www.sciencebase.gov/catalog/item/abc"
+    }
+  }
+}

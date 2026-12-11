@@ -52,6 +52,7 @@ scripts/
                       citation-only records (docs/nm-geology-bibliography.md); tests in scripts/tests/
   seed_photoarchive.py  Photo & Document Archive (photoarchive.nmt.edu) importer
                       (docs/photoarchive-migration.md); tests in scripts/tests/
+  import_metadata.py  drafts from DOIs (DataCite) or MARCXML, in bulk (see Metadata import)
   run_import_job.sh   run seed_geoinfo.py in the cluster as a Kubernetes Job
   parity_check.py     GeoInfo vs Invenio comparison as an interactive HTML report
   edit_progress.py    progress, rate and time left of a running in-place edit (--tidy-metadata, ...)
@@ -402,6 +403,34 @@ API** (`ocotillo-api.newmexicowaterdata.org/ogcapi`, CC-BY 4.0) and the **Weaver
 (`weaver-api.newmexicowaterdata.org`, the Data Integration Engine's integrated water data),
 and files the supplemental datasets into it. New supplemental datasets are added to it on
 import.
+
+## Metadata import (DOI, MARCXML)
+
+InvenioRDM exports DataCite and MARCXML but has no import for either (its REST API takes only
+its own JSON and RO-Crate), so the site adds one. `nmbgmr_site/metadata_import.py` maps both
+to Invenio's JSON; two ways in use it:
+
+- **+ > Import metadata** (`/uploads/import`, signed-in users): a DOI, or a MARCXML file of up
+  to 50 records. Each record becomes a draft owned by the person importing it, optionally
+  filed for a community's review. The page then links each draft in the upload form, where
+  the depositor checks it, adds files and submits it for review. Nothing is published there.
+- `scripts/import_metadata.py`, for lists of DOIs and large catalog exports (`--dry-run`
+  prints the drafts; `--community` files them for review; `--submit` submits them too).
+
+A DOI is looked up in DataCite's REST API, then by doi.org content negotiation (which answers
+in the same DataCite JSON for Crossref DOIs), so the pod needs outbound HTTPS to
+`api.datacite.org` and `doi.org`. MARCXML can be a record, a collection or an OAI-PMH
+response. What is mapped: title and other titles, creators and contributors (ORCID, ROR,
+affiliations, MARC relator "editor"), publication and other dates, publisher, resource type
+(DataCite `resourceTypeGeneral`, MARC leader, 502, 655, 773, or an InvenioRDM export's 980),
+description and notes, subjects, language, DOI (as an external DOI) and other identifiers,
+related identifiers, rights (Creative Commons and a few SPDX licences as vocabulary entries,
+anything else as text), funding, sizes, formats, version, and for the Bureau's own
+publications the series and number. Places become `metadata.locations`; a DataCite
+`geoLocationBox` or MARC 034 becomes the map-search region, and New Mexico counties named in
+the subjects (`Socorro County (N.M.)`) fill `nmbgmr:counties`. A DOI that a published record
+already has is not imported again. Drafts are metadata-only by default, so they save without
+files; untick *Metadata-only record* in the form to upload them.
 
 ## DOIs and OAI-PMH
 

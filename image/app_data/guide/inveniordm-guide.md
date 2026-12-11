@@ -328,12 +328,13 @@ one from the same page when someone leaves.
 
 ## 5. Workflow: publishing a new Bureau publication
 
-There are two ways in. Pick by where the publication already lives:
+There are three ways in. Pick by where the publication already lives:
 
 | The publication... | Do this | You get automatically |
 |---|---|---|
 | ...is already on GeoInfo (the publications office has posted it) | **Import it** (5A) | Metadata from GeoInfo, files, DOI, footprint/counties, cover, **full text**, communities, rights |
 | ...isn't on GeoInfo (new data, a draft, a partner's report about NM) | **Upload it** through the form (5B) | Only what you enter. No PDF full text and no generated cover (see the note in 5B) |
+| ...has a DOI, or a record in a library catalog (MARCXML) | **Import its metadata** (5C), then finish it in the form | Title, authors with ORCID iDs, date, publisher, subjects, identifiers, relations, rights; series and number for Bureau publications |
 
 ### 5A. Import from GeoInfo (preferred for Bureau series)
 
@@ -478,6 +479,29 @@ others have shared with you:
 Upstream reference: [Create a record](https://inveniordm.docs.cern.ch/use/records/#create-a-record)
 and [Submit to a community](https://inveniordm.docs.cern.ch/use/records/#submit-to-a-community)
 **(Invenio docs)**.
+
+### 5C. Import metadata from a DOI or MARCXML
+
+For a publication that already has a DOI (a USGS data release, a journal article, a Bureau
+DOI) or a record in a library catalog, don't retype it:
+
+1. Click **+ > Import metadata** in the header (or go to `/uploads/import`).
+2. Enter the **DOI** (`10.5066/...` or a `https://doi.org/...` link), **or** choose a
+   **MARCXML file**: a catalog export (OCLC Connexion, a library system, or another
+   repository's *Export > MARCXML*) of one record or up to 50.
+3. Pick the **Community** it belongs in, or leave it to choose in the form. Leave
+   **Metadata-only record** ticked unless you are about to add files.
+4. Press **Import**. The next page lists the drafts it made, with an **Edit draft** button
+   for each. Already-present DOIs are listed with a link to the existing record instead.
+5. In the form, check every field against the source (catalog records often abbreviate),
+   add what it lacks (counties, quadrangles, scale, the region of interest, accessibility
+   status), untick *Metadata-only record* and upload the files if there are any, then
+   **Submit for review** as in step 8 of 5B. The review rules are the same: a second person
+   accepts it.
+
+A DOI the Bureau did not register is still recorded as the record's DOI, as an external one:
+nothing is registered or changed at DataCite. For many DOIs or a whole catalog export, an
+administrator runs `scripts/import_metadata.py` (README, *Metadata import*).
 
 ---
 
