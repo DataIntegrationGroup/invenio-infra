@@ -299,9 +299,6 @@ def plural(series_key):
     return SERIES[series_key].get("plural") or SERIES[series_key]["name"] + "s"
 # Containers share their items' cf_series; the name means the items' series.
 SERIES_BY_NAME = {v["cf_series"]: k for k, v in SERIES.items() if not v.get("container_of")}
-# Volume sets: these numbers are parts of the base number's publication (Memoir 50A-F are
-# volumes of Memoir 50, whose page lists them), so each gets "is part of" the base.
-VOLUME_SETS = {"memoir": {"50"}}
 # Geologic maps were imported as "image" before the "image-map" resource type existed
 # (image/app_data/vocabularies/resource_types.yaml); --tidy-metadata retypes them.
 MAP_RESOURCE_TYPE = "image-map"
@@ -1536,10 +1533,6 @@ def fetch_publication(series_key, number):
     pub["requesters"] = requesters
     # Related publications listed on the page, as relation "other" (unless already related).
     have = {u for _, u in pub["relations"]} | {url}
-    parent = volume_set_parent(series_key, number)
-    if parent and parent not in have:
-        pub["relations"].append(("ispartof", parent))
-        have.add(parent)
     pub["relations"] += [("other", u) for u in pub.pop("related") if u not in have]
     pub["notes"] = parse_notes(page, series_key, pub["files"])
     # A bold note mistaken for the byline ("Bulletin 131 and Memoirs 46 and 47 are a set"):
@@ -1902,14 +1895,6 @@ def nmms_abstracts():
         if not _NMMS:
             raise RuntimeError("no abstracts found in the New Mexico Mineral Symposium database")
     return _NMMS
-
-
-def volume_set_parent(series_key, number):
-    """The GeoInfo page of the set a volume belongs to (Memoir 50A -> Memoir 50), or None."""
-    m = re.fullmatch(r"(\d+)[A-Za-z]", str(number))
-    if m and m.group(1) in VOLUME_SETS.get(series_key, ()):
-        return SERIES[series_key]["details"].format(number=m.group(1))
-    return None
 
 
 def nmms_volumes_from(abstracts):

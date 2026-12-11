@@ -1,5 +1,4 @@
-"""Tests for scripts/seed_geoinfo.py's container records: Mineral Symposium volumes and
-volume sets (Memoir 50A-F). No network.
+"""Tests for scripts/seed_geoinfo.py's container records: Mineral Symposium volumes. No network.
 
     python3 -m pytest scripts/tests
 """
@@ -52,13 +51,6 @@ def test_volume_record():
 def test_ordinals():
     assert [sg._ordinal(n) for n in (1, 2, 3, 11, 12, 13, 21, 42)] == \
         ["1st", "2nd", "3rd", "11th", "12th", "13th", "21st", "42nd"]
-
-
-def test_volume_set_parent():
-    assert sg.volume_set_parent("memoir", "50A") == sg.SERIES["memoir"]["details"].format(number="50")
-    assert sg.volume_set_parent("memoir", "50") is None
-    assert sg.volume_set_parent("memoir", "47A") is None
-    assert sg.volume_set_parent("bulletin", "50A") is None
 
 
 def test_series_name_maps_to_items_not_container():
