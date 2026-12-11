@@ -74,3 +74,14 @@ def test_names():
     assert join_names(["A, B.", "C, D."]) == "A, B., and C, D."
     assert join_names(["A, B."]) == "A, B."
     assert bureau_citation({"metadata": {}}) == (None, None)
+
+
+def test_volume_record_does_not_repeat_its_journal():
+    vol = {"metadata": {"title": "31st New Mexico Mineral Symposium: Program and Abstracts",
+                        "publication_date": "2010", "creators": [{"person_or_org": {
+                            "type": "organizational", "name": "New Mexico Bureau of Geology and Mineral Resources"}}]},
+           "custom_fields": {"nmbgmr:series": "New Mexico Mineral Symposium", "nmbgmr:number": "2010",
+                             "journal:journal": {"title": "New Mexico Mineral Symposium: Program and Abstracts",
+                                                 "volume": "31"}}}
+    text, _ = bureau_citation(vol)
+    assert text.count("Program and Abstracts") == 1

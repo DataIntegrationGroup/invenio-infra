@@ -1,4 +1,5 @@
-"""Tests for scripts/seed_geoinfo.py's container records: Mineral Symposium volumes. No network.
+"""Tests for scripts/seed_geoinfo.py's container records: Mineral Symposium volumes and
+volume sets (Memoir 50A-F). No network.
 
     python3 -m pytest scripts/tests
 """
@@ -63,3 +64,20 @@ def test_isbn_is_dropped_from_the_extent():
     assert sg.clean_physical("ISBN 978-1-883905-37-8") is None
     assert sg.clean_physical("79 pp., 7 figs., 10 plates") == "79 pp., 7 figs., 10 plates"
     assert sg.clean_physical(None) is None
+
+
+def test_lettered_memoirs_live_under_their_set():
+    assert sg.details_url("memoir", "50A").endswith("/memoirs/50/A/")
+    assert sg.details_url("memoir", "50").endswith("/memoirs/50/")
+    assert sg.volume_set_parent("memoir", "50A") == sg.details_url("memoir", "50")
+    assert sg.volume_set_parent("memoir", "50") is None
+    assert sg.volume_set_parent("bulletin", "50A") is None
+    assert sg._series_of_url(sg.details_url("memoir", "50A")) == "memoir"
+    page = '<a href="/publications/monographs/memoirs/50/A/">A</a><a href="/publications/monographs/memoirs/49/">'
+    import re
+    assert [m.replace("/", "") for m in re.findall(sg.SERIES["memoir"]["link"], page)] == ["50A", "49"]
+
+
+def test_citation_only_records_are_not_imports():
+    assert sg.is_citation_only({"custom_fields": {"nmbgmr:bibliography": {"key": "abc"}}})
+    assert not sg.is_citation_only({"custom_fields": {}})

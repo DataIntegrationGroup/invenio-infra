@@ -113,6 +113,9 @@ def bureau_citation(record, landing_url=None):
     head = ", ".join(x for x in (authors, year) if x)
 
     journal = _journal(cf)
+    j_title = ((cf.get("journal:journal") or {}).get("title") or "").strip()
+    if j_title and j_title.lower() in title.lower():
+        journal = None  # the record is the volume itself ("31st ...: Program and Abstracts")
     if journal:
         source = journal
     else:

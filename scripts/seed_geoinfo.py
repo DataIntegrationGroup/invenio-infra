@@ -143,8 +143,11 @@ SERIES = {
         "name": "Memoir",
         "index": GEOINFO + "/publications/monographs/memoirs/home.cfm?show=ByNumber&From={start}",
         "step": 10,
-        "link": r'href="/publications/monographs/memoirs/(\d+[A-Za-z]?)/"',
+        # Lettered volumes of a set have their own pages under the set's: /memoirs/50/A/
+        # (number "50A"). See details_url.
+        "link": r'href="/publications/monographs/memoirs/(\d+(?:/?[A-Za-z])?)/"',
         "details": GEOINFO + "/publications/monographs/memoirs/{number}/",
+        "lettered": True,
         "resource_type": "publication-book",
         "cf_series": "Memoir",
     },
@@ -299,6 +302,25 @@ def plural(series_key):
     return SERIES[series_key].get("plural") or SERIES[series_key]["name"] + "s"
 # Containers share their items' cf_series; the name means the items' series.
 SERIES_BY_NAME = {v["cf_series"]: k for k, v in SERIES.items() if not v.get("container_of")}
+# Volume sets: lettered numbers are volumes of the base number's publication (Memoir 50A-F
+# of Memoir 50, at /memoirs/50/A/), so each gets "is part of" the base.
+VOLUME_SETS = {"memoir": {"50"}}
+
+
+def details_url(series_key, number):
+    """The GeoInfo page of a publication: Memoir 50A is at /memoirs/50/A/."""
+    number = str(number)
+    if SERIES[series_key].get("lettered"):
+        number = re.sub(r"^(\d+)([A-Za-z])$", r"\1/\2", number)
+    return SERIES[series_key]["details"].format(number=number)
+
+
+def volume_set_parent(series_key, number):
+    """The GeoInfo page of the set a volume belongs to (Memoir 50A -> Memoir 50), or None."""
+    m = re.fullmatch(r"(\d+)[A-Za-z]", str(number))
+    if m and m.group(1) in VOLUME_SETS.get(series_key, ()):
+        return details_url(series_key, m.group(1))
+    return None
 # Geologic maps were imported as "image" before the "image-map" resource type existed
 # (image/app_data/vocabularies/resource_types.yaml); --tidy-metadata retypes them.
 MAP_RESOURCE_TYPE = "image-map"
@@ -572,7 +594,8 @@ def list_numbers(series_key, quiet=False):
     while True:
         page = fetch_page(s["index"].format(start=start))
         _index_years_from(series_key, page)
-        new = [n for n in dict.fromkeys(re.findall(s["link"], page)) if n not in numbers]
+        new = [n for n in dict.fromkeys(m.replace("/", "") for m in re.findall(s["link"], page))
+               if n not in numbers]
         if not quiet:
             print(f"  {series_key} index From={start}: {len(new)}", file=sys.stderr)
         if not new:
@@ -1291,7 +1314,7 @@ def pub_url(series_key, number):
         return nmms_volume_url(nmms_volumes()[number])
     if SERIES[series_key].get("magazine"):
         return magazine_issues(series_key)[number]["pdf"]
-    return SERIES[series_key]["details"].format(number=number)
+    return details_url(series_key, number)
 
 
 def _pub_from_href(href):
@@ -1495,7 +1518,7 @@ def fetch_publication(series_key, number):
     if SERIES[series_key].get("magazine"):
         return fetch_magazine_issue(series_key, number)
     s = SERIES[series_key]
-    url = s["details"].format(number=number)
+    url = details_url(series_key, number)
     page = fetch_page(url)
     parser = {"water": parse_water, "argon": parse_argon}.get(s.get("parser"))
     parsed = (parser or (parse_ofr if series_key in ("ofr", "ofgm") else parse_monograph))(number, page)
@@ -1533,6 +1556,10 @@ def fetch_publication(series_key, number):
     pub["requesters"] = requesters
     # Related publications listed on the page, as relation "other" (unless already related).
     have = {u for _, u in pub["relations"]} | {url}
+    parent = volume_set_parent(series_key, number)
+    if parent and parent not in have:
+        pub["relations"].append(("ispartof", parent))
+        have.add(parent)
     pub["relations"] += [("other", u) for u in pub.pop("related") if u not in have]
     pub["notes"] = parse_notes(page, series_key, pub["files"])
     # A bold note mistaken for the byline ("Bulletin 131 and Memoirs 46 and 47 are a set"):
@@ -2659,9 +2686,14 @@ def to_invenio(pub, with_files):
     }
 
 
+def is_citation_only(hit):
+    """A citation-only record made by scripts/seed_bibliography.py."""
+    return bool(((hit.get("custom_fields") or {}).get("nmbgmr:bibliography") or {}).get("key"))
+
+
 def _series_of_url(url):
     for key in SERIES:
-        if "details" in SERIES[key] and re.fullmatch(re.escape(SERIES[key]["details"]).replace(r"\{number\}", r"[\w-]+"), url):
+        if "details" in SERIES[key] and re.fullmatch(re.escape(SERIES[key]["details"]).replace(r"\{number\}", r"[\w-]+(?:/[A-Za-z])?"), url):
             return key
     return None
 
@@ -3525,11 +3557,14 @@ class Invenio:
         make the importer create a duplicate (or --existing-only skip a record it has)."""
         queries = ([f'pids.doi.identifier:"{doi}"'] if doi else []) + [f'metadata.identifiers.identifier:"{url}"']
         for q in queries:
-            status, payload = self._call_retry("GET", f"/records?q={urllib.parse.quote(q)}&size=1")
+            status, payload = self._call_retry("GET", f"/records?q={urllib.parse.quote(q)}&size=5")
             if status != 200:
                 raise LookupFailed(f"search for the existing record failed ({status}): {str(payload)[:200]}")
-            if payload["hits"]["hits"]:
-                return payload["hits"]["hits"][0]
+            # A citation-only bibliography record (seed_bibliography.py) can carry the same
+            # page and DOI; it isn't an import, and updating it would leave it without files.
+            hits = [h for h in payload["hits"]["hits"] if not is_citation_only(h)]
+            if hits:
+                return hits[0]
         return None
 
     def all_imported(self, progress=False):

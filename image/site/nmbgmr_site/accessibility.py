@@ -33,7 +33,18 @@ def needs_status(record):
     return bool(files_enabled) and status not in STATUSES
 
 
+# Documents published before this year are historical by definition (the ADA Title II date,
+# April 2027). Records imported before the field existed have no status; they get the notice too.
+CUTOFF_YEAR = 2027
+
+
 def notice(record):
     """The status key when the record page should show an accessibility notice, else None."""
     status = (record.get("custom_fields") or {}).get(FIELD)
-    return status if status in NOTICE else None
+    if status in STATUSES:
+        return status if status in NOTICE else None
+    files_enabled = (record.get("files") or {}).get("enabled", True)
+    year = ((record.get("metadata") or {}).get("publication_date") or "")[:4]
+    if files_enabled and year.isdigit() and int(year) < CUTOFF_YEAR:
+        return "historical"
+    return None
