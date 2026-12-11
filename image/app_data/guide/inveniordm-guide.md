@@ -253,15 +253,23 @@ Main column, top to bottom:
 
   Maps get a **View the map sheet full screen** button (pdf.js zooms vector maps crisply).
   *Download all* zips the record's files.
-- **Citation**, in APA by default with a style picker (Chicago, IEEE, Harvard, ...), using the
-  DOI:
+- **Citation**: the Bureau's own style first (*Authors, year, Title: Publisher, Series Number*,
+  then the DOI link, with **Copy citation**), as GeoInfo and the Bibliography print it; then
+  the other styles (APA, Chicago, IEEE, ...) with a style picker. A record with a DOI shows it
+  as its **Permanent link**:
 
   ![Citation box](screenshots/record-citation.png)
 
 - **Additional details**: identifiers (the GeoInfo page) and related works (supplemental
   data, previous editions).
+- **Publication and its parts**: what the record is **Part of** (the volume, issue or
+  proceedings), its **Contents** (articles, abstracts, chapters that are part of it) and, for
+  journal articles, the other articles **In this issue**. Read from either end: one *Is part
+  of* link on the item is enough for both records to show it.
 - **Related publications**: other records covering the same quadrangle(s), then the same
   county(ies).
+- An **accessibility notice** above the description on historical documents (created before
+  April 2027, not checked) and on documents whose accessible version is still being made.
 
 Sidebar:
 
@@ -372,21 +380,25 @@ removed or replaced after publishing without a new version (section 6).
 | **Resource type** | Publication / Report for reports, bulletins, circulars, memoirs; **Map** for geologic maps; Dataset for data |
 | **Title** | As printed, without the series and number (those go in the NMBGMR section) |
 | **Publication date** | `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; the date on the publication, not today |
-| **Creators** | Authors in order, `Family name, Given names`. Reuse the spelling already used on the site: check `/authors` first, so the author page stays whole. Add ORCIDs when known; affiliation *New Mexico Bureau of Geology and Mineral Resources* |
+| **Creators** | Authors in order. Start typing the family name and **pick the person from the suggestions**: their ORCID and affiliation are filled in. Someone new: enter `Family name, Given names`, ORCID and affiliation (*New Mexico Bureau of Geology and Mineral Resources* for staff) once; after the record is published they are suggested, with those details, on the next one |
 | **Description** | The abstract. Paste plain paragraphs |
 | **Licenses / rights** | **In Copyright - Educational Use Permitted** for Bureau publications and GeoInfo datasets (what every imported record carries). CC-BY 4.0 only when the Bureau has decided to openly license that item |
 | **Publisher** | New Mexico Bureau of Geology and Mineral Resources |
 
 ![DOI question in the upload form](screenshots/deposit-doi.png)
 
-**4. Recommended information**: keywords (formations, basins, programs), languages (English),
+**4. Recommended information**: **Keywords and subjects**: pick **NMBGMR** in the scheme
+menu to choose from the Bureau's geology and water terms (and **LCSH** once loaded), or type a
+free keyword (formations, basins, programs); languages (English),
 and **Alternate identifiers > URL** = the GeoInfo page, if there is one. That last one matters:
 it is how the importer, the parity check and `--set-rights` recognise the record as a Bureau
 publication.
 
 **5. Related works.** Link what belongs with it: *Is supplemented by* a dataset record, *Is new
-version of* a previous edition's DOI, *Is part of* a larger series. Use the DOI or the record's
-URL.
+version of* a previous edition's DOI, *Is part of* the volume, issue or proceedings an article,
+abstract or chapter belongs to. Use the DOI or the record's URL. One *Is part of* on the item
+is enough: the container's page lists it under **Contents** by itself, so don't add *Has
+part* to the container too.
 
 **6. NMBGMR publication** (near the bottom of the form):
 
@@ -403,6 +415,7 @@ URL.
 | **USGS quadrangles** | One name per entry, as USGS spells it (`Cedar Hill`) |
 | **Map scale (1:n)** | `24000` for 1:24,000 |
 | **Region of interest** | See below |
+| **Commodities** | Every mineral or energy commodity the item covers (produced, evaluated or discussed). Pick as many as apply; type one that isn't listed and press Enter. Feeds the Commodity facet |
 | **Region accuracy** | *Mapped footprint* when you drew or picked the real area; *County-level (approximate)* when it is just the outline of the counties |
 
 **Region of interest.** This is what puts the record on map search and place pages. Use the map
@@ -420,13 +433,22 @@ The widget writes a WKT `POLYGON` / `MULTIPOLYGON` in longitude-latitude order i
 box. If you paste one yourself, it must be closed (first point repeated last). The form tells
 you what's wrong if it isn't.
 
-**7. Save, preview, publish.** **Save draft** often; the draft is private and appears under
-**My dashboard > Uploads**. **Preview** shows the record page as it will look. Then either:
+**7. Accessibility** (its own section): the status of the files. **Required** for a record
+with files:
 
-- **Publish** (when you aren't filing into a community, or you are a curator of the one you
-  picked); or
-- **Submit for review** (when you picked a community you don't curate). The curators get a
-  request (section 8), and the record is published when they accept it.
+| Status | When |
+|---|---|
+| *Checked: meets WCAG 2.1 AA* | The files were checked (tagged PDF, reading order, alt text, contrast) |
+| *Historical document, not checked* | Created before April 2027. The record page says so and offers an accessible copy on request |
+| *Not yet accessible: remediation in progress* | SOPs and required reading that must be made accessible; replace the files with a new version when they are |
+
+**8. Save, preview, submit.** **Save draft** often; the draft is private and appears under
+**My dashboard > Uploads**. **Preview** shows the record page as it will look. Then pick a
+community (**Select a community** at the top: *NMBGMR Publications* for Bureau publications)
+and **Submit for review**. Every record is published through a community: its curators get a
+request (section 8), and the record is published when one of them accepts it. **Nobody can
+accept their own submission**, curators and administrators included, so a second person
+always reviews it.
 
 Check the published page: the sidebar facts, the region map, the citation (does it show the
 DOI?), and that the files preview.
@@ -526,7 +548,10 @@ importer does all of this itself (its default; `--no-supplements` turns it off).
 ![Communities](screenshots/communities.png)
 
 All of them: public; membership **closed** (curators invite members); **any signed-in user can
-submit** a record for review; curators, managers and owners publish **without** review. Each has
+submit** a record for review. The review policy is the publications office's call, in each
+community's **Settings > Review policy**: *Review all submissions* for communities staff
+deposit into, so curators' own records are reviewed too. The importer keeps whatever is set
+there. Each has
 a curation policy and about page (set by `scripts/seed_geoinfo.py --communities-only`).
 
 ![A topic community](screenshots/community-page.png)
@@ -550,11 +575,16 @@ Check it against the community's curation policy:
 - [ ] series and number for Bureau publications; counties; a region of interest with the right
       accuracy;
 - [ ] DOI entered if it has one, and the rights statement;
-- [ ] files open, with sensible names; an open format alongside proprietary ones.
+- [ ] files open, with sensible names; an open format alongside proprietary ones;
+- [ ] the **Accessibility** status is right: *Checked* only if the files really were checked
+      (open the PDF: tagged, reading order, alt text); *Historical* only for documents created
+      before April 2027;
+- [ ] an article, abstract or chapter has *Is part of* its volume, issue or proceedings.
 
 Then:
 
-- **Accept and publish**: it's published into the community at once;
+- **Accept and publish**: it's published into the community at once. You can't accept a
+  record you submitted yourself: another curator must;
 - **Decline**, with a comment saying why. The draft goes back to the depositor, who can fix it
   and submit again;
 - or **comment** to ask for changes first. The depositor edits the draft and replies.
@@ -777,8 +807,15 @@ Fabrica, as before. If the Bureau later wants the repository to register DOIs, t
 configuration change:
 [DOI registration](https://inveniordm.docs.cern.ch/operate/customize/dois/) **(Invenio docs)**.
 
-**Citations.** Every record page has the citation box and *Export*. The site's `/help/cite`
-page tells the public to cite the DOI.
+**Citations.** Every record page has the citation box and *Export*. The box leads with the
+Bureau's style (series and number included, DOI as the link); the CSL styles below it (APA,
+...) can't show the series. The site's `/help/cite` page tells the public to cite the DOI.
+
+**DOI requests.** Depositors don't request DOIs here. The upload form's DOI question only
+records a DOI the publications office has already registered (*Yes, I already have one*);
+*Get a DOI now!* registers nothing. Ask the publications office for a DOI before depositing a
+publication that needs one, and leave the field empty until then: a curator adds it when the
+DOI is registered.
 
 **OAI-PMH**, for library catalogs, Google Scholar and aggregators:
 `/oai2d?verb=Identify`, `/oai2d?verb=ListRecords&metadataPrefix=oai_dc` (also `datacite`,

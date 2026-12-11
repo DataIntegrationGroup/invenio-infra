@@ -1,0 +1,23 @@
+{#- Container and item links, both ways (nmbgmr_site/relations.py): what this record is part
+    of, what is part of it, and the other articles of its journal issue. Server-rendered, so
+    screen readers and crawlers get it with the page. -#}
+{%- set _groups = nmbgmr_record_links(record_ui, record_ui["links"]["self_html"]) %}
+{%- if _groups %}
+<section class="nmbgmr-main-section nmbgmr-record-links" aria-labelledby="nmbgmr-record-links-heading">
+  <h2 id="nmbgmr-record-links-heading">{{ _("Publication and its parts") }}</h2>
+  {%- for grp in _groups %}
+  <div class="nmbgmr-links-group">
+    <h3>{{ _(grp.label) }}</h3>
+    <ul>
+      {%- for item in grp["items"] %}
+      <li><a href="/records/{{ item.id }}">{{ item.title }}</a>
+        {%- if item.meta or item.year %} <span class="meta">({{ [item.meta, item.year] | select | join(", ") }})</span>{% endif %}</li>
+      {%- endfor %}
+    </ul>
+    {%- if grp.total > grp["items"] | length %}
+    <a href="/search?q={{ grp.search | urlencode }}">{{ _("See all") }} ({{ grp.total }})</a>
+    {%- endif %}
+  </div>
+  {%- endfor %}
+</section>
+{%- endif %}

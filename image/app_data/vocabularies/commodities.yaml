@@ -1,0 +1,64 @@
+# Commodities offered in the deposit form's Commodities field (nmbgmr:commodities, invenio.cfg).
+# Lower case, like the Photo & Document Archive values already on records. The field still
+# accepts a commodity that isn't listed (type it and press Enter), so this is a pick list,
+# not a lock: add a commodity here once curators settle its spelling. Rebuilding the image
+# is all it takes; nothing is loaded into the database.
+- aluminum
+- antimony
+- arsenic
+- barite
+- beryllium
+- bismuth
+- building stone
+- cadmium
+- carbon dioxide
+- cement
+- clay
+- coal
+- cobalt
+- copper
+- crushed stone
+- diatomite
+- dimension stone
+- feldspar
+- fluorspar
+- gallium
+- garnet
+- gemstones
+- geothermal energy
+- germanium
+- gold
+- gypsum
+- helium
+- humate
+- iron
+- lead
+- limestone
+- lithium
+- manganese
+- mica
+- molybdenum
+- natural gas
+- nepheline syenite
+- perlite
+- petroleum
+- potash
+- pumice
+- rare earth elements
+- salt
+- sand and gravel
+- scoria
+- selenium
+- silver
+- strontium
+- sulfur
+- tellurium
+- thorium
+- tin
+- titanium
+- tungsten
+- turquoise
+- uranium
+- vanadium
+- zeolites
+- zinc

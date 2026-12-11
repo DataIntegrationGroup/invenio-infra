@@ -1,0 +1,182 @@
+# Bureau subject terms (subjects vocabulary, scheme NMBGMR): geology and water terms the
+# Bureau uses that general headings (LCSH) don't cover well. The deposit form's Keywords and
+# subjects field suggests them when "NMBGMR" is picked. Curators own this list; ids are
+# "nmbgmr-<slug>" and must not change once records use them. Loading changes on a running
+# instance: README "Subject vocabularies".
+- id: nmbgmr-abandoned-mines
+  scheme: NMBGMR
+  subject: Abandoned mines
+- id: nmbgmr-aeromagnetic-surveys
+  scheme: NMBGMR
+  subject: Aeromagnetic surveys
+- id: nmbgmr-ancestral-rocky-mountains
+  scheme: NMBGMR
+  subject: Ancestral Rocky Mountains
+- id: nmbgmr-aquifer-mapping
+  scheme: NMBGMR
+  subject: Aquifer mapping
+- id: nmbgmr-argon-argon-dating
+  scheme: NMBGMR
+  subject: Argon-argon dating
+- id: nmbgmr-basin-and-range-province
+  scheme: NMBGMR
+  subject: Basin and Range Province
+- id: nmbgmr-brackish-water
+  scheme: NMBGMR
+  subject: Brackish water
+- id: nmbgmr-carbon-capture-and-storage
+  scheme: NMBGMR
+  subject: Carbon capture and storage
+- id: nmbgmr-cave-and-karst
+  scheme: NMBGMR
+  subject: Cave and karst
+- id: nmbgmr-cenozoic
+  scheme: NMBGMR
+  subject: Cenozoic
+- id: nmbgmr-colorado-plateau
+  scheme: NMBGMR
+  subject: Colorado Plateau
+- id: nmbgmr-delaware-basin
+  scheme: NMBGMR
+  subject: Delaware Basin
+- id: nmbgmr-earthquakes-and-seismicity
+  scheme: NMBGMR
+  subject: Earthquakes and seismicity
+- id: nmbgmr-economic-geology
+  scheme: NMBGMR
+  subject: Economic geology
+- id: nmbgmr-fault-zones
+  scheme: NMBGMR
+  subject: Fault zones
+- id: nmbgmr-geochemistry
+  scheme: NMBGMR
+  subject: Geochemistry
+- id: nmbgmr-geochronology
+  scheme: NMBGMR
+  subject: Geochronology
+- id: nmbgmr-geologic-hazards
+  scheme: NMBGMR
+  subject: Geologic hazards
+- id: nmbgmr-geologic-mapping
+  scheme: NMBGMR
+  subject: Geologic mapping
+- id: nmbgmr-geomorphology
+  scheme: NMBGMR
+  subject: Geomorphology
+- id: nmbgmr-geophysics
+  scheme: NMBGMR
+  subject: Geophysics
+- id: nmbgmr-geothermal-resources
+  scheme: NMBGMR
+  subject: Geothermal resources
+- id: nmbgmr-groundwater
+  scheme: NMBGMR
+  subject: Groundwater
+- id: nmbgmr-groundwater-levels
+  scheme: NMBGMR
+  subject: Groundwater levels
+- id: nmbgmr-groundwater-quality
+  scheme: NMBGMR
+  subject: Groundwater quality
+- id: nmbgmr-hydrogeology
+  scheme: NMBGMR
+  subject: Hydrogeology
+- id: nmbgmr-igneous-petrology
+  scheme: NMBGMR
+  subject: Igneous petrology
+- id: nmbgmr-industrial-minerals
+  scheme: NMBGMR
+  subject: Industrial minerals
+- id: nmbgmr-jemez-mountains
+  scheme: NMBGMR
+  subject: Jemez Mountains
+- id: nmbgmr-land-subsidence
+  scheme: NMBGMR
+  subject: Land subsidence
+- id: nmbgmr-landslides
+  scheme: NMBGMR
+  subject: Landslides
+- id: nmbgmr-laramide-orogeny
+  scheme: NMBGMR
+  subject: Laramide orogeny
+- id: nmbgmr-mesozoic
+  scheme: NMBGMR
+  subject: Mesozoic
+- id: nmbgmr-metallic-mineral-deposits
+  scheme: NMBGMR
+  subject: Metallic mineral deposits
+- id: nmbgmr-mine-reclamation
+  scheme: NMBGMR
+  subject: Mine reclamation
+- id: nmbgmr-mineralogy
+  scheme: NMBGMR
+  subject: Mineralogy
+- id: nmbgmr-mining-districts
+  scheme: NMBGMR
+  subject: Mining districts
+- id: nmbgmr-paleontology
+  scheme: NMBGMR
+  subject: Paleontology
+- id: nmbgmr-paleozoic
+  scheme: NMBGMR
+  subject: Paleozoic
+- id: nmbgmr-permian-basin
+  scheme: NMBGMR
+  subject: Permian Basin
+- id: nmbgmr-petroleum-geology
+  scheme: NMBGMR
+  subject: Petroleum geology
+- id: nmbgmr-precambrian
+  scheme: NMBGMR
+  subject: Precambrian
+- id: nmbgmr-quaternary-geology
+  scheme: NMBGMR
+  subject: Quaternary geology
+- id: nmbgmr-rio-grande-rift
+  scheme: NMBGMR
+  subject: Rio Grande rift
+- id: nmbgmr-sacramento-mountains
+  scheme: NMBGMR
+  subject: Sacramento Mountains
+- id: nmbgmr-san-juan-basin
+  scheme: NMBGMR
+  subject: San Juan Basin
+- id: nmbgmr-santa-fe-group
+  scheme: NMBGMR
+  subject: Santa Fe Group
+- id: nmbgmr-sedimentology
+  scheme: NMBGMR
+  subject: Sedimentology
+- id: nmbgmr-socorro-magma-body
+  scheme: NMBGMR
+  subject: Socorro magma body
+- id: nmbgmr-springs
+  scheme: NMBGMR
+  subject: Springs
+- id: nmbgmr-stratigraphy
+  scheme: NMBGMR
+  subject: Stratigraphy
+- id: nmbgmr-structural-geology
+  scheme: NMBGMR
+  subject: Structural geology
+- id: nmbgmr-surface-water
+  scheme: NMBGMR
+  subject: Surface water
+- id: nmbgmr-tectonics
+  scheme: NMBGMR
+  subject: Tectonics
+- id: nmbgmr-uranium-deposits
+  scheme: NMBGMR
+  subject: Uranium deposits
+- id: nmbgmr-valles-caldera
+  scheme: NMBGMR
+  subject: Valles caldera
+- id: nmbgmr-volcanology
+  scheme: NMBGMR
+  subject: Volcanology
+- id: nmbgmr-water-resources
+  scheme: NMBGMR
+  subject: Water resources
+- id: nmbgmr-well-records
+  scheme: NMBGMR
+  subject: Well records

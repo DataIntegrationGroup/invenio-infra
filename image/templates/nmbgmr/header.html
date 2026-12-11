@@ -6,6 +6,7 @@
 {%- block brand %}
   {%- include "nmbgmr/styles.html" %}
   {%- include "nmbgmr/analytics.html" %}
+  {%- include "nmbgmr/a11y.html" %}
   {#- Region-of-interest map widget on upload/edit pages only. #}
   {%- if request.endpoint and request.endpoint.rsplit(".", 1)[-1] in ("deposit_create", "deposit_edit", "community_upload") %}
     {%- include "nmbgmr/roi_widget.html" %}

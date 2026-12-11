@@ -74,8 +74,10 @@
           {#- Series pages (nmbgmr_site.catalog): cover grid in number order. #}
           {%- for title, subject, blurb in series %}
           {%- set n = front.series[subject] if front else 0 %}
-          <a class="nmbgmr-card series" href="/series/{{ title | lower | replace(' ', '-') }}" title="{{ _(blurb) }}">
+          <a class="nmbgmr-card series" href="/series/{{ title | lower | replace(' ', '-') }}">
             <span class="name">{{ _(title) }}</span>
+            {#- The blurb was a title attribute, which most screen readers don't announce. #}
+            <span class="visually-hidden">: {{ _(blurb) }}</span>
             {%- if n %}<span class="count">{{ num(n) }} {{ _("publication") if n == 1 else _("publications") }}</span>{% endif %}
           </a>
           {%- endfor %}
@@ -95,13 +97,14 @@
           {#- County browsing: the search page filtered on the County facet. #}
           <form class="county" action="/search" method="get">
             <label for="nmbgmr-county" class="visually-hidden">{{ _("Browse by county") }}</label>
-            <select id="nmbgmr-county" name="f" onchange="if (this.value) { this.form.submit(); }">
+            {#- No submit on change: choosing an option mustn't leave the page (WCAG 3.2.2). #}
+            <select id="nmbgmr-county" name="f" required>
               <option value="">{{ _("Browse by county…") }}</option>
               {%- for c in config.NM_COUNTIES %}
               <option value="nmbgmr_counties:{{ c }}">{{ c }}</option>
               {%- endfor %}
             </select>
-            <noscript><button type="submit">{{ _("Go") }}</button></noscript>
+            <button type="submit" class="ui small button">{{ _("Go") }}</button>
           </form>
         </div>
       </div>
@@ -140,7 +143,7 @@
               {%- if c.thumb and not c.titlepage %}<img src="{{ c.thumb }}" alt="" loading="lazy">
               {%- else %}<span class="plain"><span class="s">{{ c.series or _("Publication") }}</span><span class="n">{{ c.number or c.year }}</span></span>{% endif -%}
             </span>
-            <span class="num">{{ c.series or "" }} {{ c.number or "" }}</span>
+            {%- if c.series or c.number %}<span class="num">{{ c.series or "" }} {{ c.number or "" }}</span>{% endif %}
             <span class="t">{{ c.title }}</span>
             <span class="y">{{ c.year }}</span>
           </a>

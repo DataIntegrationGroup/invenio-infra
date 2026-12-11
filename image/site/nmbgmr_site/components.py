@@ -9,6 +9,13 @@ RDM_RECORDS_SERVICE_COMPONENTS in invenio.cfg, after the stock CustomFieldsCompo
 import re
 
 from invenio_records_resources.services.records.components import ServiceComponent
+from invenio_records_resources.services.uow import TaskOp
+from marshmallow import ValidationError
+
+from .accessibility import FIELD as ACCESSIBILITY_FIELD
+from .accessibility import MESSAGE as ACCESSIBILITY_MESSAGE
+from .accessibility import needs_status
+from .names import learn_names
 
 NUMBER_FIELD = "nmbgmr:number"
 SORT_FIELD = "nmbgmr:number_sort"
@@ -77,3 +84,29 @@ class KeepLightspeedItemsComponent(ServiceComponent):
         incoming = data.setdefault("custom_fields", {}) if isinstance(data, dict) else None
         if kept and incoming is not None and LIGHTSPEED_FIELD not in incoming:
             incoming[LIGHTSPEED_FIELD] = kept
+
+
+class NamesVocabularyComponent(ServiceComponent):
+    """After a publish, teach the ``names`` vocabulary the record's authors with their ORCID
+    and affiliations (names.py), so the deposit form offers them filled in next time. A task
+    after the commit: a vocabulary problem never blocks a publish."""
+
+    def publish(self, identity, draft=None, record=None, **kwargs):
+        if record is not None:
+            self.uow.register(TaskOp(learn_names, record.pid.pid_value))
+
+
+class AccessibilityComponent(ServiceComponent):
+    """Refuse to publish a record with files until its accessibility status is set
+    (accessibility.py). Runs for every identity (accepting a review publishes as the system),
+    on a record's first publish and on new versions; metadata edits of records published
+    before the field existed still go through."""
+
+    def publish(self, identity, draft=None, record=None, **kwargs):
+        if draft is None or getattr(draft, "is_published", False):
+            return
+        files = getattr(draft, "files", None)
+        dump = {"files": {"enabled": bool(getattr(files, "enabled", True))},
+                "custom_fields": draft.get("custom_fields")}
+        if needs_status(dump):
+            raise ValidationError({"custom_fields": {ACCESSIBILITY_FIELD: [ACCESSIBILITY_MESSAGE]}})
