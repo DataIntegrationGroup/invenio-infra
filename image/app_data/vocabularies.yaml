@@ -14,3 +14,22 @@ resourcetypes:
 names:
   pid-type: names
   data-file: vocabularies/empty.yaml
+
+# Subject vocabularies the deposit form's "Keywords and subjects" field suggests from (pick
+# the scheme, then type). Free keywords stay allowed. README "Subject vocabularies" says how
+# to load them on a running instance.
+# - NMBGMR: the Bureau's own geology and water terms (curators keep this list).
+# - LCSH: a starter set of Library of Congress headings, built by scripts/lcsh_subset.py.
+#   Uncomment it once that script has filled subjects_lcsh.yaml: loading a scheme while
+#   its file is empty would mark it loaded, and the fixtures command wouldn't load it again.
+subjects:
+  pid-type: sub
+  schemes:
+    - id: NMBGMR
+      name: NMBGMR subject terms
+      uri: https://geoinfo.nmt.edu/
+      data-file: vocabularies/subjects_nmbgmr.yaml
+    # - id: LCSH
+    #   name: Library of Congress Subject Headings
+    #   uri: http://id.loc.gov/authorities/subjects/
+    #   data-file: vocabularies/subjects_lcsh.yaml

@@ -11,7 +11,7 @@
 {%- for section in config.get("RDM_CUSTOM_FIELDS_UI", []) %}
   {%- for f in section.fields %}{%- set _ = cfg_by_name.update({f.field: f}) %}{%- endfor %}
 {%- endfor %}
-{%- set facts = ["nmbgmr:series", "nmbgmr:scale", "nmbgmr:counties", "nmbgmr:quadrangles",
+{%- set facts = ["nmbgmr:series", "nmbgmr:scale", "nmbgmr:counties", "nmbgmr:quadrangles", "nmbgmr:commodities",
                  "nmbgmr:physical_description", "nmbgmr:revision_date"] %}
 {%- set order_url = custom_fields.get("nmbgmr:print_order_url") %}
 {%- set roi = custom_fields.get("nmbgmr:region_of_interest") %}
