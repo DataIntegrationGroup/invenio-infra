@@ -9,6 +9,9 @@ RDM_RECORDS_SERVICE_COMPONENTS in invenio.cfg, after the stock CustomFieldsCompo
 import re
 
 from invenio_records_resources.services.records.components import ServiceComponent
+from invenio_records_resources.services.uow import TaskOp
+
+from .names import learn_names
 
 NUMBER_FIELD = "nmbgmr:number"
 SORT_FIELD = "nmbgmr:number_sort"
@@ -77,3 +80,13 @@ class KeepLightspeedItemsComponent(ServiceComponent):
         incoming = data.setdefault("custom_fields", {}) if isinstance(data, dict) else None
         if kept and incoming is not None and LIGHTSPEED_FIELD not in incoming:
             incoming[LIGHTSPEED_FIELD] = kept
+
+
+class NamesVocabularyComponent(ServiceComponent):
+    """After a publish, teach the ``names`` vocabulary the record's authors with their ORCID
+    and affiliations (names.py), so the deposit form offers them filled in next time. A task
+    after the commit: a vocabulary problem never blocks a publish."""
+
+    def publish(self, identity, draft=None, record=None, **kwargs):
+        if record is not None:
+            self.uow.register(TaskOp(learn_names, record.pid.pid_value))
