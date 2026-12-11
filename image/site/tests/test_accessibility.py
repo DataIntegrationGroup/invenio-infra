@@ -23,3 +23,11 @@ def test_notice_for_historical_and_remediation_only():
     assert notice(rec("remediation")) == "remediation"
     assert notice(rec("conforms")) is None
     assert notice(rec()) is None
+
+
+def test_older_documents_without_a_status_are_historical():
+    old = {**rec(), "metadata": {"publication_date": "1999-05"}}
+    assert notice(old) == "historical"
+    assert notice({**old, "files": {"enabled": False}}) is None
+    assert notice({**rec(), "metadata": {"publication_date": "2027-06-01"}}) is None
+    assert notice({**rec("conforms"), "metadata": {"publication_date": "1999"}}) is None
