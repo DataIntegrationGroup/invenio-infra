@@ -23,6 +23,7 @@ PART_OF = ("ispartof",)
 HAS_PART = ("haspart",)
 MAX_ITEMS = 50
 _DOI_URL = re.compile(r"^https?://(?:dx\.)?doi\.org/", re.I)
+_RECORD_ID = re.compile(r"[a-z0-9]{5}-[a-z0-9]{5}")
 
 
 def quote(value):
@@ -42,6 +43,10 @@ def own_identifiers(record, landing_url=None):
             out.append(i["identifier"])
     if landing_url:
         out.append(landing_url)
+    if out and record.get("id"):
+        # Some items name their container by its bare record id. (Only alongside the others:
+        # pages always pass the address, and a bare id alone shouldn't start a search.)
+        out.append(record["id"])
     return list(dict.fromkeys(out))
 
 
@@ -62,6 +67,8 @@ def find_query(identifiers):
         m = re.search(r"/records/([a-z0-9]{5}-[a-z0-9]{5})(?:[/?#]|$)", ident)
         if m:
             terms.append(f"id:{quote(m.group(1))}")
+        elif _RECORD_ID.fullmatch(ident):
+            terms.append(f"id:{quote(ident)}")
     return " OR ".join(dict.fromkeys(terms))
 
 
