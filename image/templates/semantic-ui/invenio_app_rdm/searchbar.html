@@ -1,0 +1,73 @@
+{#
+  SPDX-FileCopyrightText: 2022-2024 CERN.
+  SPDX-FileCopyrightText: 2026 TU Wien.
+  SPDX-License-Identifier: MIT
+#}
+{#- NMBGMR: invenio-app-rdm 14's searchbar.html with role="search" on the bar, which React
+    renders into: it was the only search on record pages without a search landmark (WCAG
+    scan, Dec 2026). Re-copy from the package when upgrading. -#}
+
+    {% if community %}
+        {% if collection %}
+          {% set root_collection=collection[collection.root] %}
+          {% set options = [
+            {
+              "key": "collections",
+              "text": _("In this collection"),
+              "value": url_for("invenio_app_rdm_communities.community_collection", pid_value=community.slug, collection_slug=root_collection.slug, tree_slug=tree.slug)
+            },
+            {
+                "key": "communities",
+                "text": _("In this community"),
+                "value": url_for("invenio_app_rdm_communities.communities_detail", pid_value=community.slug),
+            },
+            {
+                "key": "records",
+                "text": _("All") + " " + config.THEME_SITENAME,
+                "value": url_for("invenio_search_ui.search"),
+            }]
+          %}
+        {% else %}
+          {% set options = [
+            {
+                "key": "communities",
+                "text": _("In this community"),
+                "value": url_for("invenio_app_rdm_communities.communities_detail", pid_value=community.slug),
+            },
+            {
+                "key": "records",
+                "text": _("All") + " " + config.THEME_SITENAME,
+                "value": url_for("invenio_search_ui.search"),
+            }]
+          %}
+        {% endif %}
+    {% else %}
+    {% set options = [
+              {
+                "key": "records",
+                "text": _("All") + " " + config.THEME_SITENAME,
+                "value": url_for("invenio_search_ui.search")
+              }]
+      %}
+    {% endif %}
+      <div class="item p-0 search-bar">
+        <div id="header-search-bar" role="search" aria-label="{{ _('Search records') }}" data-options='{{ options | tojson }}'>
+          <div class="ui fluid search">
+            <div class="ui icon input">
+              <input
+                autocomplete="off"
+                aria-label="{{ _('Search records') }}"
+                placeholder="{{ _('Search records') }}..."
+                type="text"
+                tabindex="0"
+                class="prompt"
+                value=""
+              >
+              <button class="ui icon button right-floated search" aria-label="{{ _('Search') }}">
+                <i aria-hidden="true" class="search icon"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+

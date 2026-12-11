@@ -1,0 +1,51 @@
+{#- Accessibility fixes to InvenioRDM's own markup that its templates don't let us change
+    (React components, macros), from the accessiBe WCAG 2.2 scans of Dec 2026. Included on
+    every page by nmbgmr/header.html. Each fix is idempotent and re-run when React renders
+    (the citation box and accordions appear after page load). The header search landmark is
+    in semantic-ui/invenio_app_rdm/searchbar.html. -#}
+<style>
+  /* WCAG 2.2 2.5.8 target size: at least 24 x 24 px for search-page controls (pagination,
+     facet checkboxes, the search button), which Semantic UI draws smaller. */
+  .ui.pagination.menu .item { min-width: 2.75rem; min-height: 2.75rem; justify-content: center; }
+  .ui.checkbox label { min-height: 24px; line-height: 24px; padding-top: 0 !important; }
+  .ui.checkbox label::before, .ui.checkbox label::after { top: 4px !important; }
+  .ui.icon.input > .ui.icon.button, .ui.action.input > .ui.icon.button { min-width: 2.75rem; min-height: 2.75rem; }
+  .ui.accordion .title.trigger, .ui.accordion .title[role="button"] { min-height: 24px; }
+  a.ui.label { min-height: 24px; line-height: 1.4; }
+</style>
+<script>
+  (function () {
+    function fix(root) {
+      // "Show more details" and similar accordion titles are focusable divs, not buttons (4.1.2).
+      root.querySelectorAll(".title.trigger[tabindex]:not([role])").forEach(function (el) {
+        el.setAttribute("role", "button");
+        el.setAttribute("aria-expanded", el.classList.contains("active") ? "true" : "false");
+        el.addEventListener("click", function () {
+          setTimeout(function () { el.setAttribute("aria-expanded", el.classList.contains("active") ? "true" : "false"); }, 0);
+        });
+        el.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); }
+        });
+      });
+      // Citation style dividers ("APA", "JSON") are marked as alerts: every style change
+      // interrupted screen readers. A polite live region is enough.
+      root.querySelectorAll('.divider[role="alert"]').forEach(function (el) { el.removeAttribute("role"); });
+      // Decorative Semantic UI icons without aria-hidden (1.1.1).
+      root.querySelectorAll("i.icon:not([aria-hidden]):not([aria-label])").forEach(function (el) {
+        el.setAttribute("aria-hidden", "true");
+      });
+    }
+    function run() {
+      fix(document);
+      if (window.MutationObserver) {
+        var pending = false;
+        new MutationObserver(function () {
+          if (pending) { return; }
+          pending = true;
+          requestAnimationFrame(function () { pending = false; fix(document); });
+        }).observe(document.body, { childList: true, subtree: true });
+      }
+    }
+    if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", run); } else { run(); }
+  })();
+</script>

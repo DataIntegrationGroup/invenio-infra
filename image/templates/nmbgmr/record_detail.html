@@ -161,3 +161,16 @@
     })();
   </script>
 {%- endblock record_content -%}
+
+{#- "Jump up" had aria-label "Jump to top of page", which overrides the visible text: voice
+    users saying "click Jump up" weren't understood (WCAG 2.5.3). Same text both ways now. -#}
+{%- block jump -%}
+  <div class="ui grid">
+    <div class="centered row rel-mt-1">
+      <button id="jump-btn" class="jump-to-top ui button labeled icon">
+        <i class="arrow alternate circle up outline icon" aria-hidden="true"></i>
+        {{ _("Jump to top of page") }}
+      </button>
+    </div>
+  </div>
+{%- endblock jump -%}

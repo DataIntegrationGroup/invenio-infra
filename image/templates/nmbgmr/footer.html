@@ -1,4 +1,6 @@
-{#- Footer. Selected via THEME_FOOTER_TEMPLATE = "nmbgmr/footer.html".
+{#- Footer. Selected via THEME_FOOTER_TEMPLATE = "nmbgmr/footer.html". The link columns are
+    plain groups under headings, not <nav>: navigation landmarks are for the site's main
+    navigation (WCAG scan, Dec 2026), and the footer is already the contentinfo landmark.
     The stock bottom bar ("Powered by InvenioRDM", language selector) follows it, restyled
     dark in styles.html. The numbers are filled in from the API (cached for an hour per
     browser); until then the strip shows only labels and links. The front page leaves the
@@ -30,7 +32,7 @@
         {{ _("New Mexico Tech") }} · 801 Leroy Place<br>
         Socorro, NM 87801-4796 · 575-835-5490
       </div>
-      <nav aria-label="{{ _('Explore') }}">
+      <div class="nmbgmr-linkgroup">
         <h2>{{ _("Explore") }}</h2>
         <a href="/search">{{ _("Search") }}</a>
         <a href="/series">{{ _("Browse by series") }}</a>
@@ -39,8 +41,8 @@
         <a href="/communities">{{ _("Communities") }}</a>
         <a href="/communities/nmbgmr-data">{{ _("Data & web services") }}</a>
         <a href="/about">{{ _("About this repository") }}</a>
-      </nav>
-      <nav aria-label="{{ _('Use & cite') }}">
+      </div>
+      <div class="nmbgmr-linkgroup">
         <h2>{{ _("Use & cite") }}</h2>
         <a href="/help/cite">{{ _("How to cite") }}</a>
         <a href="/help/api">{{ _("API & data access") }}</a>
@@ -50,14 +52,14 @@
         <a href="/help/guide">{{ _("Staff guide") }}</a>
         <a href="/usage">{{ _("Usage dashboard") }}</a>
         {%- endif %}
-      </nav>
-      <nav aria-label="{{ _('The Bureau') }}">
+      </div>
+      <div class="nmbgmr-linkgroup">
         <h2>{{ _("The Bureau") }}</h2>
         <a href="https://geoinfo.nmt.edu/">GeoInfo</a>
         <a href="https://geoinfo.nmt.edu/publications/">{{ _("Publications store") }}</a>
         <a href="/policies/deposit">{{ _("Deposit policy") }}</a>
         <a href="https://www.nmt.edu/">{{ _("New Mexico Tech") }}</a>
-      </nav>
+      </div>
     </div>
     <div class="nmbgmr-copy">
       © {{ _("New Mexico Bureau of Geology & Mineral Resources") }} ·

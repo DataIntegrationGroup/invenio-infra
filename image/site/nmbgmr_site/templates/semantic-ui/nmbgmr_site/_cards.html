@@ -37,7 +37,8 @@
     <span class="yr">{{ c.year }}</span>
   </span>
   {%- endif %}
-  <span class="num">{{ (c.series ~ " " if show_series and c.series else "") ~ (c.number or "") }}</span>
+  {%- set _num = (c.series ~ " " if show_series and c.series else "") ~ (c.number or "") %}
+  {%- if _num %}<span class="num">{{ _num }}</span>{% endif %}
   <span class="t">{{ c.title }}</span>
   <span class="y">{{ c.year }}{% if c.creators %} · {{ c.creators[0] }}{% if c.creators | length > 1 %} et al.{% endif %}{% endif %}</span>
 </a>
