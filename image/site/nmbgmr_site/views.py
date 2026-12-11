@@ -26,7 +26,21 @@ from invenio_i18n import lazy_gettext as _
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
-from . import ask, authentik, catalog, citation, covers, fulltext, guide, lightspeed, place, usage, vocab_admin, water
+from . import (
+    ask,
+    authentik,
+    catalog,
+    citation,
+    covers,
+    fulltext,
+    guide,
+    lightspeed,
+    place,
+    relations,
+    usage,
+    vocab_admin,
+    water,
+)
 from .search import (
     COUNTIES_FIELD,
     LAYERS,
@@ -113,6 +127,8 @@ def finalize_app(app):
     app.jinja_env.globals["nmbgmr_thumb"] = catalog.thumb
     # Record pages: the Bureau's citation style with the DOI as the link (citation.py).
     app.jinja_env.globals["nmbgmr_citation"] = citation.bureau_citation
+    # Record pages: "Part of" / "Contents" / "In this issue", from either end (relations.py).
+    app.jinja_env.globals["nmbgmr_record_links"] = relations.record_links
     # Record pages: groundwater in the record's area since publication (water.py).
     app.jinja_env.globals["nmbgmr_water_panel"] = water.water_panel
     # Record pages: the bookstore box for administrators (templates/nmbgmr/sidebar_facts.html).
