@@ -36,7 +36,34 @@
 {%- block record_details %}
   <section id="nmbgmr-citation" class="nmbgmr-main-section" aria-labelledby="nmbgmr-citation-heading">
     <h2 id="nmbgmr-citation-heading">{{ _("Citation") }}</h2>
+    {#- The Bureau's style first (nmbgmr_site/citation.py): authors, year, title, publisher,
+        series and number, then the DOI. CSL styles below have no place for the series. #}
+    {%- set _cite, _cite_url = nmbgmr_citation(record_ui, record_ui["links"]["self_html"]) %}
+    {%- if _cite %}
+    <div class="ui segment nmbgmr-bureau-citation">
+      <h3 class="ui small header">{{ _("NMBGMR style") }}</h3>
+      <p id="nmbgmr-cite-text">{{ _cite }}{% if _cite_url %} <a href="{{ _cite_url }}">{{ _cite_url }}</a>{% endif %}</p>
+      <button type="button" class="ui basic small button" id="nmbgmr-cite-copy">
+        <i class="copy icon" aria-hidden="true"></i>{{ _("Copy citation") }}</button>
+      <span class="nmbgmr-cite-status" role="status" aria-live="polite"></span>
+      {%- if _cite_url and _cite_url.startswith("https://doi.org/") %}
+      <p class="nmbgmr-permalink">{{ _("Permanent link:") }} <a href="{{ _cite_url }}">{{ _cite_url }}</a></p>
+      {%- endif %}
+    </div>
+    <script>
+      (function () {
+        var btn = document.getElementById("nmbgmr-cite-copy");
+        var status = btn && btn.nextElementSibling;
+        if (!btn || !navigator.clipboard) { if (btn) { btn.style.display = "none"; } return; }
+        btn.addEventListener("click", function () {
+          navigator.clipboard.writeText(document.getElementById("nmbgmr-cite-text").textContent.trim())
+            .then(function () { status.textContent = {{ _("Citation copied.") | tojson }}; });
+        });
+      })();
+    </script>
+    {%- endif %}
     <div id="citation" class="ui segment">
+      <h3 class="ui small header">{{ _("Other styles") }}</h3>
       {%- include "invenio_app_rdm/records/details/citation.html" %}
     </div>
   </section>
