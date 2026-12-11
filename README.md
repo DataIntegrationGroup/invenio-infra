@@ -133,6 +133,26 @@ suggests them as creators: `scripts/build_names_vocabulary.sh` (counts) and `--a
 person credited on a published record (id `nmbgmr-<family>-<given>`, with any ORCID the records
 carry); re-run it after imports, and add `--prune` to drop entries it made for people no longer
 on any record. Entries added any other way are left alone.
+Since December 2026 each publish also updates the entries of the record's people (a task after
+the commit, `image/site/nmbgmr_site/names.py`): an ORCID or affiliation entered once is offered
+on the next record. The build script is still how to backfill and prune.
+
+### Subject vocabularies
+
+The deposit form's *Keywords and subjects* field suggests terms from the `subjects` vocabulary,
+by scheme (`image/app_data/vocabularies.yaml`):
+
+- **NMBGMR**: the Bureau's geology and water terms, `image/app_data/vocabularies/subjects_nmbgmr.yaml`
+  (curators keep it; ids never change once used).
+- **LCSH**: a starter set of Library of Congress headings. `python3 scripts/lcsh_subset.py`
+  fetches the headings that start with its seed terms from id.loc.gov into
+  `subjects_lcsh.yaml`; review the diff, commit, then uncomment the LCSH scheme in
+  `vocabularies.yaml` (a scheme loaded while its file is empty counts as loaded).
+
+After a new image is deployed, load schemes that aren't in the database yet with
+`kubectl -n invenio exec deploy/invenio-worker -- invenio rdm-records fixtures` (it skips the
+ones already loaded). Commodities are a pick list in the form, not a vocabulary:
+`image/app_data/vocabularies/commodities.yaml`, read when the image starts.
 
 `image/app_data/vocabularies.yaml` keeps InvenioRDM's demo `names` vocabulary out: 6,585
 sample ORCID profiles, offered as creators in the deposit form. It is created empty. On an
@@ -465,7 +485,14 @@ all it takes (routes come from the same file).
 Communities (`scripts/seed_geoinfo.py`): NMBGMR Publications plus five topic communities, each
 with a logo (`scripts/community_logos/`), description, about page, curation policy and website,
 featured on the front page. Any signed-in user can submit to a community; curators review
-submissions and can publish directly themselves.
+submissions.
+
+Publishing goes through a community (`RDM_COMMUNITY_REQUIRED_TO_PUBLISH`): staff submit a draft
+to one and a curator accepts it. Only administrators can publish outside communities (the
+importers do). The person who submitted a draft can't accept it, superusers included
+(`image/site/nmbgmr_site/review.py`), so every submission gets a second reviewer. Whether
+curators' own records are reviewed too is each community's review policy (Settings > Review
+policy); `seed_geoinfo.py` sets it when it creates a community and keeps it afterwards.
 
 ## Custom metadata fields
 
@@ -485,6 +512,8 @@ County are search facets.
 | `nmbgmr:region_precision` | keyword | `footprint` (default) or `county` (approximate, from the counties named) |
 | `nmbgmr:fulltext` | text, index only | PDF text for full-text search; never stored on the record (see Full-text search) |
 | `nmbgmr:bibliography` | object `{key, citation, container, editors, source, volume, issue, pages, in_gic, abstract_url, purchase_url, harvested}` | only on citation-only records of the Bibliography of New Mexico Geology (`scripts/seed_bibliography.py`); its presence is what keeps them out of the catalog's own pages. Not in the upload form; the sidebar shows the citation and whether the GIC library has a copy. Needs `invenio rdm-records custom-fields init -f nmbgmr:bibliography` once |
+| `nmbgmr:commodities` | keyword list | commodities covered; the form offers `image/app_data/vocabularies/commodities.yaml` and accepts others. Commodity facet |
+| `nmbgmr:accessibility` | keyword: `conforms`, `historical`, `remediation` | accessibility status of the files (`image/site/nmbgmr_site/accessibility.py`). Required for the first publish (or a new version) of a record with files; `historical` and `remediation` put a notice on the record page. The importers set `historical`. Needs `invenio rdm-records custom-fields init -f nmbgmr:accessibility` once, **before** anything is published with it |
 | `journal:journal` | InvenioRDM's journal field `{title, volume, issue, pages, issn}` | New Mexico Geology articles; its own "Journal" section in the upload form and on record pages |
 | `nmbgmr:print_editions` | object list `{code, isbn, price, format}` | formats the bookstore sells, from GeoInfo (`GM00080F`, "One 62\" x 44\" folded sheet + 66 page booklet"). Not in the upload form; the sidebar lists format, code and ISBN. The price is stored as GeoInfo showed it at import, and not displayed |
 
