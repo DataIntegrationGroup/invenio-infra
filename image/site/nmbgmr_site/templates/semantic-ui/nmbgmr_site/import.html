@@ -1,0 +1,67 @@
+{#- /uploads/import: start a draft from a DOI or a MARCXML file (import_views.py). Signed in. -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Import metadata") %}
+{%- block page_body %}
+<div class="ui container nmbgmr-import" style="padding:2rem 0 3rem;max-width:760px">
+  <h1 class="ui header">{{ _("Import metadata") }}
+    <div class="sub header">{{ _("Start an upload from a DOI or a library catalog record, instead of typing it in.") }}</div>
+  </h1>
+  <p>{{ _("This creates a draft with the title, authors (with ORCID iDs where the source has them), date, publisher, subjects, identifiers, related works, rights and, for Bureau publications, the series and number. You then check it in the upload form, add the files, and submit it for review as usual. Nothing is published from this page.") }}</p>
+
+  {%- if problem %}
+  <div class="ui negative message" role="alert" id="import-problem">{{ problem }}</div>
+  {%- endif %}
+
+  <form class="ui form" method="post" enctype="multipart/form-data"
+        {%- if problem %} aria-describedby="import-problem"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <h2 class="ui header" style="font-size:1.25rem">{{ _("What to import") }}</h2>
+    <div class="field">
+      <label for="import-doi">{{ _("DOI") }}</label>
+      <input id="import-doi" name="doi" value="{{ form.doi }}" autocomplete="off" spellcheck="false"
+             aria-describedby="import-doi-help">
+      <p id="import-doi-help" class="nmbgmr-help">{{ _("For example 10.58799/OFR-437 or https://doi.org/10.58799/OFR-437. DataCite DOIs give the fullest record; Crossref DOIs (journal articles) work too.") }}</p>
+    </div>
+    <p><strong>{{ _("or") }}</strong></p>
+    <div class="field">
+      <label for="import-marcxml">{{ _("MARCXML file") }}</label>
+      <input id="import-marcxml" type="file" name="marcxml" accept=".xml,.marcxml,application/xml,text/xml,application/marcxml+xml"
+             aria-describedby="import-marcxml-help">
+      <p id="import-marcxml-help" class="nmbgmr-help">{{ _("A MARCXML export from a library catalog (OCLC, a library system, or another repository's Export menu): one record or a collection of up to %(n)s. Each record becomes its own draft.", n=max_records) }}</p>
+    </div>
+
+    <h2 class="ui header" style="font-size:1.25rem">{{ _("Where it goes") }}</h2>
+    <div class="field">
+      <label for="import-community">{{ _("Community") }}</label>
+      <select id="import-community" name="community" aria-describedby="import-community-help">
+        <option value="">{{ _("None yet: I'll choose in the upload form") }}</option>
+        {%- for c in communities %}
+        <option value="{{ c.id }}" {{ "selected" if form.community == c.id }}>{{ c.title }}</option>
+        {%- endfor %}
+      </select>
+      <p id="import-community-help" class="nmbgmr-help">{{ _("The draft is filed for this community's review, as \"Select a community\" in the upload form does.") }}</p>
+    </div>
+    <div class="field nmbgmr-check">
+      <input type="checkbox" id="import-metadata-only" name="metadata_only" value="1" {{ "checked" if form.metadata_only }}>
+      <label for="import-metadata-only">{{ _("Metadata-only record (no files yet)") }}</label>
+      <p class="nmbgmr-help">{{ _("Leave it ticked to be able to save at once; untick it in the upload form when you add the PDF.") }}</p>
+    </div>
+
+    <button class="ui primary button" type="submit">{{ _("Import") }}</button>
+    <a class="ui basic button" href="{{ url_for('invenio_app_rdm_records.deposit_create') }}">{{ _("Type it in instead") }}</a>
+  </form>
+</div>
+<style>
+  .nmbgmr-import .nmbgmr-help { color: #4a4a4a; font-size: .95em; margin-top: .35rem; }
+  .nmbgmr-import .ui.button { min-height: 2.75rem; }
+  .nmbgmr-import input[type="file"] { min-height: 2.75rem; }
+  .nmbgmr-import .nmbgmr-check { display: grid; grid-template-columns: auto 1fr; column-gap: .6rem; align-items: center; }
+  .nmbgmr-import .nmbgmr-check input { width: 24px; height: 24px; margin: 0; }
+  .nmbgmr-import .nmbgmr-check label { margin: 0 !important; }
+  .nmbgmr-import .nmbgmr-check .nmbgmr-help { grid-column: 2; }
+  /* 2.4.7: Semantic UI marks a focused input only by a pale border; give every control an outline. */
+  .nmbgmr-import input:focus-visible, .nmbgmr-import select:focus-visible,
+  .nmbgmr-import .ui.button:focus-visible, .nmbgmr-import a:focus-visible { outline: 3px solid #a34a36 !important; outline-offset: 2px; }
+</style>
+{%- endblock page_body %}

@@ -1,0 +1,41 @@
+{#- /uploads/import, after an import: the drafts created (import_views.py). -#}
+{%- extends "invenio_app_rdm/page.html" %}
+{%- set title = _("Import metadata") %}
+{%- block page_body %}
+{%- set made = results | selectattr("id") | list %}
+<div class="ui container nmbgmr-import" style="padding:2rem 0 3rem;max-width:760px">
+  <h1 class="ui header">{{ ngettext("%(num)s draft created", "%(num)s drafts created", made | length) }}</h1>
+  {%- if made %}
+  <p>{{ _("Open each draft to check it against the source, add the files (untick \"Metadata-only record\" first) and fill in anything the form marks as required.") }}
+    {%- if community %} {{ _("Then press \"Submit for review\": the draft goes to %(c)s's curators, and a second person accepts it.", c=community.title) }}
+    {%- else %} {{ _("Then choose a community and submit it for review.") }}{% endif %}</p>
+  {%- endif %}
+  <ul class="nmbgmr-import-results">
+  {%- for r in results %}
+    <li>
+      <strong>{{ r.title }}</strong>{% if r.doi %} <span class="nmbgmr-doi">({{ r.doi }})</span>{% endif %}<br>
+      {%- if r.id %}
+        <a class="ui small primary button" href="/uploads/{{ r.id }}">{{ _("Edit draft") }}<span class="visually-hidden">: {{ r.title }}</span></a>
+        {%- if r.community %} {{ _("Filed for review in %(c)s.", c=community.title) }}{% endif %}
+        {%- if r.community_error %} <span class="nmbgmr-warn">{{ _("Not filed in the community: %(e)s. Choose it in the upload form.", e=r.community_error) }}</span>{% endif %}
+        {%- if r.missing %} <span class="nmbgmr-warn">{{ _("Missing from the source: %(f)s.", f=r.missing | join(", ")) }}</span>{% endif %}
+        {%- if r.errors %} <span class="nmbgmr-warn">{{ _("Check these fields: %(f)s.", f=r.errors | join(", ")) }}</span>{% endif %}
+      {%- elif r.existing %}
+        {{ _("Already in the repository:") }} <a href="/records/{{ r.existing }}">{{ _("open the record") }}<span class="visually-hidden">: {{ r.title }}</span></a>. {{ _("No draft created.") }}
+      {%- else %}
+        <span class="nmbgmr-warn">{{ _("Not imported: %(e)s", e=r.failed) }}</span>
+      {%- endif %}
+    </li>
+  {%- endfor %}
+  </ul>
+  <p><a href="{{ url_for('nmbgmr_site.metadata_import') }}">{{ _("Import more") }}</a></p>
+</div>
+<style>
+  .nmbgmr-import-results { padding-left: 1.2rem; }
+  .nmbgmr-import-results li { margin-bottom: 1rem; line-height: 1.6; }
+  .nmbgmr-import-results .ui.button { min-height: 2.75rem; margin: .3rem .5rem .3rem 0; }
+  .nmbgmr-import .nmbgmr-warn { color: #8a1c00; }
+  .nmbgmr-import .nmbgmr-doi { color: #4a4a4a; }
+  .nmbgmr-import .ui.button:focus-visible, .nmbgmr-import a:focus-visible { outline: 3px solid #a34a36 !important; outline-offset: 2px; }
+</style>
+{%- endblock page_body %}

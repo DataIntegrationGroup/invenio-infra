@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<collection xmlns="http://www.loc.gov/MARC21/slim">
+  <record>
+    <leader>01234cam a2200301 i 4500</leader>
+    <controlfield tag="001">12345</controlfield>
+    <controlfield tag="008">190514s2019    nmua     b    000 0 eng d</controlfield>
+    <datafield tag="020" ind1=" " ind2=" "><subfield code="a">9781883905456 (paperback)</subfield></datafield>
+    <datafield tag="024" ind1="7" ind2=" "><subfield code="a">10.58799/B-164</subfield><subfield code="2">doi</subfield></datafield>
+    <datafield tag="034" ind1="1" ind2=" "><subfield code="a">a</subfield><subfield code="d">W1073000</subfield><subfield code="e">W1070000</subfield><subfield code="f">N0343000</subfield><subfield code="g">N0340000</subfield></datafield>
+    <datafield tag="245" ind1="1" ind2="0"><subfield code="a">Geology of the Socorro area :</subfield><subfield code="b">a field guide /</subfield><subfield code="c">edited by Jane Smith and Ann Lee.</subfield></datafield>
+    <datafield tag="246" ind1="3" ind2="0"><subfield code="a">Socorro field guide</subfield></datafield>
+    <datafield tag="250" ind1=" " ind2=" "><subfield code="a">Second edition.</subfield></datafield>
+    <datafield tag="264" ind1=" " ind2="1"><subfield code="a">Socorro, New Mexico :</subfield><subfield code="b">New Mexico Bureau of Geology and Mineral Resources,</subfield><subfield code="c">[2019]</subfield></datafield>
+    <datafield tag="300" ind1=" " ind2=" "><subfield code="a">x, 210 pages :</subfield><subfield code="b">illustrations, maps ;</subfield><subfield code="c">28 cm.</subfield></datafield>
+    <datafield tag="490" ind1="1" ind2=" "><subfield code="a">Bulletin ;</subfield><subfield code="v">164</subfield></datafield>
+    <datafield tag="504" ind1=" " ind2=" "><subfield code="a">Includes bibliographical references.</subfield></datafield>
+    <datafield tag="505" ind1="0" ind2=" "><subfield code="a">Introduction -- Stratigraphy -- Structure.</subfield></datafield>
+    <datafield tag="520" ind1=" " ind2=" "><subfield code="a">A guide to the geology around Socorro.</subfield></datafield>
+    <datafield tag="650" ind1=" " ind2="0"><subfield code="a">Geology</subfield><subfield code="z">New Mexico</subfield><subfield code="z">Socorro County.</subfield></datafield>
+    <datafield tag="651" ind1=" " ind2="0"><subfield code="a">Socorro County (N.M.)</subfield><subfield code="x">Guidebooks.</subfield></datafield>
+    <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Smith, Jane,</subfield><subfield code="e">editor.</subfield><subfield code="1">https://orcid.org/0000-0001-2345-6789</subfield></datafield>
+    <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Lee, Ann,</subfield><subfield code="d">1960-</subfield><subfield code="e">editor.</subfield></datafield>
+    <datafield tag="710" ind1="2" ind2=" "><subfield code="a">New Mexico Geological Society,</subfield><subfield code="e">sponsoring body.</subfield></datafield>
+    <datafield tag="830" ind1=" " ind2="0"><subfield code="a">Bulletin (New Mexico Bureau of Geology and Mineral Resources) ;</subfield><subfield code="v">164.</subfield></datafield>
+    <datafield tag="856" ind1="4" ind2="1"><subfield code="u">https://geoinfo.nmt.edu/publications/bulletins/164/</subfield></datafield>
+  </record>
+  <record>
+    <leader>00000naa a2200000 i 4500</leader>
+    <controlfield tag="008">150101s2015    xxu           000 0 spa d</controlfield>
+    <datafield tag="100" ind1="1" ind2=" "><subfield code="a">Example, Pat Q.,</subfield><subfield code="e">author.</subfield></datafield>
+    <datafield tag="245" ind1="1" ind2="0"><subfield code="a">Rift basins revisited.</subfield></datafield>
+    <datafield tag="260" ind1=" " ind2=" "><subfield code="c">2015.</subfield></datafield>
+    <datafield tag="773" ind1="0" ind2=" "><subfield code="t">New Mexico Geology.</subfield><subfield code="g">v. 37, no. 2 (2015), p. 25-40</subfield></datafield>
+  </record>
+</collection>

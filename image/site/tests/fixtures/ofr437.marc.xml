@@ -1,0 +1,72 @@
+<?xml version='1.0' encoding='utf-8'?>
+<record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>00000nam##2200000uu#4500</leader>
+  <controlfield tag="001">1171f-7pr70</controlfield>
+  <datafield tag="024" ind1=" " ind2=" ">
+    <subfield code="2">doi</subfield>
+    <subfield code="a">10.58799/OFR-437</subfield>
+  </datafield>
+  <datafield tag="909" ind1="C" ind2="O">
+    <subfield code="o">oai:nmbgmr:1171f-7pr70</subfield>
+    <subfield code="p">user-nmbgmr</subfield>
+    <subfield code="p">user-nm-mining-minerals</subfield>
+  </datafield>
+  <datafield tag="700" ind1=" " ind2=" ">
+    <subfield code="a">Bauer, Paul W.</subfield>
+  </datafield>
+  <datafield tag="700" ind1=" " ind2=" ">
+    <subfield code="a">Chavez, William X.</subfield>
+  </datafield>
+  <datafield tag="245" ind1=" " ind2=" ">
+    <subfield code="a">Rio Grande Gorge Highway Corridor Study, Rinconada to Pilar (Open-file Report 437)</subfield>
+  </datafield>
+  <datafield tag="100" ind1=" " ind2=" ">
+    <subfield code="a">Haneberg, William C.</subfield>
+  </datafield>
+  <datafield tag="540" ind1=" " ind2=" ">
+    <subfield code="a">info:eu-repo/semantics/openAccess</subfield>
+  </datafield>
+  <datafield tag="540" ind1=" " ind2=" ">
+    <subfield code="a">In Copyright - Educational Use Permitted</subfield>
+    <subfield code="u">https://rightsstatements.org/vocab/InC-EDU/1.0/</subfield>
+  </datafield>
+  <datafield tag="650" ind1="1" ind2="7"/>
+  <datafield tag="653" ind1=" " ind2=" ">
+    <subfield code="a">New Mexico</subfield>
+  </datafield>
+  <datafield tag="653" ind1=" " ind2=" ">
+    <subfield code="a">Geology</subfield>
+  </datafield>
+  <datafield tag="653" ind1=" " ind2=" ">
+    <subfield code="a">NMBGMR Open-file Report</subfield>
+  </datafield>
+  <datafield tag="520" ind1=" " ind2=" ">
+    <subfield code="a">&amp;lt;p&amp;gt;Open-file Report 437 of the New Mexico Bureau of Geology and Mineral Resources (1992).&amp;lt;/p&amp;gt;</subfield>
+  </datafield>
+  <datafield tag="260" ind1=" " ind2=" ">
+    <subfield code="b">New Mexico Bureau of Geology and Mineral Resources</subfield>
+    <subfield code="c">1992</subfield>
+  </datafield>
+  <datafield tag="980" ind1=" " ind2=" ">
+    <subfield code="a">user-nmbgmr</subfield>
+  </datafield>
+  <datafield tag="980" ind1=" " ind2=" ">
+    <subfield code="a">user-nm-mining-minerals</subfield>
+  </datafield>
+  <datafield tag="980" ind1=" " ind2=" ">
+    <subfield code="a">info:eu-repo/semantics/report</subfield>
+  </datafield>
+  <datafield tag="980" ind1=" " ind2=" ">
+    <subfield code="a">publication</subfield>
+    <subfield code="b">report</subfield>
+  </datafield>
+  <controlfield tag="005">20261124082318.0</controlfield>
+  <datafield tag="856" ind1="4" ind2=" ">
+    <subfield code="s">5746533</subfield>
+    <subfield code="z">md5:60255953dc132047a6e30de4d437b8e8</subfield>
+    <subfield code="u">https://136-81-238-209.sslip.io/records/1171f-7pr70/files/ofr_437.pdf</subfield>
+  </datafield>
+  <datafield tag="542" ind1=" " ind2=" ">
+    <subfield code="l">open</subfield>
+  </datafield>
+</record>

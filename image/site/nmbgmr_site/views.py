@@ -13,6 +13,7 @@ API:  GET /api/nmbgmr/map-search?bbox=minLon,minLat,maxLon,maxLat&relation=inter
       GET /api/nmbgmr/cover/<id>.jpg, PUT /api/nmbgmr/cover/<id>  (title-page covers; covers.py)
       GET /api/nmbgmr/author-works?name=...    (an author's publications elsewhere; catalog.py)
       GET /nmbgmr/lightspeed[/<id>], POST /nmbgmr/lightspeed/<id>  (bookstore items; admins; lightspeed.py)
+      GET|POST /uploads/import   draft from a DOI or MARCXML (signed in; import_views.py)
 
 Both are registered through Invenio entry points (see pyproject.toml).
 """
@@ -35,6 +36,7 @@ from . import (
     covers,
     fulltext,
     guide,
+    import_views,
     lightspeed,
     place,
     relations,
@@ -111,6 +113,9 @@ def create_ui_blueprint(app):
                     lambda: redirect(url_for("static", filename="favicon.ico"), code=301))
     bp.add_url_rule("/apple-touch-icon.png", "apple_touch_icon",
                     lambda: redirect(url_for("static", filename="images/apple-touch-icon.png"), code=301))
+    # Start a draft from a DOI or MARCXML (import_views.py). A fixed path, so Werkzeug
+    # prefers it to RDM's /uploads/<pid_value>.
+    bp.add_url_rule("/uploads/import", "metadata_import", import_views.import_page, methods=["GET", "POST"])
     # A passage of a record's PDF text -> the PDF previewer at that page (fulltext.py).
     bp.add_url_rule("/nmbgmr/goto/<recid>", "goto", fulltext.goto)
 
@@ -141,6 +146,9 @@ def finalize_app(app):
     # registered by invenio-communities (order 1); registering it again just reorders it.
     # No "Search" item: inner pages have the search box in the header, the home page its big
     # search box, and the header has to fit a 1200 px screen (the desktop menu's minimum).
+    # The "+" menu: "Import metadata" under RDM's "New upload" (order 1).
+    current_menu.submenu("plus.import").register(
+        endpoint="nmbgmr_site.metadata_import", text=_("Import metadata"), order=1.5)
     current_menu.submenu("main.search").register(
         endpoint="invenio_search_ui.search", text=_("Search"), order=0, visible_when=lambda: False)
     current_menu.submenu("main.map_search").register(
