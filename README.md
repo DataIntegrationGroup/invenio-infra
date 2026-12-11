@@ -559,6 +559,7 @@ It also reads these fields from each page:
 | "Bulletin 134 is a companion", "This set includes ..." | related identifier `other` |
 | bookstore items: product code, ISBN, price, format ("CD or DVD-ROM format", "Boxed set, Volumes A-F") | `nmbgmr:print_editions` |
 | volumes or parts with their own authors (Memoir 50's A-F; Circular 209's "With an additional special emphasis on: ...") | `table-of-contents` description; their authors as contributors (role `other`) |
+| a volume of a set with its own page (Memoir 50A-F; `VOLUME_SETS`) | related identifier `ispartof`, pointing at the set's GeoInfo page (Memoir 50) |
 | "[eds]" / "Edited by" | creators get the role `editor` |
 | "published jointly by ... and the New Mexico Geological Society", "NMGS Special Publication 13" | co-publisher as a contributor (role `other`), both in a `series-information` description |
 | "cooperatively funded by the USGS through the STATEMAP program" | `metadata.funding` (U.S. Geological Survey, STATEMAP) |
@@ -640,6 +641,14 @@ from the abstracts database's year lists (`/museum/nmms/abstracts/home.cfml?yr=2
 
 The meeting fields need `invenio rdm-records custom-fields init -f meeting:meeting` once,
 after the deploy that adds them.
+
+`--series nmmsv` imports one record per symposium volume (Program and Abstracts), so the
+abstracts' *Is part of* links lead somewhere and the volume lists them under **Contents**.
+The number is the year. Its address is the program PDF where GeoInfo has one (what older
+abstracts point at), else its DOI (`10.58799/NMMS-2022`, what 2021 on point at), which is
+also its DOI pid. Years with neither are skipped. Type `publication-conferenceproceeding`,
+the Bureau as creator, the same series name as the abstracts. It is in the default
+`--series`; import it once the abstracts are in, or in the same run.
 
 ### Data Repository datasets
 

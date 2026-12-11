@@ -269,6 +269,18 @@ SERIES = {
         "topics": ["nm-mining-minerals"],
         "plural": "New Mexico Mineral Symposium abstracts",
     },
+    # One record per Mineral Symposium meeting: its Program and Abstracts volume, the
+    # container its abstracts are "part of" (they point at its PDF, or its DOI from 2021 on).
+    # The number is the year. Same cf_series as the abstracts, so they share series pages.
+    "nmmsv": {
+        "name": "New Mexico Mineral Symposium",
+        "resource_type": "publication-conferenceproceeding",
+        "cf_series": "New Mexico Mineral Symposium",
+        "journal": True,
+        "container_of": "nmms",
+        "topics": ["nm-mining-minerals"],
+        "plural": "New Mexico Mineral Symposium volumes",
+    },
     # The Bureau's journal: one record per article with a DOI (10.58799/NMG-v44n1.1), from
     # the back-issue list. The number is the DOI's suffix ("v44n1.1"); see nmg_articles().
     "nmg": {
@@ -285,7 +297,11 @@ JOURNAL_SERIES = ("nmg",)
 
 def plural(series_key):
     return SERIES[series_key].get("plural") or SERIES[series_key]["name"] + "s"
-SERIES_BY_NAME = {v["cf_series"]: k for k, v in SERIES.items()}
+# Containers share their items' cf_series; the name means the items' series.
+SERIES_BY_NAME = {v["cf_series"]: k for k, v in SERIES.items() if not v.get("container_of")}
+# Volume sets: these numbers are parts of the base number's publication (Memoir 50A-F are
+# volumes of Memoir 50, whose page lists them), so each gets "is part of" the base.
+VOLUME_SETS = {"memoir": {"50"}}
 # Geologic maps were imported as "image" before the "image-map" resource type existed
 # (image/app_data/vocabularies/resource_types.yaml); --tidy-metadata retypes them.
 MAP_RESOURCE_TYPE = "image-map"
@@ -550,6 +566,8 @@ def list_numbers(series_key, quiet=False):
         return list(iw_articles())
     if series_key == "nmms":
         return list(nmms_abstracts())
+    if series_key == "nmmsv":
+        return list(nmms_volumes())
     if SERIES[series_key].get("magazine"):
         return list(magazine_issues(series_key))
     s = SERIES[series_key]
@@ -1068,6 +1086,7 @@ def parse_monograph(number, page):
         or re.search(r"scale\s*:?\s*1\s*:\s*([\d,]{5,})", text(desc), re.I)
     if physical and re.fullmatch(r"(?i)(?:scale\s*)?1\s*:\s*[\d,]+", physical):
         physical = None
+    physical = clean_physical(physical)
     return {"title": title, "authors": authors, "year": year, "abstract": abstract,
             "physical": physical, "parts": parts,
             # "Edited by ..." (the prefix is dropped from the authors); "[eds]" stays in them.
@@ -1154,6 +1173,19 @@ def parse_order_url(page):
 
 
 # ---------------------------------------------------------------- more page metadata
+
+# An ISBN left in a byline's extent ("104 p. ISBN 1-883905-37-8", sometimes with en dashes
+# or the "ISBN" lost): it belongs in identifiers, not in the citation.
+_ISBN_IN_TEXT = re.compile(r"[\s,;.\-\u2013\u2014]*(?:ISBN(?:-1[03])?\s*:?)?[\s\-\u2013\u2014]*"
+                           r"(?<![\d.])\d(?:[\s\-\u2013\u2014]?[\dXx]){9}(?:(?:[\s\-\u2013\u2014]?\d){3})?(?![\dXx])")
+
+
+def clean_physical(physical):
+    """The extent without ISBNs, or None when nothing else is left."""
+    if not physical:
+        return physical
+    return _ISBN_IN_TEXT.sub("", physical).strip(" ,;.\u2013\u2014-") or None
+
 
 ISBN_RE = re.compile(r"ISBN(?:-1[03])?\s*:?\s*((?:97[89][\s-]?)?\d[\d\s-]{7,14}[\dXx])")
 
@@ -1258,6 +1290,8 @@ def pub_url(series_key, number):
         return iw_articles()[number]["pdf"]
     if series_key == "nmms":
         return nmms_abstracts()[number]["url"]
+    if series_key == "nmmsv":
+        return nmms_volume_url(nmms_volumes()[number])
     if SERIES[series_key].get("magazine"):
         return magazine_issues(series_key)[number]["pdf"]
     return SERIES[series_key]["details"].format(number=number)
@@ -1459,6 +1493,8 @@ def fetch_publication(series_key, number):
         return fetch_iw_article(number)
     if series_key == "nmms":
         return fetch_nmms_abstract(number)
+    if series_key == "nmmsv":
+        return fetch_nmms_volume(number)
     if SERIES[series_key].get("magazine"):
         return fetch_magazine_issue(series_key, number)
     s = SERIES[series_key]
@@ -1500,6 +1536,10 @@ def fetch_publication(series_key, number):
     pub["requesters"] = requesters
     # Related publications listed on the page, as relation "other" (unless already related).
     have = {u for _, u in pub["relations"]} | {url}
+    parent = volume_set_parent(series_key, number)
+    if parent and parent not in have:
+        pub["relations"].append(("ispartof", parent))
+        have.add(parent)
     pub["relations"] += [("other", u) for u in pub.pop("related") if u not in have]
     pub["notes"] = parse_notes(page, series_key, pub["files"])
     # A bold note mistaken for the byline ("Bulletin 131 and Memoirs 46 and 47 are a set"):
@@ -1862,6 +1902,69 @@ def nmms_abstracts():
         if not _NMMS:
             raise RuntimeError("no abstracts found in the New Mexico Mineral Symposium database")
     return _NMMS
+
+
+def volume_set_parent(series_key, number):
+    """The GeoInfo page of the set a volume belongs to (Memoir 50A -> Memoir 50), or None."""
+    m = re.fullmatch(r"(\d+)[A-Za-z]", str(number))
+    if m and m.group(1) in VOLUME_SETS.get(series_key, ()):
+        return SERIES[series_key]["details"].format(number=m.group(1))
+    return None
+
+
+def nmms_volumes_from(abstracts):
+    """{year: volume} from the abstracts: one Program and Abstracts per meeting, with its PDF,
+    volume number, DOI and meeting, and how many abstracts it holds. Years with neither a
+    PDF nor a DOI have nothing to point at, so they're left out."""
+    out = {}
+    for a in abstracts.values():
+        v = out.setdefault(a["year"], {"year": a["year"], "program": a.get("program"), "volume": a.get("volume"),
+                                        "volume_doi": a.get("volume_doi"), "meeting": a.get("meeting") or {},
+                                        "abstracts": 0})
+        v["abstracts"] += 1
+        for k in ("program", "volume", "volume_doi"):
+            v[k] = v[k] or a.get(k)
+    return {y: v for y, v in sorted(out.items()) if v["program"] or v["volume_doi"]}
+
+
+def nmms_volumes():
+    return nmms_volumes_from(nmms_abstracts())
+
+
+def nmms_volume_url(v):
+    """Where a volume is found: its Program and Abstracts PDF, else its DOI."""
+    return v.get("program") or "https://doi.org/" + v["volume_doi"]
+
+
+def _ordinal(n):
+    n = int(n)
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def nmms_volume_pub(year, v):
+    """The pub dict (to_invenio's input) for one Mineral Symposium volume."""
+    title = (f"{_ordinal(v['volume'])} New Mexico Mineral Symposium: Program and Abstracts" if v.get("volume")
+             else f"New Mexico Mineral Symposium {year}: Program and Abstracts")
+    # Abstracts point at the volume's PDF (its url, kept as an identifier) or its DOI (pids).
+    return {
+        "series": "nmmsv", "number": str(year), "url": nmms_volume_url(v),
+        "title": title, "authors": "", "year": str(year), "abstract": None,
+        "doi": v.get("volume_doi"), "supplements": [],
+        "files": [{"url": v["program"], "size": 0, "key": f"NMMS-{year}-program.pdf"}] if v.get("program") else [],
+        "physical": None, "revised": None, "scale": None, "footprint": None, "cover": None,
+        "order_url": None, "isbns": [], "editions": [], "relations": [], "edited": False,
+        "contents": [], "copublishers": [], "co_series": [], "notes": {},
+        "meeting": v.get("meeting") or {},
+        "journal": {"title": "New Mexico Mineral Symposium: Program and Abstracts",
+                    **({"volume": v["volume"]} if v.get("volume") else {}), "issn": NMMS_ISSN},
+        "creators": [{"person_or_org": {"type": "organizational", "name": PUBLISHER}}],
+        "counties": [], "quadrangles": [], "volume_abstracts": v.get("abstracts", 0),
+    }
+
+
+def fetch_nmms_volume(year):
+    return nmms_volume_pub(year, nmms_volumes()[str(year)])
 
 
 ABSTRACT_TAGS = re.compile(r"(?i)</?(?!(?:p|br|b|i|em|strong|sub|sup|ul|ol|li)\b)[a-z][^>]*>")
@@ -2432,6 +2535,14 @@ def generated_description(pub):
         text_ = f"New Mexico Earth Matters, Vol. {a.get('volume')}, No. {a.get('issue')}, {a.get('issued')}: "
         text_ += pub["title"] + (f", by {pub['authors']}" if pub.get("authors") else "")
         text_ += ". Earth Matters is the Bureau's newsletter on geologic issues facing New Mexico."
+        return f"<p>{html.escape(text_)}</p>"
+    if pub["series"] == "nmmsv":
+        m = pub.get("meeting") or {}
+        text_ = f"Program and abstracts of the {m.get('title', s['name'])}"
+        text_ += f", {m['dates']}" if m.get("dates") else f", {pub['number']}"
+        text_ += f", {m['place']}" if m.get("place") else ""
+        n = pub.get("volume_abstracts")
+        text_ += f". Its {n} abstracts are listed under Contents." if n else "."
         return f"<p>{html.escape(text_)}</p>"
     if pub["series"] == "nmms":
         m, j = pub.get("meeting") or {}, pub.get("journal") or {}
@@ -3964,7 +4075,8 @@ def import_one(inv, series_key, number, args):
         return "failed"
     lookup = inv or getattr(args, "lookup", None)  # --dry-run --existing-only: read-only lookup
     doi = (nmg_article(number)["doi"] if series_key == "nmg"
-           else nmms_abstracts()[number]["doi"] if series_key == "nmms" else None)
+           else nmms_abstracts()[number]["doi"] if series_key == "nmms"
+           else nmms_volumes()[number].get("volume_doi") if series_key == "nmmsv" else None)
     try:
         existing = lookup.find_imported(url, doi=doi) if lookup else None
     except LookupFailed as e:
@@ -4091,7 +4203,7 @@ def main():
     except ImportError:
         pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm,ar,lg,em,st,dm,iw,nmms",
+    ap.add_argument("--series", default="ofr,bulletin,circular,memoir,ofgm,gm,nmg,hr,gw,hs,rm,ar,lg,em,st,dm,iw,nmms,nmmsv",
                     help=f"comma-separated series to import ({', '.join(SERIES)})")
     ap.add_argument("--count", type=int, default=20, help="publications to sample per series")
     ap.add_argument("--numbers", help="specific numbers instead of a sample (needs a single --series)")

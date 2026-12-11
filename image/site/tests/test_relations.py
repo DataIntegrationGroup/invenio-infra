@@ -62,3 +62,12 @@ def test_issue_siblings():
 def test_quotes_are_escaped():
     assert quote('a "b"') == '"a \\"b\\""'
     assert own_identifiers({"pids": {"doi": {"identifier": "10.1/x"}}})[:2] == ["10.1/x", "https://doi.org/10.1/x"]
+
+
+def test_bare_record_id_links_both_ways():
+    item = {"id": "zzzzz-00002", "metadata": {"related_identifiers": [
+        {"identifier": "abcde-12345", "scheme": "other", "relation_type": {"id": "ispartof"}}]}}
+    assert 'id:"abcde-12345"' in link_queries(item)["part_of"]
+    # The container's own query covers items that name it by bare id.
+    assert quote("abcde-12345") in link_queries(VOLUME, LANDING)["contents"]
+    assert "id:" not in find_query(["not-a-record-id"])
