@@ -29,7 +29,7 @@ subjects:
       name: NMBGMR subject terms
       uri: https://geoinfo.nmt.edu/
       data-file: vocabularies/subjects_nmbgmr.yaml
-    # - id: LCSH
-    #   name: Library of Congress Subject Headings
-    #   uri: http://id.loc.gov/authorities/subjects/
-    #   data-file: vocabularies/subjects_lcsh.yaml
+    - id: LCSH
+      name: Library of Congress Subject Headings
+      uri: http://id.loc.gov/authorities/subjects/
+      data-file: vocabularies/subjects_lcsh.yaml

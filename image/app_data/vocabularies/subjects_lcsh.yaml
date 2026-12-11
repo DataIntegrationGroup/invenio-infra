@@ -1,3 +1,1452 @@
 # LCSH starter set (subjects vocabulary, scheme LCSH), written by scripts/lcsh_subset.py
 # from id.loc.gov. Edit the seeds there and re-run rather than editing by hand.
-[]
+- id: sh95006199
+  scheme: LCSH
+  subject: "Abandoned mined lands reclamation"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh95006199
+- id: sh97001176
+  scheme: LCSH
+  subject: "Abandoned mined lands reclamation--Law and legislation"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh97001176
+- id: sh85053962
+  scheme: LCSH
+  subject: "Analytical geochemistry"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85053962
+- id: sh85006264
+  scheme: LCSH
+  subject: "Aquifers"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85006264
+- id: sh2022006254
+  scheme: LCSH
+  subject: "Aquifers--Arizona"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2022006254
+- id: sh2006001288
+  scheme: LCSH
+  subject: "Aquifers--Arkansas"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2006001288
+- id: sh91005990
+  scheme: LCSH
+  subject: "Aquifers--Australia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh91005990
+- id: sh95010852
+  scheme: LCSH
+  subject: "Aquifers--California"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh95010852
+- id: sh86005726
+  scheme: LCSH
+  subject: "Aquifers--Delaware"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86005726
+- id: sh96007087
+  scheme: LCSH
+  subject: "Aquifers--Florida"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh96007087
+- id: sh85006265
+  scheme: LCSH
+  subject: "Aquifers--Great Plains"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85006265
+- id: sh2014002380
+  scheme: LCSH
+  subject: "Aquifers--Guam"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2014002380
+- id: sh2003005946
+  scheme: LCSH
+  subject: "Aquifers--Idaho"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2003005946
+- id: sh95010857
+  scheme: LCSH
+  subject: "Aquifers--Illinois"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh95010857
+- id: sh2002010904
+  scheme: LCSH
+  subject: "Aquifers--Kansas"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2002010904
+- id: sh2009000145
+  scheme: LCSH
+  subject: "Aquifers--Louisiana"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009000145
+- id: sh97003271
+  scheme: LCSH
+  subject: "Aquifers--Manitoba"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh97003271
+- id: sh86005727
+  scheme: LCSH
+  subject: "Aquifers--Maryland"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86005727
+- id: sh2009115162
+  scheme: LCSH
+  subject: "Aquifers--Mathematical models"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009115162
+- id: sh96007086
+  scheme: LCSH
+  subject: "Aquifers--Michigan"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh96007086
+- id: sh87000396
+  scheme: LCSH
+  subject: "Aquifers--Middle Atlantic States"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh87000396
+- id: sh95010854
+  scheme: LCSH
+  subject: "Aquifers--Middle West"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh95010854
+- id: sh93006670
+  scheme: LCSH
+  subject: "Aquifers--Minnesota"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh93006670
+- id: sh2007002466
+  scheme: LCSH
+  subject: "Aquifers--Mississippi"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2007002466
+- id: sh2011003324
+  scheme: LCSH
+  subject: "Aquifers--Mixing"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2011003324
+- id: sh93004155
+  scheme: LCSH
+  subject: "Aquifers--New Jersey"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh93004155
+- id: sh87002516
+  scheme: LCSH
+  subject: "Aquifers--North Carolina"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh87002516
+- id: sh2006002187
+  scheme: LCSH
+  subject: "Aquifers--North Dakota"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2006002187
+- id: sh87002633
+  scheme: LCSH
+  subject: "Aquifers--Oklahoma"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh87002633
+- id: sh2002010905
+  scheme: LCSH
+  subject: "Aquifers--Ozark Mountains"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2002010905
+- id: sh85006266
+  scheme: LCSH
+  subject: "Aquifers--Saudi Arabia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85006266
+- id: sh94001990
+  scheme: LCSH
+  subject: "Aquifers--South Africa"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh94001990
+- id: sh96009487
+  scheme: LCSH
+  subject: "Aquifers--South America"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh96009487
+- id: sh87002517
+  scheme: LCSH
+  subject: "Aquifers--South Carolina"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh87002517
+- id: sh89002054
+  scheme: LCSH
+  subject: "Aquifers--South Dakota"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh89002054
+- id: sh86000706
+  scheme: LCSH
+  subject: "Aquifers--Southern States"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86000706
+- id: sh2007001989
+  scheme: LCSH
+  subject: "Aquifers--Tennessee"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2007001989
+- id: sh85006267
+  scheme: LCSH
+  subject: "Aquifers--Texas"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85006267
+- id: sh86005728
+  scheme: LCSH
+  subject: "Aquifers--Virginia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86005728
+- id: sh97005193
+  scheme: LCSH
+  subject: "Aquifers--Washington (State)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh97005193
+- id: sh85027314
+  scheme: LCSH
+  subject: "Coal--Geology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85027314
+- id: sh2009120473
+  scheme: LCSH
+  subject: "Coal--Geology--China"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009120473
+- id: sh85032383
+  scheme: LCSH
+  subject: "Copper ores"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85032383
+- id: sh2004010602
+  scheme: LCSH
+  subject: "Copper smelting"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2004010602
+- id: sh2008007838
+  scheme: LCSH
+  subject: "Geochemical surveys"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008007838
+- id: sh85053960
+  scheme: LCSH
+  subject: "Geochemistry"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85053960
+- id: sh85053961
+  scheme: LCSH
+  subject: "Geochemistry--Computer programs"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85053961
+- id: sh2008105132
+  scheme: LCSH
+  subject: "Geochemistry--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105132
+- id: sh2008117877
+  scheme: LCSH
+  subject: "Geochemistry--Periodicals"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008117877
+- id: sh85054086
+  scheme: LCSH
+  subject: "Geology, Stratigraphic"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054086
+- id: sh2016001862
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Anthropocene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2016001862
+- id: sh85054088
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Archaean"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054088
+- id: sh85054089
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Cambrian"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054089
+- id: sh85054090
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Carboniferous"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054090
+- id: sh2008117980
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Carboniferous--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008117980
+- id: sh85054091
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Cenozoic"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054091
+- id: sh2008117981
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Cenozoic--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008117981
+- id: sh2008105173
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105173
+- id: sh85054092
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Cretaceous"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054092
+- id: sh2008117920
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Cretaceous--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008117920
+- id: sh85054093
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Devonian"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054093
+- id: sh85054094
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Eocene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054094
+- id: sh85054112
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Holocene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054112
+- id: sh85054095
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Huronian"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054095
+- id: sh85054096
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Jurassic"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054096
+- id: sh85054097
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Laurentian"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054097
+- id: sh2008105175
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Maps"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105175
+- id: sh85054098
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Mesozoic"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054098
+- id: sh85054099
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Miocene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054099
+- id: sh85054100
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Mississippian"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054100
+- id: sh85054101
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Neogene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054101
+- id: sh85054116
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Nomenclature"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054116
+- id: sh85054102
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Oligocene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054102
+- id: sh85054103
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Ordovician"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054103
+- id: sh85054104
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Paleocene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054104
+- id: sh88002004
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Paleogene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh88002004
+- id: sh85054105
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Paleozoic"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054105
+- id: sh2008117982
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Paleozoic--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008117982
+- id: sh85054106
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Pennsylvanian"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054106
+- id: sh85054107
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Permian"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054107
+- id: sh2009125812
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Permian--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125812
+- id: sh97004419
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Permo-Carboniferous"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh97004419
+- id: sh85054108
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Pleistocene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054108
+- id: sh2008117983
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Pleistocene--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008117983
+- id: sh85054109
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Pliocene"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054109
+- id: sh2009010884
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Pre-Quaternary"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009010884
+- id: sh85054110
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Precambrian"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054110
+- id: sh2008105142
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Precambrian--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105142
+- id: sh2008117984
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Precambrian--Maps"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008117984
+- id: sh85054087
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Proterozoic"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054087
+- id: sh85054111
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Quaternary"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054111
+- id: sh2008105176
+  scheme: LCSH
+  subject: "Geology, Stratigraphic--Quaternary--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105176
+- id: sh85054117
+  scheme: LCSH
+  subject: "Geology, Structural"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054117
+- id: sh2009125814
+  scheme: LCSH
+  subject: "Geology, Structural--China"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125814
+- id: sh2008117911
+  scheme: LCSH
+  subject: "Geology, Structural--China--Maps"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008117911
+- id: sh2008105174
+  scheme: LCSH
+  subject: "Geology, Structural--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105174
+- id: sh2008105178
+  scheme: LCSH
+  subject: "Geology, Structural--Maps"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105178
+- id: sh2009001377
+  scheme: LCSH
+  subject: "Geology, Structural--Namibia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009001377
+- id: sh2009001378
+  scheme: LCSH
+  subject: "Geology, Structural--South Africa"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009001378
+- id: sh2009125815
+  scheme: LCSH
+  subject: "Geology, Structural--Soviet Union"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125815
+- id: sh2009125816
+  scheme: LCSH
+  subject: "Geology, Structural--Soviet Union--Maps"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125816
+- id: sh2009002761
+  scheme: LCSH
+  subject: "Geology, Structural--Uganda"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009002761
+- id: sh85054071
+  scheme: LCSH
+  subject: "Geology--New Mexico"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054071
+- id: sh85054165
+  scheme: LCSH
+  subject: "Geomorphology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054165
+- id: sh2008105186
+  scheme: LCSH
+  subject: "Geomorphology--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105186
+- id: sh85054166
+  scheme: LCSH
+  subject: "Geomorphology--Instruments"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054166
+- id: sh85054167
+  scheme: LCSH
+  subject: "Geomorphology--Maps"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054167
+- id: sh00006776
+  scheme: LCSH
+  subject: "Geomorphology--Methodology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh00006776
+- id: sh85054168
+  scheme: LCSH
+  subject: "Geomorphology--Research"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054168
+- id: sh2009125830
+  scheme: LCSH
+  subject: "Geomorphology--Russia (Federation)--Siberia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125830
+- id: sh85054179
+  scheme: LCSH
+  subject: "Geophysical instruments"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054179
+- id: sh85054181
+  scheme: LCSH
+  subject: "Geophysical observatories"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054181
+- id: sh85054182
+  scheme: LCSH
+  subject: "Geophysical prediction"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054182
+- id: sh2008007836
+  scheme: LCSH
+  subject: "Geophysical surveys"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008007836
+- id: sh85054185
+  scheme: LCSH
+  subject: "Geophysics"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054185
+- id: sh85054191
+  scheme: LCSH
+  subject: "Geophysics in archaeology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054191
+- id: sh2009125832
+  scheme: LCSH
+  subject: "Geophysics--Antarctica"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125832
+- id: sh2009125833
+  scheme: LCSH
+  subject: "Geophysics--Bibliography"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125833
+- id: sh85054186
+  scheme: LCSH
+  subject: "Geophysics--Computer programs"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054186
+- id: sh2008105134
+  scheme: LCSH
+  subject: "Geophysics--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105134
+- id: sh2002005961
+  scheme: LCSH
+  subject: "Geophysics--Data processing"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2002005961
+- id: sh85054187
+  scheme: LCSH
+  subject: "Geophysics--Fluid models"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054187
+- id: sh85054188
+  scheme: LCSH
+  subject: "Geophysics--International cooperation"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054188
+- id: sh2008118004
+  scheme: LCSH
+  subject: "Geophysics--Mathematics"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008118004
+- id: sh85054189
+  scheme: LCSH
+  subject: "Geophysics--Methodology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054189
+- id: sh85054190
+  scheme: LCSH
+  subject: "Geophysics--Observations"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054190
+- id: sh2008105138
+  scheme: LCSH
+  subject: "Geophysics--Periodicals"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105138
+- id: sh2009125834
+  scheme: LCSH
+  subject: "Geophysics--Research"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125834
+- id: sh85054271
+  scheme: LCSH
+  subject: "Geothermal resources"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054271
+- id: sh2008118027
+  scheme: LCSH
+  subject: "Geothermal resources--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008118027
+- id: sh85054274
+  scheme: LCSH
+  subject: "Geothermal resources--Hawaii"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054274
+- id: sh85054272
+  scheme: LCSH
+  subject: "Geothermal resources--Law and legislation"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054272
+- id: sh2009125847
+  scheme: LCSH
+  subject: "Geothermal resources--Law and legislation--United States"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125847
+- id: sh85054273
+  scheme: LCSH
+  subject: "Geothermal resources--Multiple use"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85054273
+- id: sh2009125848
+  scheme: LCSH
+  subject: "Geothermal resources--United States"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009125848
+- id: sh2016002013
+  scheme: LCSH
+  subject: "Geothermal well drilling"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2016002013
+- id: sh85055738
+  scheme: LCSH
+  subject: "Gold ores"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85055738
+- id: sh87005561
+  scheme: LCSH
+  subject: "Gold ores--Geology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh87005561
+- id: sh2009126115
+  scheme: LCSH
+  subject: "Groundwater--New Mexico"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009126115
+- id: sh2011004989
+  scheme: LCSH
+  subject: "Hydrogeological modeling"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2011004989
+- id: sh85063439
+  scheme: LCSH
+  subject: "Hydrogeology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85063439
+- id: sh2008105962
+  scheme: LCSH
+  subject: "Hydrogeology--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008105962
+- id: sh2008122175
+  scheme: LCSH
+  subject: "Hydrogeology--Germany (East)--Maps"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008122175
+- id: sh2009126702
+  scheme: LCSH
+  subject: "Hydrogeology--Mathematical models"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009126702
+- id: sh85063440
+  scheme: LCSH
+  subject: "Hydrogeology--Methodology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85063440
+- id: sh85063462
+  scheme: LCSH
+  subject: "Hydrology, Karst"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85063462
+- id: sh85114769
+  scheme: LCSH
+  subject: "Igneous rocks"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85114769
+- id: sh85066205
+  scheme: LCSH
+  subject: "Information storage and retrieval systems--Geochemistry"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85066205
+- id: sh2021000534
+  scheme: LCSH
+  subject: "Information storage and retrieval systems--Geology, Stratigraphic"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021000534
+- id: sh2021000536
+  scheme: LCSH
+  subject: "Information storage and retrieval systems--Geomorphology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021000536
+- id: sh2021000537
+  scheme: LCSH
+  subject: "Information storage and retrieval systems--Geophysics"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021000537
+- id: sh2021000538
+  scheme: LCSH
+  subject: "Information storage and retrieval systems--Geothermal resources"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021000538
+- id: sh2021000604
+  scheme: LCSH
+  subject: "Information storage and retrieval systems--Hydrogeology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021000604
+- id: sh2021000682
+  scheme: LCSH
+  subject: "Information storage and retrieval systems--Landslides"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021000682
+- id: sh2021000794
+  scheme: LCSH
+  subject: "Information storage and retrieval systems--Mineralogy"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021000794
+- id: sh2021000908
+  scheme: LCSH
+  subject: "Information storage and retrieval systems--Petrology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021000908
+- id: sh2009009641
+  scheme: LCSH
+  subject: "Jaya, Mount (Indonesia)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009009641
+- id: sh90001729
+  scheme: LCSH
+  subject: "Jemez Mountains (N.M.)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh90001729
+- id: sh85071670
+  scheme: LCSH
+  subject: "Karst"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85071670
+- id: sh86005418
+  scheme: LCSH
+  subject: "Karst (Slovenia and Italy : Region)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86005418
+- id: sh86005418-781
+  scheme: LCSH
+  subject: "Karst (Slovenia and Italy : Region)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86005418-781
+- id: sh2012001959
+  scheme: LCSH
+  subject: "Karst collapses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2012001959
+- id: sh00000299
+  scheme: LCSH
+  subject: "Karst conservation"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh00000299
+- id: sh95009777
+  scheme: LCSH
+  subject: "Karst family"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh95009777
+- id: sh2010014868
+  scheme: LCSH
+  subject: "Karst, Glen (Fictitious character)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010014868
+- id: sh93003908
+  scheme: LCSH
+  subject: "Karst--Balkan Peninsula"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh93003908
+- id: sh2019004571
+  scheme: LCSH
+  subject: "Karst--China"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2019004571
+- id: sh2009128048
+  scheme: LCSH
+  subject: "Karst--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2009128048
+- id: sh93003961
+  scheme: LCSH
+  subject: "Karst--Czech Republic"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh93003961
+- id: sh85071671
+  scheme: LCSH
+  subject: "Karst--Czechoslovakia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85071671
+- id: sh2001010262
+  scheme: LCSH
+  subject: "Karst--Hungary"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2001010262
+- id: sh86005419
+  scheme: LCSH
+  subject: "Karst--Italy"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86005419
+- id: sh85071672
+  scheme: LCSH
+  subject: "Karst--Japan"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85071672
+- id: sh00009685
+  scheme: LCSH
+  subject: "Karst--Lithuania"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh00009685
+- id: sh98003977
+  scheme: LCSH
+  subject: "Karst--Research"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh98003977
+- id: sh98003978
+  scheme: LCSH
+  subject: "Karst--Research--Law and legislation"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh98003978
+- id: sh2002010936
+  scheme: LCSH
+  subject: "Karst--Romania"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2002010936
+- id: sh2005005519
+  scheme: LCSH
+  subject: "Karst--Slovenia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2005005519
+- id: sh86005420
+  scheme: LCSH
+  subject: "Karst--Yugoslavia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86005420
+- id: sh96005073
+  scheme: LCSH
+  subject: "Karstland (Namibia)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh96005073
+- id: sh92001855
+  scheme: LCSH
+  subject: "Landslide hazard analysis"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh92001855
+- id: sh85074477
+  scheme: LCSH
+  subject: "Landslides"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85074477
+- id: sh2023000697
+  scheme: LCSH
+  subject: "Landslides in art"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2023000697
+- id: sh2006002230
+  scheme: LCSH
+  subject: "Landslides--Idaho"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2006002230
+- id: sh85074478
+  scheme: LCSH
+  subject: "Landslides--Law and legislation"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85074478
+- id: sh2014000989
+  scheme: LCSH
+  subject: "Landslides--Philippines"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2014000989
+- id: sh2001004469
+  scheme: LCSH
+  subject: "Landslides--Wyoming"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2001004469
+- id: sh2015002126
+  scheme: LCSH
+  subject: "Mars (Planet)--Geomorphology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2015002126
+- id: sh85085587
+  scheme: LCSH
+  subject: "Mineralogical museums"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85085587
+- id: sh85085589
+  scheme: LCSH
+  subject: "Mineralogy"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85085589
+- id: sh85085595
+  scheme: LCSH
+  subject: "Mineralogy in archaeology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85085595
+- id: sh94006636
+  scheme: LCSH
+  subject: "Mineralogy in literature"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh94006636
+- id: sh85085594
+  scheme: LCSH
+  subject: "Mineralogy, Determinative"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85085594
+- id: sh2010101923
+  scheme: LCSH
+  subject: "Mineralogy, Determinative--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010101923
+- id: sh2010101922
+  scheme: LCSH
+  subject: "Mineralogy--Bibliography"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010101922
+- id: sh2008107708
+  scheme: LCSH
+  subject: "Mineralogy--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008107708
+- id: sh2010101925
+  scheme: LCSH
+  subject: "Mineralogy--Dictionaries"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010101925
+- id: sh2010100524
+  scheme: LCSH
+  subject: "Mineralogy--Early works to 1800"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010100524
+- id: sh2010101926
+  scheme: LCSH
+  subject: "Mineralogy--Handbooks, manuals, etc."
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010101926
+- id: sh2010101927
+  scheme: LCSH
+  subject: "Mineralogy--Juvenile literature"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010101927
+- id: sh2008107812
+  scheme: LCSH
+  subject: "Mineralogy--Periodicals"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008107812
+- id: sh2010101928
+  scheme: LCSH
+  subject: "Mineralogy--Pictorial works"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010101928
+- id: sh85085593
+  scheme: LCSH
+  subject: "Mineralogy--Research"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85085593
+- id: sh2010101929
+  scheme: LCSH
+  subject: "Mineralogy--Russia (Federation)--Kola Peninsula"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010101929
+- id: sh2010101931
+  scheme: LCSH
+  subject: "Mineralogy--Russia (Federation)--Ural Mountains"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010101931
+- id: sh2010101932
+  scheme: LCSH
+  subject: "Mineralogy--Russia (Federation)--Ural Mountains Region"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010101932
+- id: sh90001075
+  scheme: LCSH
+  subject: "Minerals--Catalogs and collections"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh90001075
+- id: sh85085590
+  scheme: LCSH
+  subject: "Minerals--Classification"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85085590
+- id: sh85085591
+  scheme: LCSH
+  subject: "Minerals--Collection and preservation"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85085591
+- id: sh2005007506
+  scheme: LCSH
+  subject: "Minerals--Nomenclature"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2005007506
+- id: sh85085592
+  scheme: LCSH
+  subject: "Minerals--Religious aspects"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85085592
+- id: sh2002005994
+  scheme: LCSH
+  subject: "Mines and mineral resources--New Mexico"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2002005994
+- id: sh85090209
+  scheme: LCSH
+  subject: "Natural bridges"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85090209
+- id: sh85053227
+  scheme: LCSH
+  subject: "Natural gas--Geology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85053227
+- id: sh2010103372
+  scheme: LCSH
+  subject: "Natural gas--Geology--Asia, Central"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010103372
+- id: sh2010103373
+  scheme: LCSH
+  subject: "Natural gas--Geology--Azerbaijan"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010103373
+- id: sh2010103374
+  scheme: LCSH
+  subject: "Natural gas--Geology--China"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010103374
+- id: sh2010103375
+  scheme: LCSH
+  subject: "Natural gas--Geology--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010103375
+- id: sh2010103376
+  scheme: LCSH
+  subject: "Natural gas--Geology--Russia (Federation)--Siberia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010103376
+- id: sh2008108309
+  scheme: LCSH
+  subject: "Natural gas--Geology--Russia (Federation)--Siberia, Western"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008108309
+- id: sh2010103377
+  scheme: LCSH
+  subject: "Natural gas--Geology--Soviet Union"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010103377
+- id: sh2010103378
+  scheme: LCSH
+  subject: "Natural gas--Geology--Ukraine"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010103378
+- id: sh85095157
+  scheme: LCSH
+  subject: "Optical mineralogy"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85095157
+- id: sh2010104942
+  scheme: LCSH
+  subject: "Paleontology--New Mexico"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010104942
+- id: sh89004593
+  scheme: LCSH
+  subject: "Permian Basin (Tex. and N.M.)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh89004593
+- id: sh89004593-781
+  scheme: LCSH
+  subject: "Permian Basin (Tex. and N.M.)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh89004593-781
+- id: sh85100354
+  scheme: LCSH
+  subject: "Petrofabric analysis"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85100354
+- id: sh85100364
+  scheme: LCSH
+  subject: "Petroleum--Geology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85100364
+- id: sh2010104908
+  scheme: LCSH
+  subject: "Petroleum--Geology--Asia, Central"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010104908
+- id: sh2010105864
+  scheme: LCSH
+  subject: "Petroleum--Geology--Azerbaijan"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105864
+- id: sh2010105865
+  scheme: LCSH
+  subject: "Petroleum--Geology--Caspian Sea region"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105865
+- id: sh2010105866
+  scheme: LCSH
+  subject: "Petroleum--Geology--China"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105866
+- id: sh2008109118
+  scheme: LCSH
+  subject: "Petroleum--Geology--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008109118
+- id: sh2010105868
+  scheme: LCSH
+  subject: "Petroleum--Geology--Data processing"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105868
+- id: sh2010105867
+  scheme: LCSH
+  subject: "Petroleum--Geology--Mathematical models"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105867
+- id: sh2010105869
+  scheme: LCSH
+  subject: "Petroleum--Geology--Periodicals"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105869
+- id: sh2010105870
+  scheme: LCSH
+  subject: "Petroleum--Geology--Russia (Federation)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105870
+- id: sh2008109119
+  scheme: LCSH
+  subject: "Petroleum--Geology--Russia (Federation)--Siberia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008109119
+- id: sh2008109120
+  scheme: LCSH
+  subject: "Petroleum--Geology--Russia (Federation)--Siberia, Western"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008109120
+- id: sh2010105871
+  scheme: LCSH
+  subject: "Petroleum--Geology--Russia (Federation)--Volga-Ural Region"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105871
+- id: sh2010106272
+  scheme: LCSH
+  subject: "Petroleum--Geology--Soviet Union"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010106272
+- id: sh2010105872
+  scheme: LCSH
+  subject: "Petroleum--Geology--Ukraine"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105872
+- id: sh2010105873
+  scheme: LCSH
+  subject: "Petroleum--Geology--Ukraine--Dnieper Lowland"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105873
+- id: sh85100472
+  scheme: LCSH
+  subject: "Petrology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85100472
+- id: sh85100474
+  scheme: LCSH
+  subject: "Petrology in archaeology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85100474
+- id: sh2010105956
+  scheme: LCSH
+  subject: "Petrology--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105956
+- id: sh2010105957
+  scheme: LCSH
+  subject: "Petrology--Greenland"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105957
+- id: sh2010105958
+  scheme: LCSH
+  subject: "Petrology--Juvenile literature"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105958
+- id: sh2010105959
+  scheme: LCSH
+  subject: "Petrology--Periodicals"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105959
+- id: sh2010105960
+  scheme: LCSH
+  subject: "Petrology--Russia (Federation)--Kola Peninsula"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105960
+- id: sh2010105961
+  scheme: LCSH
+  subject: "Petrology--Russia (Federation)--Russian Far East"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105961
+- id: sh2010105962
+  scheme: LCSH
+  subject: "Petrology--Russia (Federation)--Sayan Mountains"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105962
+- id: sh2008109158
+  scheme: LCSH
+  subject: "Petrology--Russia (Federation)--Siberia"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2008109158
+- id: sh2010105963
+  scheme: LCSH
+  subject: "Petrology--Russia (Federation)--Siberia, Eastern"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105963
+- id: sh2010105964
+  scheme: LCSH
+  subject: "Petrology--Russia (Federation)--Ural Mountains"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105964
+- id: sh2010105965
+  scheme: LCSH
+  subject: "Petrology--Russia (Federation)--Ural Mountains Region"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105965
+- id: sh2010105966
+  scheme: LCSH
+  subject: "Petrology--Soviet Union"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105966
+- id: sh2010105967
+  scheme: LCSH
+  subject: "Petrology--Ukraine"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010105967
+- id: sh85114066
+  scheme: LCSH
+  subject: "Rifts (Geology)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85114066
+- id: sh85114067
+  scheme: LCSH
+  subject: "Rifts (Geology)--Africa"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85114067
+- id: sh92001309
+  scheme: LCSH
+  subject: "Rifts (Geology)--Idaho"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh92001309
+- id: sh2004005976
+  scheme: LCSH
+  subject: "Rifts (Geology)--Mexico"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2004005976
+- id: sh85114068
+  scheme: LCSH
+  subject: "Rifts (Geology)--Middle East"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85114068
+- id: sh92005218
+  scheme: LCSH
+  subject: "Rifts (Geology)--North America"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh92005218
+- id: sh89004508
+  scheme: LCSH
+  subject: "Rifts (Geology)--Norway"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh89004508
+- id: sh85114069
+  scheme: LCSH
+  subject: "Rifts (Geology)--Pacific Ocean"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85114069
+- id: sh2004005977
+  scheme: LCSH
+  subject: "Rifts (Geology)--Southwestern States"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2004005977
+- id: sh2004007813-781
+  scheme: LCSH
+  subject: "Rio Grande Rift"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2004007813-781
+- id: sh2004007813
+  scheme: LCSH
+  subject: "Rio Grande Rift"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2004007813
+- id: sh93001875
+  scheme: LCSH
+  subject: "Rio Grande Watershed (Colo.-Mexico and Tex.)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh93001875
+- id: sh93001875-781
+  scheme: LCSH
+  subject: "Rio Grande Watershed (Colo.-Mexico and Tex.)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh93001875-781
+- id: sh85114753
+  scheme: LCSH
+  subject: "Rocks--Collection and preservation"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85114753
+- id: sh86000314
+  scheme: LCSH
+  subject: "San Juan Basin (N.M. and Colo.)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86000314
+- id: sh86000314-781
+  scheme: LCSH
+  subject: "San Juan Basin (N.M. and Colo.)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh86000314-781
+- id: sh85119508
+  scheme: LCSH
+  subject: "Sedimentology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85119508
+- id: sh2010112493
+  scheme: LCSH
+  subject: "Sedimentology--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010112493
+- id: sh85122641
+  scheme: LCSH
+  subject: "Silver ores"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85122641
+- id: sh2017003253
+  scheme: LCSH
+  subject: "Silver ores--Geology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2017003253
+- id: sh2021001873
+  scheme: LCSH
+  subject: "Subject headings--Geomorphology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021001873
+- id: sh2021001874
+  scheme: LCSH
+  subject: "Subject headings--Geophysics"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021001874
+- id: sh2021002025
+  scheme: LCSH
+  subject: "Subject headings--Mineralogy"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2021002025
+- id: sh85129531
+  scheme: LCSH
+  subject: "Subsidences (Earth movements)"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85129531
+- id: sh2011001608
+  scheme: LCSH
+  subject: "Turloughs"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2011001608
+- id: sh85141294
+  scheme: LCSH
+  subject: "Uranium ores"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85141294
+- id: sh2010117508
+  scheme: LCSH
+  subject: "Uranium ores--Congresses"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010117508
+- id: sh87004520
+  scheme: LCSH
+  subject: "Uranium ores--Geology"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh87004520
+- id: sh85144255
+  scheme: LCSH
+  subject: "Volcanism"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh85144255
+- id: sh2004002173
+  scheme: LCSH
+  subject: "Volcanism and climate"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2004002173
+- id: sh99011717
+  scheme: LCSH
+  subject: "Volcanism--Effect of environment on"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh99011717
+- id: sh2010118394
+  scheme: LCSH
+  subject: "Water-supply--New Mexico"
+  props:
+    uri: http://id.loc.gov/authorities/subjects/sh2010118394
