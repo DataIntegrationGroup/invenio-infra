@@ -559,7 +559,6 @@ It also reads these fields from each page:
 | "Bulletin 134 is a companion", "This set includes ..." | related identifier `other` |
 | bookstore items: product code, ISBN, price, format ("CD or DVD-ROM format", "Boxed set, Volumes A-F") | `nmbgmr:print_editions` |
 | volumes or parts with their own authors (Memoir 50's A-F; Circular 209's "With an additional special emphasis on: ...") | `table-of-contents` description; their authors as contributors (role `other`) |
-| a volume of a set with its own page (Memoir 50A-F; `VOLUME_SETS`) | related identifier `ispartof`, pointing at the set's GeoInfo page (Memoir 50) |
 | "[eds]" / "Edited by" | creators get the role `editor` |
 | "published jointly by ... and the New Mexico Geological Society", "NMGS Special Publication 13" | co-publisher as a contributor (role `other`), both in a `series-information` description |
 | "cooperatively funded by the USGS through the STATEMAP program" | `metadata.funding` (U.S. Geological Survey, STATEMAP) |
