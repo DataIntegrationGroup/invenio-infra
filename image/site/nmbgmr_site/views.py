@@ -27,6 +27,7 @@ from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.engine import dsl
 
 from . import (
+    accessibility,
     ask,
     authentik,
     catalog,
@@ -129,6 +130,8 @@ def finalize_app(app):
     app.jinja_env.globals["nmbgmr_citation"] = citation.bureau_citation
     # Record pages: "Part of" / "Contents" / "In this issue", from either end (relations.py).
     app.jinja_env.globals["nmbgmr_record_links"] = relations.record_links
+    # Record pages: notice on historical / not yet accessible documents (accessibility.py).
+    app.jinja_env.globals["nmbgmr_accessibility_notice"] = accessibility.notice
     # Record pages: groundwater in the record's area since publication (water.py).
     app.jinja_env.globals["nmbgmr_water_panel"] = water.water_panel
     # Record pages: the bookstore box for administrators (templates/nmbgmr/sidebar_facts.html).

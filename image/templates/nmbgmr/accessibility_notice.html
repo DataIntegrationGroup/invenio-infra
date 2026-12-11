@@ -1,0 +1,20 @@
+{#- Accessibility notice above the description (nmbgmr_site/accessibility.py): historical
+    documents published unchecked, and SOPs or required reading still being remediated. -#}
+{%- set _status = nmbgmr_accessibility_notice(record_ui) %}
+{%- if _status %}
+{%- set _contact = config.get("NMBGMR_ACCESSIBILITY_CONTACT") %}
+<div class="ui info message nmbgmr-a11y-notice" role="note">
+  <p>
+    {%- if _status == "historical" %}
+    <strong>{{ _("Historical document.") }}</strong>
+    {{ _("Created before April 2027, it has not been checked against current accessibility standards (WCAG 2.1 AA).") }}
+    {%- else %}
+    <strong>{{ _("Accessible version in progress.") }}</strong>
+    {{ _("The files of this record don't yet meet accessibility standards (WCAG 2.1 AA); an accessible version is being prepared.") }}
+    {%- endif %}
+    {%- if _contact %}
+    {{ _("Need an accessible copy?") }} <a href="mailto:{{ _contact }}?subject={{ ('Accessible copy: ' ~ record_ui['metadata']['title']) | urlencode }}">{{ _("Email") }} {{ _contact }}</a>.
+    {%- endif %}
+  </p>
+</div>
+{%- endif %}

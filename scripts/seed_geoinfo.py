@@ -356,7 +356,7 @@ COMMUNITY_ACCESS = {
     "members_visibility": "public",
     "member_policy": "closed",              # curators invite members
     "record_submission_policy": "open",     # any signed-in user can submit for review
-    "review_policy": "open",                # curators/managers/owners publish without review
+    "review_policy": "open",                # new communities; an existing one keeps its own
 }
 CURATION_POLICY = """<p>Submissions are reviewed by the community's curators, who check that the record:</p>
 <ul>
@@ -2550,6 +2550,9 @@ def to_invenio(pub, with_files):
             cf["nmbgmr:region_of_interest"] = to_wkt(polygons)
             cf["nmbgmr:region_precision"] = "county"
 
+    # GeoInfo publications predate April 2027: published as historical, unchecked
+    # (image/site/nmbgmr_site/accessibility.py); required before a record with files publishes.
+    cf["nmbgmr:accessibility"] = "historical"
     pids = {"doi": {"identifier": pub["doi"], "provider": "external"}} if pub.get("doi") else {}
     return {
         "pids": pids,
@@ -2867,7 +2870,8 @@ def dataset_record(ds, pub):
     # Same place as the publication, so the data shows up in map search too.
     pub_cf = to_invenio(pub, False)["custom_fields"]
     cf = {k: v for k, v in pub_cf.items()
-          if k in ("nmbgmr:counties", "nmbgmr:quadrangles", "nmbgmr:region_of_interest", "nmbgmr:region_precision")}
+          if k in ("nmbgmr:counties", "nmbgmr:quadrangles", "nmbgmr:region_of_interest", "nmbgmr:region_precision",
+                   "nmbgmr:accessibility")}
     return {
         "access": {"record": "public", "files": "public"},
         "files": {"enabled": bool(ds["files"])},
@@ -2984,6 +2988,7 @@ def standalone_dataset_record(ds):
         if polygons:
             cf["nmbgmr:region_of_interest"] = to_wkt(polygons)
             cf["nmbgmr:region_precision"] = "county"
+    cf["nmbgmr:accessibility"] = "historical"  # GeoInfo data predate April 2027 (see to_invenio)
     return {"access": {"record": "public", "files": "public"}, "files": {"enabled": bool(ds["files"])},
             "metadata": meta, "custom_fields": cf}
 
@@ -3345,6 +3350,11 @@ class Invenio:
         hits = payload.get("hits", {}).get("hits", []) if status == 200 else []
         if hits:
             cid, action = hits[0]["id"], "updated"
+            # Keep the review policy curators chose (e.g. "Review all submissions"): the
+            # Publications group sets it in the community settings, not the importer.
+            kept = (hits[0].get("access") or {}).get("review_policy")
+            if kept:
+                body["access"] = {**COMMUNITY_ACCESS, "review_policy": kept}
             status, payload = self.call("PUT", f"/communities/{cid}", body=body)
         else:
             action = "created"

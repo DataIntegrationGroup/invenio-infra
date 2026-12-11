@@ -567,6 +567,8 @@ def to_invenio(row, with_files=True):
         "nmbgmr:mining_districts": dedupe(clean(d) for d in (row.get("Mining District") or "").split(";")),
         "nmbgmr:archive_collection": clean(row.get("Collection or Project name")),
         "nmbgmr:mine_ids": mine_ids_for(row),
+        # Archive items predate April 2027: historical, unchecked (nmbgmr_site/accessibility.py).
+        "nmbgmr:accessibility": "historical",
     }
     if point:
         cf["nmbgmr:region_of_interest"] = square_wkt(point[0], point[1])
