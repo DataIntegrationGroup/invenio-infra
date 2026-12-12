@@ -391,7 +391,11 @@ COMMUNITY_ACCESS = {
     "members_visibility": "public",
     "member_policy": "closed",              # curators invite members
     "record_submission_policy": "open",     # any signed-in user can submit for review
-    "review_policy": "open",                # new communities; an existing one keeps its own
+    # "Review all submissions": nothing is published without a curator's review, and the
+    # four-eyes rule (nmbgmr_site/review.py) applies. The importers accept their own
+    # inclusion requests, which that rule allows. Reruns set it again (set_review_policy.py
+    # changes it for every community).
+    "review_policy": "closed",
 }
 CURATION_POLICY = """<p>Submissions are reviewed by the community's curators, who check that the record:</p>
 <ul>
@@ -3478,11 +3482,6 @@ class Invenio:
         hits = payload.get("hits", {}).get("hits", []) if status == 200 else []
         if hits:
             cid, action = hits[0]["id"], "updated"
-            # Keep the review policy curators chose (e.g. "Review all submissions"): the
-            # Publications group sets it in the community settings, not the importer.
-            kept = (hits[0].get("access") or {}).get("review_policy")
-            if kept:
-                body["access"] = {**COMMUNITY_ACCESS, "review_policy": kept}
             status, payload = self.call("PUT", f"/communities/{cid}", body=body)
         else:
             action = "created"
