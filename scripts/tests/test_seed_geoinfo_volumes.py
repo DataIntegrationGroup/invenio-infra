@@ -72,6 +72,18 @@ def test_lettered_memoirs_live_under_their_set():
     assert sg.volume_set_parent("memoir", "50A") == sg.details_url("memoir", "50")
     assert sg.volume_set_parent("memoir", "50") is None
     assert sg.volume_set_parent("bulletin", "50A") is None
+
+
+def test_lettered_open_file_reports_link_to_their_parent_report():
+    assert sg.volume_set_parent("ofr", "620A") == sg.details_url("ofr", "620")
+    assert sg.volume_set_parent("ofr", "620A").endswith("details.cfml?Volume=620")
+    assert sg.volume_set_parent("ofr", "377Q") == sg.details_url("ofr", "377")
+    assert sg.volume_set_parent("ofr", "377AA") == sg.details_url("ofr", "377")
+    assert sg.volume_set_parent("ofr", "220A") == sg.details_url("ofr", "220")
+    assert sg.volume_set_parent("ofr", "377") is None
+    # Grouped on GeoInfo without a parent publication of their own.
+    assert sg.volume_set_parent("ofr", "444A") is None
+    assert sg.volume_set_parent("ofr", "454CD") is None
     assert sg._series_of_url(sg.details_url("memoir", "50A")) == "memoir"
     page = '<a href="/publications/monographs/memoirs/50/A/">A</a><a href="/publications/monographs/memoirs/49/">'
     import re
