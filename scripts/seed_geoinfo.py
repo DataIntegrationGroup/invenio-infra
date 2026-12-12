@@ -303,8 +303,11 @@ def plural(series_key):
 # Containers share their items' cf_series; the name means the items' series.
 SERIES_BY_NAME = {v["cf_series"]: k for k, v in SERIES.items() if not v.get("container_of")}
 # Volume sets: lettered numbers are volumes of the base number's publication (Memoir 50A-F
-# of Memoir 50, at /memoirs/50/A/), so each gets "is part of" the base.
-VOLUME_SETS = {"memoir": {"50"}}
+# of Memoir 50, at /memoirs/50/A/), so each gets "is part of" the base. Only sets whose base
+# number is a publication of its own, with a record: OFR 377's appendices Q-AA, OFR 620A-B
+# and OFR 220A. Other lettered OFRs (28, 139, 402, 443, 444, 454) are grouped on GeoInfo by
+# a bare-number page with no DOI and no record, so there is nothing to link them to.
+VOLUME_SETS = {"memoir": {"50"}, "ofr": {"220", "377", "620"}}
 
 
 def details_url(series_key, number):
@@ -317,7 +320,7 @@ def details_url(series_key, number):
 
 def volume_set_parent(series_key, number):
     """The GeoInfo page of the set a volume belongs to (Memoir 50A -> Memoir 50), or None."""
-    m = re.fullmatch(r"(\d+)[A-Za-z]", str(number))
+    m = re.fullmatch(r"(\d+)[A-Za-z]{1,2}", str(number))  # two letters: OFR 377AA
     if m and m.group(1) in VOLUME_SETS.get(series_key, ()):
         return details_url(series_key, m.group(1))
     return None
