@@ -118,6 +118,50 @@ def link_queries(record, landing_url=None):
             "issue": without(issue_query(record), rid)}
 
 
+def _norm(value):
+    """An identifier as compared: no doi.org prefix, no trailing slash, lower case."""
+    return _DOI_URL.sub("", str(value or "").strip()).rstrip("/").lower()
+
+
+def _names(hit):
+    """Every normalized way to point at a search hit."""
+    out = {_norm(i) for i in own_identifiers(hit)}
+    return out | {_norm(hit["id"])} if hit.get("id") else out
+
+
+def _points_at(values, hit):
+    """Whether one of ``values`` names ``hit`` exactly (by DOI, identifier, id or address)."""
+    names, rid = _names(hit), hit.get("id")
+    for v in values:
+        n = _norm(v)
+        if n in names or (rid and re.search(rf"/records/{re.escape(rid)}(?:[/?#]|$)", str(v))):
+            return True
+    return False
+
+
+def is_linked(key, record, hit, landing_url=None):
+    """Whether a search hit really belongs in the ``key`` group of ``record``.
+
+    The queries are phrase matches on analyzed text, so "…/memoirs/50/" also finds
+    "…/memoirs/50/A/" (Memoir 50A's siblings showed as its containers). This checks the
+    link exactly. Citation-only bibliography records are citations, not holdings: left out."""
+    if ((hit.get("custom_fields") or {}).get("nmbgmr:bibliography") or {}).get("key"):
+        return False
+    if key == "issue":
+        return True
+    mine = own_identifiers(record, landing_url)
+    if key == "part_of":
+        return (_points_at(related(record, PART_OF), hit)
+                or _points_at(related(hit, HAS_PART), record) or _in(related(hit, HAS_PART), mine))
+    return (_points_at(related(hit, PART_OF), record) or _in(related(hit, PART_OF), mine)
+            or _points_at(related(record, HAS_PART), hit))
+
+
+def _in(values, identifiers):
+    wanted = {_norm(i) for i in identifiers}
+    return any(_norm(v) in wanted for v in values)
+
+
 def _hit(h):
     md = h.get("metadata") or {}
     cf = h.get("custom_fields") or {}
@@ -141,7 +185,8 @@ def record_links(record, landing_url=None):
             continue
         try:
             result = records.search(g.identity, params={"q": q, "size": MAX_ITEMS, "sort": sorts[key]})
-            hits = [h for h in result.hits if h.get("id") not in seen]
+            found = list(result.hits)
+            hits = [h for h in found if h.get("id") not in seen and is_linked(key, record, h, landing_url)]
         except Exception:  # noqa: BLE001 - a bad query must not break the record page
             current_app.logger.exception("record links: %s query failed for %s", key, record.get("id"))
             continue
@@ -150,5 +195,6 @@ def record_links(record, landing_url=None):
         seen.update(h.get("id") for h in hits)
         label = labels[key] if key != "issue" else f"{labels[key]} ({issue_label(record)})"
         groups.append({"key": key, "label": label, "items": [_hit(h) for h in hits],
-                       "total": result.total, "search": q})
+                       # When the search returned everything, count what was kept.
+                       "total": len(hits) if result.total <= len(found) else result.total, "search": q})
     return groups

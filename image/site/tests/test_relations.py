@@ -4,7 +4,7 @@ no Invenio (record_links imports it only when called).
     PYTHONPATH=image/site uv run --with pytest pytest image/site/tests/test_relations.py
 """
 
-from nmbgmr_site.relations import find_query, issue_query, link_queries, own_identifiers, quote
+from nmbgmr_site.relations import find_query, is_linked, issue_query, link_queries, own_identifiers, quote
 
 LANDING = "https://repo.example/records/abcde-12345"
 VOLUME = {
@@ -71,3 +71,29 @@ def test_bare_record_id_links_both_ways():
     # The container's own query covers items that name it by bare id.
     assert quote("abcde-12345") in link_queries(VOLUME, LANDING)["contents"]
     assert "id:" not in find_query(["not-a-record-id"])
+
+
+def test_prefix_urls_are_not_links():
+    m50 = "https://geoinfo.nmt.edu/publications/monographs/memoirs/50/"
+    a = {"id": "aaaaa-0000a", "pids": {"doi": {"identifier": "10.58799/M-50A"}},
+         "metadata": {"identifiers": [{"identifier": m50 + "A/"}],
+                      "related_identifiers": [{"identifier": m50, "relation_type": {"id": "ispartof"}}]}}
+    b = {"id": "bbbbb-0000b", "metadata": {"identifiers": [{"identifier": m50 + "B/"}],
+                                           "related_identifiers": [{"identifier": m50, "relation_type": {"id": "ispartof"}}]}}
+    memoir = {"id": "mmmmm-00050", "metadata": {"identifiers": [{"identifier": m50}]}}
+    assert is_linked("part_of", a, memoir)
+    assert not is_linked("part_of", a, b)  # a sibling, found by the phrase match
+    assert is_linked("contents", memoir, a)
+    assert not is_linked("contents", b, a)
+    bib = {**memoir, "custom_fields": {"nmbgmr:bibliography": {"key": "k"}}}
+    assert not is_linked("part_of", a, bib)
+
+
+def test_links_by_doi_and_bare_id():
+    item = {"id": "zzzzz-00003", "metadata": {"related_identifiers": [
+        {"identifier": "https://doi.org/10.58799/NMMS-2010", "relation_type": {"id": "ispartof"}}]}}
+    assert is_linked("part_of", item, VOLUME)
+    assert is_linked("contents", VOLUME, item, LANDING)
+    bare = {"id": "zzzzz-00004", "metadata": {"related_identifiers": [
+        {"identifier": "abcde-12345", "relation_type": {"id": "ispartof"}}]}}
+    assert is_linked("contents", VOLUME, bare, LANDING)

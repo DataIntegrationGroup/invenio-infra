@@ -521,7 +521,9 @@ to one and a curator accepts it. Only administrators can publish outside communi
 importers do). The person who submitted a draft can't accept it, superusers included
 (`image/site/nmbgmr_site/review.py`), so every submission gets a second reviewer. Whether
 curators' own records are reviewed too is each community's review policy (Settings > Review
-policy); `seed_geoinfo.py` sets it when it creates a community and keeps it afterwards.
+policy). The importers set every community they manage to *Review all submissions* (`closed`)
+on each run, and `scripts/set_review_policy.py` sets it on all communities, including ones
+made by hand (`--dry-run` first; `--policy open` or `members` to relax one with `--slugs`).
 
 ## Custom metadata fields
 

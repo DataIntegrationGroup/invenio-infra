@@ -572,10 +572,9 @@ importer does all of this itself (its default; `--no-supplements` turns it off).
 ![Communities](screenshots/communities.png)
 
 All of them: public; membership **closed** (curators invite members); **any signed-in user can
-submit** a record for review. The review policy is the publications office's call, in each
-community's **Settings > Review policy**: *Review all submissions* for communities staff
-deposit into, so curators' own records are reviewed too. The importer keeps whatever is set
-there. Each has
+submit** a record for review. Review policy: *Review all submissions* (**Settings > Review
+policy**), so curators' own records are reviewed too. The importer sets it again on each run,
+so ask the repository's maintainers rather than relaxing it in the settings. Each has
 a curation policy and about page (set by `scripts/seed_geoinfo.py --communities-only`).
 
 ![A topic community](screenshots/community-page.png)
