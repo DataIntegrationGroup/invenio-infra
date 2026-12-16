@@ -927,6 +927,24 @@ def parse_files(page):
     return files
 
 
+def own_volume_files(number, files):
+    """Drop a sibling volume's files from a lettered volume. GeoInfo's page for Open-file
+    Report 444H lists ofr_444a.pdf to ofr_444e.pdf: a file named for the same number with
+    another letter belongs to that volume, not this one. Unlettered numbers keep everything."""
+    m = re.fullmatch(r"(\d+)([A-Za-z])", str(number))
+    if not m:
+        return files
+    other = re.compile(rf"(?<!\d){m.group(1)}([a-z])(?![a-z])")
+    keep = []
+    for f in files:
+        name = urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(f["url"]).path)).lower()
+        hit = other.search(name)
+        if hit and hit.group(1) != m.group(2).lower():
+            continue
+        keep.append(f)
+    return keep
+
+
 def parse_stamp(stamp):
     """GeoInfo's "01/17/2025 08:22:47 AM" -> "2025-01-17T08:22:47" (local time, as shown)."""
     if not stamp:
@@ -1539,7 +1557,8 @@ def fetch_publication(series_key, number):
         "doi": parse_doi(page),
         # Supplemental data in the GeoInfo Data Repository ("rid" links on the page)
         "supplements": sorted(set(re.findall(r"repository/index\.cfml\?rid=(\d+)", page))),
-        "files": parse_files(page) or (parse_guide_downloads(page, url)[0] if series_key == "dm" else []),
+        "files": own_volume_files(number, parse_files(page))
+        or (parse_guide_downloads(page, url)[0] if series_key == "dm" else []),
         "physical": parsed.get("physical"),
         "revised": parsed.get("revised"),
         "scale": parsed.get("scale"),
